@@ -80,6 +80,12 @@ Additional attributes: `maxRpm` (15800), `faultCode` (0).
 | `controls` | Wake up (double click), lamp (triple click), motor runs at step 3 without jam, cruise mode via both levers, front leak alarm |
 | `jam` | VESC reports 0 rpm: firmware detects the jam and goes to standby |
 | `battery` | 44.2 V: battery info (4 clicks left) reports 18 % |
+| `ledbar` | LED bar frames: standby, speed steps 3/4, lamp level, restore after the lamp timeout while the datalogger writes, cruise |
+
+The LED bar logs every changed strip at log level Debug, one character per pixel:
+`LEDBAR S1=PPP.......` (strip 1, status/speed) and `LEDBAR S2=RRGGGGGGGG` (strip 2, battery).
+Codes: `.` off, `R`/`G`/`B` single colour, `O` orange (red+green), `P` pink (red+blue), `C` cyan, `W` white.
+The log shows the pixel buffer, not the electrical signal on the data line.
 
 `<name>.yaml` uses the [automation scenario](https://docs.wokwi.com/wokwi-ci/automation-scenarios) format.
 An optional `<name>.config.json` overrides part attributes and adds texts that fail the run:

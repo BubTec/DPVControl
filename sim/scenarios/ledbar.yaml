@@ -1,0 +1,63 @@
+name: LED bar frames for standby, speed, lamp, motor run and cruise
+version: 1
+author: DPVControl
+
+# ledBarLoop() logs every changed strip as "LEDBAR S1=..." (one character per pixel:
+# '.' off, O orange, P pink, R red, W white, ...). Strip 1 shows status/speed.
+steps:
+  - wait-serial: 'Booting finished!'
+  - wait-serial: 'LEDBAR S1=OOOOOOOOOO'
+  - wait-serial: 'HTTP server started'
+
+  # Double click right: leave standby, speed step 3.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'LEDBAR S1=PPP.......'
+  - delay: 800ms
+
+  # Double click right: speed step 4.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'LEDBAR S1=PPPP......'
+  - delay: 800ms
+
+  # Triple click right: lamp level 1 is shown for 10 s.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'LEDBAR S1=.........W'
+
+  # Hold right: the motor runs; the state change makes the datalogger write to the flash
+  # while the bar is being refreshed.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - wait-serial: 'Runtime saved atomically'
+  - delay: 1000ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+
+  # After the lamp timeout the speed display returns.
+  - wait-serial: 'LEDBAR S1=PPPP......'
+  - delay: 800ms
+
+  # Single click on both levers: cruise mode, last speed LED red.
+  - set-control: { part-id: btnBoth, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnBoth, control: pressed, value: 0 }
+  - wait-serial: 'LEDBAR S1=PPPR......'
