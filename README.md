@@ -48,6 +48,7 @@ cd DPVControl
 | Flash via USB | `./scripts/flash-usb.ps1` (`-Port COM4`, `-NoBuild`, `-Monitor`) |
 | Flash via WiFi | `./scripts/flash-ota.ps1` (`-Target 4.3.2.1`, `-NoBuild`) |
 | Serial monitor | `./scripts/monitor.ps1` |
+| Simulation (Wokwi) | `./scripts/sim.ps1` (`-Scenario controls`, `-All`, `-BuildOnly`), see [docs/simulation.md](docs/simulation.md) |
 
 If PowerShell blocks the scripts, allow local scripts once with
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
