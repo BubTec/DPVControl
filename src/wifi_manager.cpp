@@ -47,7 +47,12 @@ void initWiFi() {
     WiFi.mode(WIFI_AP_STA);
     startAccessPoint();
     log(("STA connect: " + String(staSsid)).c_str());
+#ifdef DPV_SIMULATION
+    // Wokwi-GUEST is on channel 6; a fixed channel skips the scan (about 4 s faster).
+    WiFi.begin(staSsid, getStaPassword(), 6);
+#else
     WiFi.begin(staSsid, getStaPassword());
+#endif
   } else {
     WiFi.mode(WIFI_AP);
     startAccessPoint();
