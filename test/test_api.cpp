@@ -299,7 +299,8 @@ void test_ota_reject_wrong_extension() {
   TEST_ASSERT_FALSE(writer.begun);
 }
 
-void runLedBarTests();  // test_ledbar.cpp
+void runLedBarTests();       // test_ledbar.cpp
+void runFlashPolicyTests();  // test_flash_policy.cpp
 
 int main(int argc, char** argv) {
   UNITY_BEGIN();
@@ -319,6 +320,7 @@ int main(int argc, char** argv) {
   RUN_TEST(test_ota_reject_small_file);
   RUN_TEST(test_ota_reject_wrong_extension);
   runLedBarTests();
+  runFlashPolicyTests();
   UNITY_END();
   return 0;
 }

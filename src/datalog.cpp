@@ -11,6 +11,7 @@
 #include "beep.h"     // For isBeeperActive()
 #include "vesc_task.h" // Include VESC task interface
 #include "flash_guard.h"
+#include "flashWritePolicy.h"
 
 // External variables
 extern int LED_State; // From ledLamp.cpp
@@ -1249,8 +1250,13 @@ void dataloggerTask(void *pvParameters) {
   static MotorState lastMotorState = standby;
   static unsigned long lastMotorStateChange = 0;
   
+  flashpolicy::RampDeferral flashDeferral;
+  bool runtimeSavePending = false;
+
   while (true) {
     unsigned long currentTime = millis();
+    // No flash writes during a motor soft start/stop (see flashWritePolicy.h)
+    bool flashWriteAllowed = flashDeferral.allowed(isMotorRamping(), currentTime);
     
     // Debug every 10 seconds to show we're alive
     static unsigned long lastDebugTime = 0;
@@ -1267,7 +1273,7 @@ void dataloggerTask(void *pvParameters) {
     // If memory becomes an issue, we'll split sessions with numbered suffixes
     
     // Create new datapoint every 5 seconds with optimized multi-interval logging
-    if (currentTime - lastDataLogTime >= DATALOG_INTERVAL) {
+    if (flashWriteAllowed && currentTime - lastDataLogTime >= DATALOG_INTERVAL) {
       // Create optimized datapoint with smart sensor intervals
       LogdataRow newData = createOptimizedDatapoint(currentTime);
       
@@ -1292,13 +1298,18 @@ void dataloggerTask(void *pvParameters) {
     if (motorState != lastMotorState) {
       String stateChangeMsg = "Motor state changed from " + String(lastMotorState) + " to " + String(motorState) + " - saving runtime";
       log(stateChangeMsg.c_str());
-      saveTotalUptime();
+      runtimeSavePending = true;
       lastMotorState = motorState;
       lastMotorStateChange = currentTime;
     }
+    if (runtimeSavePending && flashWriteAllowed) {
+      saveTotalUptime();
+      runtimeSavePending = false;
+      lastSaveTime = currentTime;
+    }
     
     // Save runtime every 10 seconds (reduced from 60 seconds)
-    if (currentTime - lastSaveTime >= SAVE_INTERVAL) {
+    if (flashWriteAllowed && currentTime - lastSaveTime >= SAVE_INTERVAL) {
       saveTotalUptime();
       lastSaveTime = currentTime;
     }
@@ -1306,7 +1317,7 @@ void dataloggerTask(void *pvParameters) {
     // Also save runtime immediately when motor has been running for a while
     // This catches cases where power is lost during operation
     static unsigned long lastMotorRuntimeSave = 0;
-    if ((motorState == on || motorState == cruise || motorState == turbo) && 
+    if (flashWriteAllowed && (motorState == on || motorState == cruise || motorState == turbo) && 
         currentTime - lastMotorRuntimeSave >= 30000) { // Every 30 seconds during motor operation (reduced from 5s for performance)
       saveTotalUptime();
       lastMotorRuntimeSave = currentTime;

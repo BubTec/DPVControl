@@ -41,3 +41,4 @@ void enterTurboMode();
 void leaveTurboMode();
 void toggleReverseMode();
 bool isReverseModeActive();
+bool isMotorRamping(); // Thread-safe: soft start/stop in progress (setpoint still moving)

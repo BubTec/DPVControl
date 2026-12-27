@@ -3,8 +3,11 @@
 #include "log.h"
 #include "battery.h" // For updateBatteryLevel
 
-// Global VESC instance (only accessed by this task)
-VescUart UART;
+// Global VESC instance (only accessed by this task).
+// getVescValues() busy-waits for the reply (~80 bytes, < 15 ms at 115200 baud). The library
+// default of 100 ms would stop the speed commands that long whenever the VESC does not answer.
+static const uint32_t VESC_REPLY_TIMEOUT_MS = 30;
+VescUart UART(VESC_REPLY_TIMEOUT_MS);
 
 // Thread-safe data storage
 SemaphoreHandle_t vescDataMutex = NULL;
@@ -52,6 +55,8 @@ void vescTask(void *pvParameters) {
 
   unsigned long lastReadTime = 0;
   const unsigned long READ_INTERVAL = 100; // Read every 100ms
+  const TickType_t CONTROL_PERIOD = pdMS_TO_TICKS(10);
+  TickType_t lastWake = xTaskGetTickCount();
 
   while (true) {
     // 1. Send Control Command (High Priority)
@@ -71,11 +76,16 @@ void vescTask(void *pvParameters) {
         updateProtectedData();
       }
       lastReadTime = now;
+
+      // The read blocked while the main loop kept ramping the setpoint: send it right away,
+      // otherwise the motor gets one larger speed step every read (felt as a 10 Hz stutter).
+      UART.setRPM(targetRpm);
+      lastWake = xTaskGetTickCount(); // Next command 10 ms after this one, no catch-up burst
     }
 
-    // 3. Wait a bit to allow other tasks on Core 0 to run (Webserver, Datalogger)
-    // 10ms delay = ~100Hz control loop (minus execution time)
-    vTaskDelay(10 / portTICK_PERIOD_MS);
+    // 3. Fixed 10 ms cycle (~100 Hz) independent of the time spent above; lets the other
+    // tasks on core 0 run (webserver, datalogger)
+    vTaskDelayUntil(&lastWake, CONTROL_PERIOD);
   }
 }
 

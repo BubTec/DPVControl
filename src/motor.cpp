@@ -50,6 +50,7 @@ double lastTargetMotorSpeed = targetMotorSpeed;
 double lastPrintedMotorSpeed = -1;
 unsigned long overLoadedSince = NEVER; //microsecond timestamp.
 unsigned long lastStandbyBeepTime = 0;
+static volatile bool motorRamping = false; // Read by the datalogger task (core 0)
 
 
 void motorSetup(){
@@ -73,6 +74,10 @@ void toggleReverseMode(){
 
 bool isReverseModeActive(){
   return reverseModeActive;
+}
+
+bool isMotorRamping(){
+  return motorRamping;
 }
 
 void speedUp(){
@@ -167,6 +172,7 @@ void setSoftMotorSpeed() {
   
   // Use the thread-safe function to set target RPM in the VESC task
   setVescTargetRpm(effectiveSpeed);
+  motorRamping = (currentMotorSpeed != targetMotorSpeed);
   
   currentMotorTime = micros();
 
