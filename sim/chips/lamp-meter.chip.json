@@ -1,0 +1,9 @@
+{
+  "name": "Lamp meter (simulation helper)",
+  "author": "DPVControl",
+  "pins": ["IN", "GND"],
+  "display": {
+    "width": 84,
+    "height": 48
+  }
+}

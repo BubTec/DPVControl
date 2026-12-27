@@ -48,12 +48,16 @@ the license does not include it).
 | Left / right lever | 26 / 27 | Push buttons `btnLeft`, `btnRight` to GND + 10 kOhm pull-up | Active LOW, like the reed switches |
 | Both levers (helper) | 26 + 27 | Push button `btnBoth` -> custom chip `both` (`sim/chips/both-levers.chip.c`) | Simulation only: pulls both lever lines LOW at once (cruise, turbo, reverse) |
 | Leak front / back | 32 / 33 | Push buttons `leakFront`, `leakBack` to GND | Internal pull-up, LOW = leak |
-| Lamp | 25 | White LED `lamp` | PWM brightness visible |
+| Lamp | 25 | White LED `lamp` + custom chip `lampMeter` (`sim/chips/lamp-meter.chip.c`) | The LED shows the PWM brightness; the meter display shows the duty cycle in %, as x/255 and as a bar |
 | Beeper | 18 | Orange LED `beep` | The Wokwi buzzer needs a tone, the firmware switches DC |
 | LED bar | 12 | 20 chained single `wokwi-neopixel` (`px0`-`px19`) | Lower row `px0`-`px9` left to right (speed/status), upper row `px10`-`px19` right to left (battery), like the mirrored strip 2 on the scooter. Matches the default `ledBarNum` = 10 |
 | Temperature / humidity | 14 | `wokwi-dht22` `dht` | |
 | Power bank relay | 13 | Relay module `powerbank` | |
 | VESC UART | 22 (RX) / 23 (TX) | Custom chip `vesc` | See below |
+| Motor (visual) | - | `vesc:STEP/DIR` -> A4988 `motorDrv` -> stepper `motor` | Arrow turns with the simulated rpm, direction follows its sign; stops when jammed |
+
+Layout in the view: lever and leak buttons, DHT22 and power bank relay left of the ESP32, lamp, lamp meter and
+beeper above it, VESC, motor and logic analyzer on the right, LED bar below.
 
 Hold Ctrl while clicking a button in the view to keep it pressed.
 
@@ -67,7 +71,11 @@ A Wokwi custom chip that speaks the VESC UART protocol of the VescUart library:
 
 Controls (sliders in the view, `attrs` in `diagram.json`): `voltage` (default 50 V, 13S),
 `loadPercent` (100; 0 simulates a jammed propeller), `maxCurrent` (30 A), `tempMosfet`, `tempMotor`.
-Additional attributes: `maxRpm` (15800), `faultCode` (0).
+Additional attributes: `maxRpm` (15800), `faultCode` (0), `motorStepsPerSec` (600).
+
+Wokwi has no DC/BLDC motor part, so the chip drives a stepper motor for the visualization: `STEP` pulses at
+`|rpm| / maxRpm * motorStepsPerSec` steps per second (200 steps per revolution, max 1000/s), `DIR` is HIGH
+(clockwise) for positive rpm. The rotation speed is scaled down and not the real propeller speed.
 
 `sim.ps1` recompiles every `sim/chips/*.chip.c` (`wokwi-cli chip compile`) that is newer than its committed
 `.chip.wasm`; commit the updated `.wasm` together with the source.
@@ -81,13 +89,13 @@ Additional attributes: `maxRpm` (15800), `faultCode` (0).
 | `jam` | VESC reports 0 rpm: firmware detects the jam and goes to standby |
 | `battery` | 44.2 V: battery info (4 clicks left) reports 18 % |
 | `ledbar` | LED bar frames: standby, speed steps 3/4, lamp level, restore after the lamp timeout while the datalogger writes, cruise |
-
+| `lampmeter` | Lamp meter display off and at lamp level 1; screenshots in `.pio/wokwi/lampmeter-*.png` |
 | `pwm` | Lamp level 1, motor soft start and stop; meant for `-Vcd` (see below) |
 
 ### Signal recording (`-Vcd`)
 
 `diagram.json` contains a logic analyzer `logic` on lamp (GPIO25), ESP32 -> VESC UART (GPIO23), LED bar data
-(GPIO12) and beeper (GPIO18). `./scripts/sim.ps1 -Scenario pwm -Vcd` saves the recording to
+(GPIO12), beeper (GPIO18) and the motor STEP/DIR lines of the VESC chip (`motorStep`, `motorDir`). `./scripts/sim.ps1 -Scenario pwm -Vcd` saves the recording to
 `.pio/wokwi/pwm.vcd`; `python scripts/analyze_vcd.py .pio/wokwi/pwm.vcd` reports lamp PWM frequency/duty
 segments and decodes the VESC commands (SET_RPM interval, gaps, plateaus and jumps of the eRPM ramp).
 The VS Code view saves the same recording as `wokwi.vcd` when the simulation stops.

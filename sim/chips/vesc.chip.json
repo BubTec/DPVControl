@@ -1,7 +1,7 @@
 {
   "name": "VESC (simulated)",
   "author": "DPVControl",
-  "pins": ["RX", "TX", "GND", "VCC"],
+  "pins": ["RX", "TX", "GND", "VCC", "STEP", "DIR"],
   "controls": [
     {
       "id": "voltage",

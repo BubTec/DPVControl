@@ -6,6 +6,9 @@
 //   COMM_SET_RPM (8)    -> stores the commanded eRPM
 //   COMM_GET_VALUES (4) -> replies with simulated telemetry
 // Everything else is ignored. Values can be changed live via the chip controls.
+//
+// STEP/DIR drive an A4988 + stepper motor in the diagram to visualize the motor: the step rate
+// follows the simulated rpm (motorStepsPerSec at maxRpm), DIR follows its sign.
 
 #include "wokwi-api.h"
 #include <stdint.h>
@@ -15,6 +18,7 @@
 #define COMM_GET_VALUES 4
 #define COMM_SET_RPM 8
 #define MAX_PAYLOAD 64
+#define STEP_TICK_US 500  // One STEP edge per tick: at most 1000 steps/s
 
 typedef enum { WAIT_START, READ_LEN, READ_PAYLOAD, READ_CRC_HI, READ_CRC_LO, READ_END } rx_state_t;
 
@@ -33,6 +37,13 @@ typedef struct {
   uint32_t attr_temp_mosfet;
   uint32_t attr_temp_motor;
   uint32_t attr_fault;
+  uint32_t attr_steps_per_sec;
+
+  pin_t step;
+  pin_t dir;
+  bool step_high;
+  double step_phase;
+  double last_step_ns;
 
   float target_rpm;
   float rpm;
@@ -170,6 +181,35 @@ static void handle_packet(chip_state_t *chip) {
   }
 }
 
+static void on_step_tick(void *user_data) {
+  chip_state_t *chip = (chip_state_t *)user_data;
+  update_motor(chip);
+
+  double now = get_sim_nanos_d();
+  double dt = (now - chip->last_step_ns) / 1e9;
+  chip->last_step_ns = now;
+
+  float max_rpm = attr_read_float(chip->attr_max_rpm);
+  float ratio = max_rpm > 1.0f ? chip->rpm / max_rpm : 0.0f;
+  if (ratio < 0) {
+    ratio = -ratio;
+  }
+  chip->step_phase += ratio * attr_read_float(chip->attr_steps_per_sec) * dt;
+
+  if (chip->step_high) {
+    pin_write(chip->step, LOW);
+    chip->step_high = false;
+  } else if (chip->step_phase >= 1.0) {
+    chip->step_phase -= 1.0;
+    if (chip->step_phase > 1.0) {
+      chip->step_phase = 1.0;  // Capped at the maximum tick rate.
+    }
+    pin_write(chip->dir, chip->rpm >= 0 ? HIGH : LOW);
+    pin_write(chip->step, HIGH);
+    chip->step_high = true;
+  }
+}
+
 static void on_rx(void *user_data, uint8_t byte) {
   chip_state_t *chip = (chip_state_t *)user_data;
   switch (chip->state) {
@@ -231,4 +271,14 @@ void chip_init(void) {
       .write_done = NULL,
   };
   chip->uart = uart_init(&uart_config);
+
+  chip->attr_steps_per_sec = attr_init_float("motorStepsPerSec", 600.0f);
+  chip->step = pin_init("STEP", OUTPUT_LOW);
+  chip->dir = pin_init("DIR", OUTPUT_HIGH);
+  chip->last_step_ns = get_sim_nanos_d();
+  const timer_config_t step_timer = {
+      .user_data = chip,
+      .callback = on_step_tick,
+  };
+  timer_start(timer_init(&step_timer), STEP_TICK_US, true);
 }

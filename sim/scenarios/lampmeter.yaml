@@ -1,0 +1,35 @@
+name: Lamp meter shows the lamp PWM duty cycle
+version: 1
+author: DPVControl
+
+# Screenshots of the lamp meter display: .pio/wokwi/lampmeter-off.png and lampmeter-level1.png
+steps:
+  - wait-serial: 'HTTP server started'
+  - take-screenshot: { part-id: lampMeter, save-to: ../../.pio/wokwi/lampmeter-off.png }
+
+  # Double click right: leave standby.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'leaving standby'
+  - delay: 800ms
+
+  # Triple click right: lamp level 1 (PWM 60/256, meter shows 23 %).
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'LED_State: 1'
+  - delay: 500ms
+  - take-screenshot: { part-id: lampMeter, save-to: ../../.pio/wokwi/lampmeter-level1.png }
