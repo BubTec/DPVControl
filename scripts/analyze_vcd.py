@@ -137,7 +137,12 @@ def ms(ns):
 
 def analyze_lamp(series, end_ns):
     print("== Lamp PWM (GPIO25) ==")
-    rises = [t for t, lvl in series if lvl == 1]
+    if series and series[0][0] == 0 and series[0][1] == 1:
+        fall = series[1][0] if len(series) > 1 else end_ns
+        print(
+            f"  initial level HIGH until {ms(fall):.3f} ms (pin not yet driven by LEDC)"
+        )
+    rises = [t for t, lvl in series if lvl == 1 and t > 0]
     if len(rises) < 3:
         state = "HIGH" if series and series[-1][1] else "LOW"
         print(f"  no PWM recorded (constant {state}, {len(series)} edges)")
@@ -246,8 +251,15 @@ def analyze_vesc(series):
         print(f"  plateaus inside ramps (> 3x typical hold, > 25 ms): {len(plateaus)}")
         for t, d, h in plateaus[:15]:
             print(f"    until {ms(t):10.3f} ms: eRPM held {ms(h):.1f} ms, then {d:+d}")
-        typical = statistics.median(deltas)
-        jumps = [s for s in ramp_steps if abs(s[1]) > 3 * typical and abs(s[1]) > 50]
+        # Speed-up and slow-down ramps have different step sizes: compare each step with its direction.
+        typical_up = statistics.median([d for _, d, _ in ramp_steps if d > 0] or [1])
+        typical_down = statistics.median([-d for _, d, _ in ramp_steps if d < 0] or [1])
+        jumps = [
+            s
+            for s in ramp_steps
+            if abs(s[1]) > 3 * (typical_up if s[1] > 0 else typical_down)
+            and abs(s[1]) > 50
+        ]
         print(f"  steps > 3x typical (stutter candidates): {len(jumps)}")
         for t, d, h in jumps[:15]:
             print(
