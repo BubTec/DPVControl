@@ -1,4 +1,4 @@
-name: Lamp PWM and VESC commands during motor soft start
+name: Lamp PWM (off and level 1) and VESC commands during motor soft start
 version: 1
 author: DPVControl
 
@@ -19,6 +19,14 @@ steps:
   - wait-serial: 'leaving standby'
   - delay: 800ms
 
+  # Lamp off: soft start and stop. The lamp line must stay LOW the whole time.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - wait-serial: 'targetMotorSpeed: 0.52'
+  - delay: 2000ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'targetMotorSpeed: 0.00'
+  - delay: 1000ms
+
   # Triple click right: lamp level 1 (PWM 60/255).
   - set-control: { part-id: btnRight, control: pressed, value: 1 }
   - delay: 100ms
@@ -37,7 +45,7 @@ steps:
   # Hold right: soft start to speed step 3, run, release: soft stop.
   - set-control: { part-id: btnRight, control: pressed, value: 1 }
   - wait-serial: 'targetMotorSpeed: 0.52'
-  - delay: 3000ms
+  - delay: 2000ms
   - set-control: { part-id: btnRight, control: pressed, value: 0 }
   - wait-serial: 'targetMotorSpeed: 0.00'
-  - delay: 1500ms
+  - delay: 1000ms
