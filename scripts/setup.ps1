@@ -6,6 +6,7 @@
   - if no g++ is found, downloads the WinLibs GCC+LLVM toolchain from GitHub into
     %LOCALAPPDATA%\Programs\winlibs (no admin rights, PATH is not modified;
     the scripts find it automatically)
+  - installs wokwi-cli for the simulator (docs/simulation.md)
   - installs the git pre-commit hook
 .EXAMPLE
   ./scripts/setup.ps1
@@ -13,6 +14,7 @@
 #>
 param(
   [switch]$SkipToolchain,
+  [switch]$SkipWokwi,
   [switch]$SkipHook
 )
 
@@ -56,6 +58,17 @@ if (-not $SkipToolchain) {
       exit 1
     }
     Write-Ok "WinLibs installed: $destination"
+  }
+}
+
+if (-not $SkipWokwi) {
+  $wokwiCli = Join-Path $env:USERPROFILE '.wokwi\bin\wokwi-cli.exe'
+  if ((Get-Command wokwi-cli -ErrorAction SilentlyContinue) -or (Test-Path $wokwiCli)) {
+    Write-Ok 'wokwi-cli found'
+  }
+  else {
+    Write-Step 'Installing wokwi-cli (simulator, see docs/simulation.md)'
+    Invoke-Expression (Invoke-WebRequest 'https://wokwi.com/ci/install.ps1' -UseBasicParsing).Content
   }
 }
 

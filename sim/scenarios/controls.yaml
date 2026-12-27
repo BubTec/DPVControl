@@ -1,0 +1,55 @@
+name: Wake up, lamp, motor, cruise and leak alarm
+version: 1
+author: DPVControl
+
+steps:
+  - wait-serial: 'Booting finished!'
+  # Button presses during the remaining startup work are missed; wait until it is done.
+  - wait-serial: 'HTTP server started'
+  - delay: 500ms
+
+  # Double click right: leave standby.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'leaving standby'
+  - delay: 800ms
+
+  # Triple click right: lamp to level 1.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'LED_State: 1'
+  - delay: 800ms
+
+  # Hold right: motor runs at the default speed step 3 (0.52), the simulated VESC follows.
+  # controls.config.json fails the run on "MOTOR JAMMED!".
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - wait-serial: 'targetMotorSpeed: 0.52'
+  - delay: 1500ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'targetMotorSpeed: 0.00'
+  - delay: 800ms
+
+  # Single click on both levers at once (helper button "btnBoth"): cruise mode.
+  - set-control: { part-id: btnBoth, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnBoth, control: pressed, value: 0 }
+  - wait-serial: 'Entering cruise mode'
+
+  # Front leak sensor: persistent alarm.
+  - set-control: { part-id: leakFront, control: pressed, value: 1 }
+  - wait-serial: 'PERSISTENT FRONT LEAK ALARM TRIGGERED'
+  - set-control: { part-id: leakFront, control: pressed, value: 0 }
