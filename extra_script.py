@@ -35,5 +35,5 @@ def embed_webfiles():
 
 # Runs when PlatformIO loads the script, i.e. before the build graph is executed.
 # embed_webfiles.py only rewrites changed files, so unchanged web files cause no recompile.
-if env["PIOENV"] == "esp32dev":
+if env["PIOENV"] in ("esp32dev", "wokwi"):
     embed_webfiles()

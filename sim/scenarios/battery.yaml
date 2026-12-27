@@ -1,0 +1,27 @@
+name: Battery level from VESC voltage
+version: 1
+author: DPVControl
+
+steps:
+  - wait-serial: 'Booting finished!'
+  - wait-serial: 'HTTP server started'
+  # The battery level is the average of the voltage samples, give it a few.
+  - delay: 1000ms
+
+  # Four clicks left: battery info. 44.2 V / 13 cells = 3.4 V per cell.
+  - set-control: { part-id: btnLeft, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 0 }
+  - wait-serial: 'battery info: 18'

@@ -66,6 +66,18 @@ void initializeDefaultSettings() {
     // Logging settings
     defaultSettings.logLevel = 1; // Info
     defaultSettings.debugLoggingEnabled = false; // Derived from logLevel
+
+#ifdef DPV_SIMULATION
+    // Wokwi simulation build only: the simulated soft AP cannot be joined, so connect as
+    // station to the virtual "Wokwi-GUEST" network. Debug logging makes button clicks
+    // visible on the serial console for automated scenarios. The LED bar brightness for
+    // night dives is too dark to see in the simulator view.
+    strncpy(defaultSettings.staSSID, "Wokwi-GUEST", sizeof(defaultSettings.staSSID) - 1);
+    defaultSettings.logLevel = 2; // Debug
+    defaultSettings.debugLoggingEnabled = true;
+    defaultSettings.ledBarBrightness = 150;
+    defaultSettings.ledBarBrightnessSecond = 80;
+#endif
 }
 
 /**

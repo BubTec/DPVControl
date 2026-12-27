@@ -1,0 +1,110 @@
+# Simulation with Wokwi
+
+The firmware can run in the [Wokwi](https://wokwi.com) ESP32 simulator, including buttons, leak sensors,
+lamp, LED bar, DHT22 and a simulated VESC. Use it to test behaviour without the scooter.
+
+There are two ways to run it, both use the same `wokwi.toml` and `diagram.json`:
+
+| | Headless (agents, scripts) | Interactive view (VS Code) |
+|---|---|---|
+| Tool | `wokwi-cli` via `./scripts/sim.ps1` | Wokwi extension for VS Code |
+| Runs | Wokwi cloud | Locally |
+| Limits (free) | 50 simulation minutes / 30 days, 5 min wall clock per run | Free for open source projects |
+| Use | Automated scenarios in `sim/scenarios/` | Click buttons, watch LEDs, open the web UI |
+
+The simulated firmware is built from the PlatformIO env `wokwi` (`esp32dev` plus `-DDPV_SIMULATION`).
+**Never flash that build to the scooter.** `flash-usb.ps1` and `flash-ota.ps1` always build `esp32dev`.
+
+## Setup (once)
+
+1. Install the CLI: `iwr https://wokwi.com/ci/install.ps1 -useb | iex` (also done by `scripts/setup.ps1`).
+2. Create a CI token at <https://wokwi.com/dashboard/ci> and store it as user environment variable
+   `WOKWI_CLI_TOKEN`. Never commit it.
+3. For the interactive view: install the VS Code extension "Wokwi Simulator" (`wokwi.wokwi-vscode`) and run
+   F1 > "Wokwi: Request a new License" (free community license for open source projects).
+
+## Usage
+
+```powershell
+./scripts/sim.ps1                          # build + boot scenario
+./scripts/sim.ps1 -Scenario controls,jam   # build + selected scenarios
+./scripts/sim.ps1 -All -NoBuild            # all scenarios with the existing build
+./scripts/sim.ps1 -Scenario jam -ShowSerial
+./scripts/sim.ps1 -BuildOnly               # only build, e.g. for the VS Code view
+```
+
+Serial logs of each run: `.pio/wokwi/<scenario>.log`.
+
+Interactive view: run `./scripts/sim.ps1 -BuildOnly`, open the repo in VS Code, F1 > "Wokwi: Start Simulator".
+Keep the simulator tab visible, otherwise the simulation pauses. After every rebuild the view reloads the new
+firmware automatically. The web UI of the simulated device is forwarded to <http://localhost:8180>
+(Wokwi documents incoming connections as a feature of its private gateway; if the page does not load,
+the license does not include it).
+
+## Wiring (`diagram.json`)
+
+| Function | GPIO | Simulated part | Notes |
+|---|---|---|---|
+| Left / right lever | 26 / 27 | Push buttons `btnLeft`, `btnRight` to GND + 10 kOhm pull-up | Active LOW, like the reed switches |
+| Both levers (helper) | 26 + 27 | Push button `btnBoth` -> custom chip `both` (`sim/chips/both-levers.chip.c`) | Simulation only: pulls both lever lines LOW at once (cruise, turbo, reverse) |
+| Leak front / back | 32 / 33 | Push buttons `leakFront`, `leakBack` to GND | Internal pull-up, LOW = leak |
+| Lamp | 25 | White LED `lamp` | PWM brightness visible |
+| Beeper | 18 | Orange LED `beep` | The Wokwi buzzer needs a tone, the firmware switches DC |
+| LED bar | 12 | Two chained `wokwi-led-strip` with 10 pixels: `ledBar` (lower, speed/status) -> `ledBarTop` (upper, battery, rotated 180 deg) | Like the scooter: strip 2 is mirrored above strip 1. Matches the default `ledBarNum` = 10; for other values change `pixels` of `ledBar` |
+| Temperature / humidity | 14 | `wokwi-dht22` `dht` | |
+| Power bank relay | 13 | Relay module `powerbank` | |
+| VESC UART | 22 (RX) / 23 (TX) | Custom chip `vesc` | See below |
+
+Hold Ctrl while clicking a button in the view to keep it pressed.
+
+## Simulated VESC (`sim/chips/vesc.chip.c`)
+
+A Wokwi custom chip that speaks the VESC UART protocol of the VescUart library:
+
+- `COMM_SET_RPM`: stores the commanded eRPM. The reported rpm follows it with a 50 ms lag, scaled by `loadPercent`.
+- `COMM_GET_VALUES`: replies with voltage, currents, temperatures, duty cycle, rpm, Ah/Wh and tachometer.
+  Input current grows with the cube of the speed (`maxCurrent` at `maxRpm`).
+
+Controls (sliders in the view, `attrs` in `diagram.json`): `voltage` (default 50 V, 13S),
+`loadPercent` (100; 0 simulates a jammed propeller), `maxCurrent` (30 A), `tempMosfet`, `tempMotor`.
+Additional attributes: `maxRpm` (15800), `faultCode` (0).
+
+`sim.ps1` recompiles every `sim/chips/*.chip.c` (`wokwi-cli chip compile`) that is newer than its committed
+`.chip.wasm`; commit the updated `.wasm` together with the source.
+
+## Scenarios (`sim/scenarios/`)
+
+| Scenario | Checks |
+|---|---|
+| `boot` | Boot completes, STA connects to Wokwi-GUEST, HTTP server starts |
+| `controls` | Wake up (double click), lamp (triple click), motor runs at step 3 without jam, cruise mode via both levers, front leak alarm |
+| `jam` | VESC reports 0 rpm: firmware detects the jam and goes to standby |
+| `battery` | 44.2 V: battery info (4 clicks left) reports 18 % |
+
+`<name>.yaml` uses the [automation scenario](https://docs.wokwi.com/wokwi-ci/automation-scenarios) format.
+An optional `<name>.config.json` overrides part attributes and adds texts that fail the run:
+
+```json
+{ "attrs": { "vesc": { "voltage": "44.2" } }, "failText": ["MOTOR JAMMED!"] }
+```
+
+`Guru Meditation Error`, `Backtrace:` and `abort() was called` always fail a run.
+
+Tips for new scenarios:
+
+- Wait for `HTTP server started` before pressing buttons; presses during start-up are missed.
+- Button clicks are logged as `leftClick: n` / `rightClick: n` (the simulation build uses log level Debug).
+- The firmware simulates at roughly 1/5 of real time and boots in about 13 s simulated time.
+  Keep scenarios below ~40 s simulated time (default `-TimeoutMs 40000`).
+
+## Differences to the real device (`DPV_SIMULATION`)
+
+- The soft AP starts, but Wokwi cannot connect to it. The simulation build therefore sets the home network
+  (STA) default to `Wokwi-GUEST` (channel 6); once connected the firmware disables its AP as usual.
+- Default log level is Debug (2) instead of Info.
+- Default LED bar brightness is 150 / 80 instead of 15 / 3, otherwise the LEDs are barely visible in the view.
+- On first boot LittleFS reports `Corrupted dir pair` / `mount failed` and then formats the empty flash.
+  This is expected; every simulation starts with an empty filesystem.
+
+Not covered: real motor and propeller behaviour, power supply, water, radio range, OTA updates
+(the `huge_app.csv` partition table has no second OTA slot).

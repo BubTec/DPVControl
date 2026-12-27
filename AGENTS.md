@@ -38,6 +38,7 @@ All scripts return exit code 0 on success. Run them from the repo root.
 | Flash via USB | `./scripts/flash-usb.ps1 [-Port COMx] [-NoBuild]` |
 | Flash via WiFi (OTA) | `./scripts/flash-ota.ps1 [-Target 4.3.2.1] [-NoBuild]` |
 | Serial monitor | `./scripts/monitor.ps1` (interactive, not for agents) |
+| Simulation (Wokwi) | `./scripts/sim.ps1 [-Scenario boot,controls] [-All] [-NoBuild] [-BuildOnly]` |
 | Dev setup (once) | `./scripts/setup.ps1` |
 
 On Linux/macOS the `Makefile` offers `make test|build|upload|check`; the PowerShell scripts also run with `pwsh`.
@@ -60,6 +61,23 @@ can exit with code 1 despite a successful build), find the toolchain and print a
 - Before flashing: `check.ps1` must pass. Report the version that was flashed.
 - The device controls a motor. Never change motor, speed, battery or leak-safety logic as a side effect.
 
+## Simulation (Wokwi)
+
+Details: `docs/simulation.md`. Files: `wokwi.toml`, `diagram.json`, `sim/` (VESC chip, scenarios),
+`scripts/sim.ps1`, env `wokwi` in `platformio.ini` (adds `-DDPV_SIMULATION`).
+
+- Use the simulation to verify behaviour without the scooter: buttons, lamp, LED bar, leak sensors,
+  motor/VESC logic (jam, battery level), WiFi and webserver start-up.
+- `sim.ps1` runs in the Wokwi cloud with `WOKWI_CLI_TOKEN`. The free plan has 50 simulation minutes per
+  30 days and 5 minutes wall clock per run: run only the scenarios that cover your change, not `-All` by default.
+- Never flash the `wokwi` build to real hardware (`flash-*.ps1` always build `esp32dev`).
+- `#ifdef DPV_SIMULATION` may only change defaults needed by the simulator (WiFi, logging, LED brightness), never motor,
+  speed, battery or leak-safety logic.
+- New features with visible behaviour should get a scenario in `sim/scenarios/` (`<name>.yaml`, optional
+  `<name>.config.json` with part `attrs` overrides and `failText`).
+- After rebuilding with `sim.ps1 -BuildOnly` an open VS Code simulator view reloads automatically.
+  The user may watch or operate the view; the web UI of the simulated device is `http://localhost:8180`.
+
 ## REST API
 
 - The API is documented in `api-specification.yaml`. When API behaviour changes (any `/api/...` handler in `src/`):
@@ -72,7 +90,7 @@ can exit with code 1 despite a successful build), find the toolchain and print a
 ## Web UI (`upload/`)
 
 - Files in `upload/` are converted to C++ headers in `src/generated/` by `embed_webfiles.py`.
-  Every `esp32dev` build runs it automatically via `extra_script.py`; never edit `src/generated/`.
+  Every `esp32dev` and `wokwi` build runs it automatically via `extra_script.py`; never edit `src/generated/`.
 - Do not edit `upload/version.txt` manually; CI increments it on release branches.
 
 ## Logging

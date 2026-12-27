@@ -1,0 +1,8 @@
+name: Boot, WiFi and webserver
+version: 1
+author: DPVControl
+
+steps:
+  - wait-serial: 'Booting finished!'
+  - wait-serial: 'Disabling AP because STA is connected'
+  - wait-serial: 'HTTP server started'

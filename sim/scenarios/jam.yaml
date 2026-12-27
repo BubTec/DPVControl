@@ -1,0 +1,26 @@
+name: Jammed propeller stops the motor
+version: 1
+author: DPVControl
+
+steps:
+  - wait-serial: 'Booting finished!'
+  # Button presses during the remaining startup work are missed; wait until it is done.
+  - wait-serial: 'HTTP server started'
+  - delay: 500ms
+
+  # Double click right: leave standby.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'leaving standby'
+  - delay: 800ms
+
+  # Hold right: the VESC reports 0 rpm (loadPercent = 0), so the firmware must detect a jam.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - wait-serial: 'MOTOR JAMMED!'
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'motor stopped after being jammed. going standby.'

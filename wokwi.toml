@@ -1,0 +1,19 @@
+# Wokwi simulator configuration. See docs/simulation.md.
+# Build first with ./scripts/sim.ps1 -BuildOnly (env "wokwi"); never flash that build to real hardware.
+[wokwi]
+version = 1
+firmware = '.pio/build/wokwi/firmware.merged.bin'
+elf = '.pio/build/wokwi/firmware.elf'
+
+# Web UI of the simulated ESP32: http://localhost:8180
+[[net.forward]]
+from = "localhost:8180"
+to = "target:80"
+
+[[chip]]
+name = 'vesc'
+binary = 'sim/chips/vesc.chip.wasm'
+
+[[chip]]
+name = 'both-levers'
+binary = 'sim/chips/both-levers.chip.wasm'
