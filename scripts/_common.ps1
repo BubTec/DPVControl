@@ -38,8 +38,16 @@ function Invoke-Pio([string[]]$Arguments) {
   $python = Get-PythonCommand
   Write-Host "pio $($Arguments -join ' ')" -ForegroundColor DarkGray
   # Out-Host keeps the tool output out of the function's return value.
-  & $python -m platformio @Arguments | Out-Host
-  return $LASTEXITCODE
+  # Compiler warnings go to stderr; with 'Stop' a redirected stderr line aborts the build.
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & $python -m platformio @Arguments 2>&1 | ForEach-Object { "$_" } | Out-Host
+    return $LASTEXITCODE
+  }
+  finally {
+    $ErrorActionPreference = $previous
+  }
 }
 
 # Makes g++ available for the native test environment. Returns $true if found.
