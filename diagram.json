@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "author": "DPVControl",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": { "flashSize": "4", "psramSize": "4" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnLeft",
+      "top": -120,
+      "left": -260,
+      "attrs": { "color": "blue", "label": "Left", "bounce": "0" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnRight",
+      "top": -120,
+      "left": -140,
+      "attrs": { "color": "blue", "label": "Right", "bounce": "0" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnBoth",
+      "top": -120,
+      "left": -380,
+      "attrs": { "color": "green", "label": "Both", "bounce": "0" }
+    },
+    { "type": "chip-both-levers", "id": "both", "top": -40, "left": -380, "attrs": {} },
+    { "type": "wokwi-resistor", "id": "rLeft", "top": -180, "left": -260, "attrs": { "value": "10000" } },
+    { "type": "wokwi-resistor", "id": "rRight", "top": -180, "left": -140, "attrs": { "value": "10000" } },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "leakFront",
+      "top": 40,
+      "left": -260,
+      "attrs": { "color": "red", "label": "Leak front", "bounce": "0" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "leakBack",
+      "top": 40,
+      "left": -140,
+      "attrs": { "color": "red", "label": "Leak back", "bounce": "0" }
+    },
+    { "type": "wokwi-led", "id": "lamp", "top": -130, "left": 230, "attrs": { "color": "white", "label": "Lamp" } },
+    { "type": "wokwi-resistor", "id": "rLamp", "top": -60, "left": 200, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "beep", "top": -130, "left": 300, "attrs": { "color": "orange", "label": "Beeper" } },
+    { "type": "wokwi-resistor", "id": "rBeep", "top": -60, "left": 280, "attrs": { "value": "220" } },
+    { "type": "wokwi-led-strip", "id": "ledBarTop", "top": 230, "left": -260, "rotate": 180, "attrs": { "pixels": "10" } },
+    { "type": "wokwi-led-strip", "id": "ledBar", "top": 290, "left": -260, "attrs": { "pixels": "10" } },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht",
+      "top": 60,
+      "left": 230,
+      "attrs": { "temperature": "21", "humidity": "45" }
+    },
+    { "type": "wokwi-relay-module", "id": "powerbank", "top": 180, "left": 230, "attrs": {} },
+    {
+      "type": "chip-vesc",
+      "id": "vesc",
+      "top": 60,
+      "left": 380,
+      "attrs": { "voltage": "50", "loadPercent": "100", "maxCurrent": "30", "tempMosfet": "25", "tempMotor": "22" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "esp:26", "btnLeft:1.r", "blue", [] ],
+    [ "btnLeft:2.l", "esp:GND.1", "black", [] ],
+    [ "rLeft:1", "esp:3V3", "red", [] ],
+    [ "rLeft:2", "esp:26", "blue", [] ],
+
+    [ "esp:27", "btnRight:1.r", "blue", [] ],
+    [ "btnRight:2.l", "esp:GND.1", "black", [] ],
+    [ "rRight:1", "esp:3V3", "red", [] ],
+    [ "rRight:2", "esp:27", "blue", [] ],
+
+    [ "btnBoth:1.r", "both:IN", "green", [] ],
+    [ "btnBoth:2.l", "esp:GND.1", "black", [] ],
+    [ "both:GND", "esp:GND.1", "black", [] ],
+    [ "both:OUT1", "esp:26", "blue", [] ],
+    [ "both:OUT2", "esp:27", "blue", [] ],
+
+    [ "esp:32", "leakFront:1.r", "red", [] ],
+    [ "leakFront:2.l", "esp:GND.1", "black", [] ],
+    [ "esp:33", "leakBack:1.r", "red", [] ],
+    [ "leakBack:2.l", "esp:GND.1", "black", [] ],
+
+    [ "esp:25", "rLamp:1", "white", [] ],
+    [ "rLamp:2", "lamp:A", "white", [] ],
+    [ "lamp:C", "esp:GND.2", "black", [] ],
+
+    [ "esp:18", "rBeep:1", "orange", [] ],
+    [ "rBeep:2", "beep:A", "orange", [] ],
+    [ "beep:C", "esp:GND.2", "black", [] ],
+
+    [ "esp:12", "ledBar:DIN", "green", [] ],
+    [ "ledBar:VDD", "esp:5V", "red", [] ],
+    [ "ledBar:VSS", "esp:GND.1", "black", [] ],
+    [ "ledBar:DOUT", "ledBarTop:DIN", "green", [] ],
+    [ "ledBarTop:VDD", "esp:5V", "red", [] ],
+    [ "ledBarTop:VSS", "esp:GND.1", "black", [] ],
+
+    [ "dht:SDA", "esp:14", "green", [] ],
+    [ "dht:VCC", "esp:3V3", "red", [] ],
+    [ "dht:GND", "esp:GND.2", "black", [] ],
+
+    [ "powerbank:IN", "esp:13", "purple", [] ],
+    [ "powerbank:VCC", "esp:5V", "red", [] ],
+    [ "powerbank:GND", "esp:GND.2", "black", [] ],
+
+    [ "esp:23", "vesc:RX", "gold", [] ],
+    [ "vesc:TX", "esp:22", "gold", [] ],
+    [ "vesc:GND", "esp:GND.3", "black", [] ],
+    [ "vesc:VCC", "esp:3V3", "red", [] ]
+  ],
+  "dependencies": {}
+}

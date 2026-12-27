@@ -43,3 +43,6 @@ src/generated/
 .opencode/package.json
 .opencode/bun.lock
 HANDOFF.md
+# Wokwi simulator (sim/, docs/simulation.md)
+sim/chips/wokwi-api.h
+wokwi.vcd

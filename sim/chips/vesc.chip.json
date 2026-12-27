@@ -1,0 +1,47 @@
+{
+  "name": "VESC (simulated)",
+  "author": "DPVControl",
+  "pins": ["RX", "TX", "GND", "VCC"],
+  "controls": [
+    {
+      "id": "voltage",
+      "label": "Battery voltage (V)",
+      "type": "range",
+      "min": 36,
+      "max": 56,
+      "step": 0.1
+    },
+    {
+      "id": "loadPercent",
+      "label": "Reached speed (%), 0 = jammed",
+      "type": "range",
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "id": "maxCurrent",
+      "label": "Input current at full speed (A)",
+      "type": "range",
+      "min": 0,
+      "max": 80,
+      "step": 1
+    },
+    {
+      "id": "tempMosfet",
+      "label": "MOSFET temperature (C)",
+      "type": "range",
+      "min": -10,
+      "max": 120,
+      "step": 1
+    },
+    {
+      "id": "tempMotor",
+      "label": "Motor temperature (C)",
+      "type": "range",
+      "min": -10,
+      "max": 120,
+      "step": 1
+    }
+  ]
+}
