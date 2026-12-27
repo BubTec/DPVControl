@@ -50,7 +50,7 @@ the license does not include it).
 | Leak front / back | 32 / 33 | Push buttons `leakFront`, `leakBack` to GND | Internal pull-up, LOW = leak |
 | Lamp | 25 | White LED `lamp` | PWM brightness visible |
 | Beeper | 18 | Orange LED `beep` | The Wokwi buzzer needs a tone, the firmware switches DC |
-| LED bar | 12 | Two chained `wokwi-led-strip` with 10 pixels: `ledBar` (lower, speed/status) -> `ledBarTop` (upper, battery, rotated 180 deg) | Like the scooter: strip 2 is mirrored above strip 1. Matches the default `ledBarNum` = 10; for other values change `pixels` of `ledBar` |
+| LED bar | 12 | 20 chained single `wokwi-neopixel` (`px0`-`px19`) | Lower row `px0`-`px9` left to right (speed/status), upper row `px10`-`px19` right to left (battery), like the mirrored strip 2 on the scooter. Matches the default `ledBarNum` = 10 |
 | Temperature / humidity | 14 | `wokwi-dht22` `dht` | |
 | Power bank relay | 13 | Relay module `powerbank` | |
 | VESC UART | 22 (RX) / 23 (TX) | Custom chip `vesc` | See below |
