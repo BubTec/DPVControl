@@ -86,6 +86,13 @@
       "top": 60,
       "left": 380,
       "attrs": { "voltage": "50", "loadPercent": "100", "maxCurrent": "30", "tempMosfet": "25", "tempMotor": "22" }
+    },
+    {
+      "type": "wokwi-logic-analyzer",
+      "id": "logic",
+      "top": 180,
+      "left": 380,
+      "attrs": { "channelNames": "lamp,vescRx,ledBar,beep,D4,D5,D6,D7", "bufferSize": "1500000" }
     }
   ],
   "connections": [
@@ -193,7 +200,13 @@
     [ "esp:23", "vesc:RX", "gold", [] ],
     [ "vesc:TX", "esp:22", "gold", [] ],
     [ "vesc:GND", "esp:GND.3", "black", [] ],
-    [ "vesc:VCC", "esp:3V3", "red", [] ]
+    [ "vesc:VCC", "esp:3V3", "red", [] ],
+
+    [ "logic:D0", "esp:25", "white", [] ],
+    [ "logic:D1", "esp:23", "gold", [] ],
+    [ "logic:D2", "esp:12", "green", [] ],
+    [ "logic:D3", "esp:18", "orange", [] ],
+    [ "logic:GND", "esp:GND.3", "black", [] ]
   ],
   "dependencies": {}
 }

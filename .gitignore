@@ -46,3 +46,4 @@ HANDOFF.md
 # Wokwi simulator (sim/, docs/simulation.md)
 sim/chips/wokwi-api.h
 wokwi.vcd
+__pycache__/

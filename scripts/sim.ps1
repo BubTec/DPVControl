@@ -7,7 +7,9 @@
   Scenarios live in sim/scenarios/<name>.yaml. An optional sim/scenarios/<name>.config.json
   overrides part attributes and adds texts that fail the run, e.g.
   { "attrs": { "vesc": { "voltage": "44.2" } }, "failText": ["MOTOR JAMMED!"] }.
-  Serial logs are written to .pio/wokwi/<name>.log.
+  Serial logs are written to .pio/wokwi/<name>.log. With -Vcd the logic analyzer recording
+  (lamp, VESC UART, LED bar, beeper) is saved to .pio/wokwi/<name>.vcd; evaluate it with
+  python scripts/analyze_vcd.py .pio/wokwi/<name>.vcd.
   A cloud session ends after 5 minutes wall clock; the firmware simulates at roughly
   1/5 of real time, so keep scenarios short (default timeout 40 s simulated time).
   The firmware built here is for the simulator only. Never flash it to real hardware.
@@ -16,6 +18,7 @@
   ./scripts/sim.ps1 -Scenario controls   # build + one scenario
   ./scripts/sim.ps1 -All -NoBuild        # all scenarios, no rebuild
   ./scripts/sim.ps1 -Scenario jam -ShowSerial   # also print the serial output
+  ./scripts/sim.ps1 -Scenario pwm -Vcd   # record lamp PWM and VESC commands (.pio/wokwi/pwm.vcd)
   ./scripts/sim.ps1 -BuildOnly           # build for the VS Code view (F1 > Wokwi: Start Simulator)
 #>
 param(
@@ -25,6 +28,7 @@ param(
   [switch]$NoBuild,
   [switch]$Clean,
   [switch]$ShowSerial,
+  [switch]$Vcd,
   [int]$TimeoutMs = 40000
 )
 
@@ -139,6 +143,7 @@ try {
 
     $arguments = @('.', '--scenario', "sim/scenarios/$name.yaml", '--timeout', "$TimeoutMs",
       '--serial-log-file', ".pio/wokwi/$name.log", '--quiet')
+    if ($Vcd) { $arguments += @('--vcd-file', ".pio/wokwi/$name.vcd") }
     $failTexts = $FailTexts
     $configFile = Join-Path $ScenarioDir "$name.config.json"
     if (Test-Path $configFile) {

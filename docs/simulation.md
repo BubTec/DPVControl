@@ -82,6 +82,16 @@ Additional attributes: `maxRpm` (15800), `faultCode` (0).
 | `battery` | 44.2 V: battery info (4 clicks left) reports 18 % |
 | `ledbar` | LED bar frames: standby, speed steps 3/4, lamp level, restore after the lamp timeout while the datalogger writes, cruise |
 
+| `pwm` | Lamp level 1, motor soft start and stop; meant for `-Vcd` (see below) |
+
+### Signal recording (`-Vcd`)
+
+`diagram.json` contains a logic analyzer `logic` on lamp (GPIO25), ESP32 -> VESC UART (GPIO23), LED bar data
+(GPIO12) and beeper (GPIO18). `./scripts/sim.ps1 -Scenario pwm -Vcd` saves the recording to
+`.pio/wokwi/pwm.vcd`; `python scripts/analyze_vcd.py .pio/wokwi/pwm.vcd` reports lamp PWM frequency/duty
+segments and decodes the VESC commands (SET_RPM interval, gaps, plateaus and jumps of the eRPM ramp).
+The VS Code view saves the same recording as `wokwi.vcd` when the simulation stops.
+
 The LED bar logs every changed strip at log level Debug, one character per pixel:
 `LEDBAR S1=PPP.......` (strip 1, status/speed) and `LEDBAR S2=RRGGGGGGGG` (strip 2, battery).
 Codes: `.` off, `R`/`G`/`B` single colour, `O` orange (red+green), `P` pink (red+blue), `C` cyan, `W` white.

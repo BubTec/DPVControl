@@ -1,0 +1,43 @@
+name: Lamp PWM and VESC commands during motor soft start
+version: 1
+author: DPVControl
+
+# Run with ./scripts/sim.ps1 -Scenario pwm -Vcd and evaluate the recording with
+# python scripts/analyze_vcd.py .pio/wokwi/pwm.vcd
+steps:
+  - wait-serial: 'Booting finished!'
+  - wait-serial: 'HTTP server started'
+
+  # Double click right: leave standby.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'leaving standby'
+  - delay: 800ms
+
+  # Triple click right: lamp level 1 (PWM 60/255).
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'LED_State: 1'
+  - delay: 1000ms
+
+  # Hold right: soft start to speed step 3, run, release: soft stop.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - wait-serial: 'targetMotorSpeed: 0.52'
+  - delay: 3000ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'targetMotorSpeed: 0.00'
+  - delay: 1500ms
