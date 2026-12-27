@@ -306,4 +306,4 @@
 ## Weitere Dokumentation
 
 - [feature_issues_to_create.md](feature_issues_to_create.md) – Manuelle Issue-Vorlagen (falls GitHub CLI nicht verfügbar)
-- [.cursor/rules](../.cursor/rules) – Projektregeln für Implementierung
+- [AGENTS.md](../AGENTS.md) – Projektregeln für Implementierung

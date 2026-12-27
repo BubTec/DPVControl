@@ -23,6 +23,15 @@ def sanitize_variable_name(filename):
         sanitized = 'file_' + sanitized
     return sanitized or 'unnamed_file'
 
+def write_if_changed(path, content):
+    # Keep timestamps of unchanged files so PlatformIO does not recompile them.
+    if os.path.exists(path):
+        with open(path, 'r', encoding='utf-8') as f:
+            if f.read() == content:
+                return
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(content)
+
 def generate_header(file_path, filename):
     var_name = sanitize_variable_name(filename)
     content_type = get_content_type(filename)
@@ -75,11 +84,7 @@ def main():
     
     os.makedirs(generated_dir, exist_ok=True)
     
-    # Clean old files
-    for f in os.listdir(generated_dir):
-        if f.startswith('embedded_') and (f.endswith('.h') or f.endswith('.cpp')):
-            os.remove(os.path.join(generated_dir, f))
-    
+    written_files = set()
     vars_list = []
     total_size = 0
     
@@ -95,9 +100,9 @@ def main():
             try:
                 header, var_name = generate_header(fpath, fname)
                 
-                header_path = os.path.join(generated_dir, f'embedded_{var_name}.h')
-                with open(header_path, 'w', encoding='utf-8') as f:
-                    f.write(header)
+                header_name = f'embedded_{var_name}.h'
+                write_if_changed(os.path.join(generated_dir, header_name), header)
+                written_files.add(header_name)
                 
                 fsize = os.path.getsize(fpath)
                 total_size += fsize
@@ -175,11 +180,14 @@ const EmbeddedFile* findEmbeddedFile(const char* path) {
 }
 '''
     
-    with open(os.path.join(generated_dir, 'embedded_files_registry.h'), 'w', encoding='utf-8') as f:
-        f.write(registry_h)
+    write_if_changed(os.path.join(generated_dir, 'embedded_files_registry.h'), registry_h)
+    write_if_changed(os.path.join(generated_dir, 'embedded_files_registry.cpp'), registry_cpp)
+    written_files.update({'embedded_files_registry.h', 'embedded_files_registry.cpp'})
     
-    with open(os.path.join(generated_dir, 'embedded_files_registry.cpp'), 'w', encoding='utf-8') as f:
-        f.write(registry_cpp)
+    # Remove headers of web files that no longer exist
+    for f in os.listdir(generated_dir):
+        if f.startswith('embedded_') and f.endswith(('.h', '.cpp')) and f not in written_files:
+            os.remove(os.path.join(generated_dir, f))
     
     print("="*70)
     print(f"SUCCESS: {len(vars_list)} files embedded ({total_size} bytes)")

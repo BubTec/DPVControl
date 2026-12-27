@@ -20,16 +20,18 @@ endif
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install venv test build clean upload hook
+.PHONY: help install venv test build check clean upload monitor hook
 
 help:
-	@echo "DPVControl Makefile"
+	@echo "DPVControl Makefile (Linux/macOS; on Windows use scripts/*.ps1)"
 	@echo "Available targets:"
 	@echo "  install  - Install Python dependencies, PlatformIO, and pre-commit hook"
 	@echo "  venv     - Create Python virtual environment (Linux/macOS)"
 	@echo "  test     - Run unit tests"
 	@echo "  build    - Build firmware"
-	@echo "  upload   - Upload firmware to ESP32"
+	@echo "  check    - Run unit tests and build firmware"
+	@echo "  upload   - Build and upload firmware to ESP32 via USB"
+	@echo "  monitor  - Open serial monitor"
 	@echo "  clean    - Remove build artifacts"
 	@echo "  hook     - Install git pre-commit hook"
 
@@ -51,19 +53,15 @@ install: venv hook
 	$(PIP) install --upgrade pip
 	$(PIP) install --upgrade platformio requests
 
-# Install git pre-commit hook that runs tests before each commit
+# Install git pre-commit hook that runs tests before each commit (same hook as scripts/install-hook.ps1)
 hook:
 	@if [ -d ".git" ]; then \
 		mkdir -p .git/hooks; \
-		if [ "$(OS)" = "Windows_NT" ]; then \
-			printf '@echo off\r\necho Running all tests before commit...\r\npython -m platformio test -e native\r\nif errorlevel 1 (\r\n    echo.\r\n    echo ERROR: Some tests failed. Commit aborted!\r\n    exit /b 1\r\n)\r\necho All tests passed. Commit allowed.\r\nexit /b 0\r\n' > .git/hooks/pre-commit; \
-		else \
-			printf '#!/usr/bin/env bash\nset -e\n\nSCRIPT_DIR="$$(cd "$$(dirname "$$0")/../.." && pwd)"\nif [ -f "$$SCRIPT_DIR/.venv/bin/activate" ]; then\n    . "$$SCRIPT_DIR/.venv/bin/activate"\nfi\n\necho "Running all tests before commit..."\npython3 -m platformio test -e native\necho "All tests passed. Commit allowed."\n' > .git/hooks/pre-commit; \
-			chmod +x .git/hooks/pre-commit; \
-		fi; \
+		cp scripts/hooks/pre-commit .git/hooks/pre-commit; \
+		chmod +x .git/hooks/pre-commit; \
 		echo "Pre-commit hook installed."; \
 	else \
-		echo "Not a git repository — skipping hook installation."; \
+		echo "Not a git repository - skipping hook installation."; \
 	fi
 
 test:
@@ -72,8 +70,13 @@ test:
 build:
 	$(PIO) run -e esp32dev
 
-upload:
-	$(PIO) run -e esp32dev -t upload
+check: test build
+
+upload: build
+	$(PIO) run -e esp32dev -t nobuild -t upload
+
+monitor:
+	$(PIO) device monitor -e esp32dev -b 115200
 
 clean:
 	$(PIO) run -e esp32dev -t clean

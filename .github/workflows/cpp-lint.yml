@@ -37,11 +37,12 @@ jobs:
 
       - name: Run cppcheck
         run: |
+          mkdir -p check-cppcheck-build-dir
           cppcheck --project=check.cppcheck --error-exitcode=1 \
           --enable=warning,style,performance,portability \
           --suppress=missingIncludeSystem \
           --suppress=unmatchedSuppression \
-          --inline-suppr src/
+          --inline-suppr
 
       - name: Run cpplint
         run: |

@@ -1,0 +1,109 @@
+# AGENTS.md
+
+Instructions for AI coding agents (OpenCode, Claude Code, Codex, Cursor, ...) working in this repo.
+
+## Project
+
+DPVControl is the firmware for a Diver Propulsion Vehicle (DPV, underwater scooter):
+ESP32 (Arduino framework, PlatformIO) + VESC motor controller, reed/magnet switches,
+LED bar and lamp, beeper, leak/temperature sensors, datalogger, WiFi webserver with REST API
+and an embedded web UI.
+
+- Blog: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
+- GitHub: https://github.com/BubTec/DPVControl
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `src/` | Firmware modules (motor, vesc_task, battery, button, ledBar, ledLamp, beep, datalog, settings, webserver, wifi_manager, ota_update, ...) |
+| `src/generated/` | Generated from `upload/` by `embed_webfiles.py`. Git-ignored. Never edit. |
+| `upload/` | Web UI (HTML/CSS/JS/images) embedded into the firmware. `version.txt` is bumped by CI. |
+| `test/` | Native unit tests (Unity) and mocks for hardware/Arduino APIs. |
+| `api-specification.yaml` | OpenAPI spec of the REST API. |
+| `scripts/` | Build, test, flash and lint scripts (PowerShell). Use these. |
+| `platformio.ini` | Envs: `esp32dev` (firmware), `native` (unit tests). |
+| `docs/` | Feature plans. |
+
+## Commands
+
+All scripts return exit code 0 on success. Run them from the repo root.
+
+| Task | Command |
+|---|---|
+| Unit tests (native) | `./scripts/test.ps1` |
+| Firmware build | `./scripts/build.ps1` (`-Clean` for a clean build) |
+| Full check (tests + build) | `./scripts/check.ps1` (`-Lint` adds static analysis) |
+| Static analysis | `./scripts/lint.ps1` (`-Fix` applies clang-format) |
+| Flash via USB | `./scripts/flash-usb.ps1 [-Port COMx] [-NoBuild]` |
+| Flash via WiFi (OTA) | `./scripts/flash-ota.ps1 [-Target 4.3.2.1] [-NoBuild]` |
+| Serial monitor | `./scripts/monitor.ps1` (interactive, not for agents) |
+| Dev setup (once) | `./scripts/setup.ps1` |
+
+On Linux/macOS the `Makefile` offers `make test|build|upload|check`; the PowerShell scripts also run with `pwsh`.
+Prefer the scripts over calling `pio` directly: they fix the Windows console encoding (otherwise PlatformIO
+can exit with code 1 despite a successful build), find the toolchain and print a short result line.
+
+## Required workflow
+
+- After changing anything in `src/`, `test/`, `upload/`, `platformio.ini` or the build scripts:
+  run `./scripts/check.ps1` yourself. Do not ask whether tests should run.
+- If tests or the build fail, fix the cause before continuing. Never commit a failing state.
+- When fixing a bug, add a test that reproduces it if none exists.
+- Prefer small, isolated changes over large refactorings. Respect existing module boundaries.
+- Code, comments, log messages and commit messages are in English.
+- Follow `.clang-format`, `.clang-tidy`, `.cpplint` (2 spaces, 100 columns).
+
+## Flashing real hardware
+
+- Only flash (`flash-usb.ps1`, `flash-ota.ps1`) when the user explicitly asks for it in the current task.
+- Before flashing: `check.ps1` must pass. Report the version that was flashed.
+- The device controls a motor. Never change motor, speed, battery or leak-safety logic as a side effect.
+
+## REST API
+
+- The API is documented in `api-specification.yaml`. When API behaviour changes (any `/api/...` handler in `src/`):
+  - update the spec (paths, schemas, examples, error responses) so it matches the real JSON exactly,
+  - bump the API version in the spec,
+  - add/extend tests in the API test suite under `test/`: at least one success and one error case per endpoint,
+    checking required fields, value types and ranges/enums.
+- Firmware update endpoint: `GET/POST /update` (multipart field `firmware`, `.bin` file). The device AP is `http://4.3.2.1`.
+
+## Web UI (`upload/`)
+
+- Files in `upload/` are converted to C++ headers in `src/generated/` by `embed_webfiles.py`.
+  Every `esp32dev` build runs it automatically via `extra_script.py`; never edit `src/generated/`.
+- Do not edit `upload/version.txt` manually; CI increments it on release branches.
+
+## Logging
+
+- Use the existing `log(...)` helper (`src/log.h`), no ad-hoc `Serial.print()`.
+- Keep messages short and in English. Never log secrets (WiFi passwords etc.).
+
+## Tests and mocks
+
+- Tests never depend on real hardware, real time, randomness or network.
+- New hardware-dependent code needs matching mocks in `test/` (`mock_*.h/.cpp`, `mock_hardware.cpp`).
+- Keep hardware access in dedicated modules, separate from business logic and API handlers.
+- Use Unity conventions (`setUp`/`tearDown`, `test_<feature>_<behaviour>`).
+
+## Hardware concurrency and LEDs
+
+- All NeoPixel/WS2812B updates (`strip.show()`, `setBar`, ...) run only in the main `loop()` (core 1).
+  Never call LED functions from FreeRTOS background tasks (core 0); this corrupts RMT output.
+- Background tasks (e.g. VESC communication) only update shared state variables; the main loop visualizes them.
+- Use `uint32_t` colors (`0xFF0000`), not `String`, to avoid heap fragmentation.
+
+## Git
+
+- Agents may commit and push when the user asks, or at the end of a completed, verified task.
+- One logical change per commit, imperative English subject (e.g. `Add API test for /api/status errors`).
+  Mention `API` in the subject if API-visible behaviour changed.
+- Push only to the current working branch. Never push to `main` or `production_repo` without explicit
+  request: pushes there trigger CI that bumps the version and publishes a release.
+- Never force-push, rewrite published history or change git config.
+- The pre-commit hook (`scripts/install-hook.ps1`) runs the unit tests; do not bypass it with `--no-verify`.
+
+## Improving these rules
+
+If you learn something that should be enforced systematically, propose an update to this file.

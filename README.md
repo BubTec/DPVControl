@@ -23,38 +23,47 @@ I would greatly appreciate support for my project. Every $ contributes to enhanc
 
 # Development
 
-## PlatformIO with VS Code
+The project is built with **PlatformIO Core** (CLI). All common tasks are wrapped in scripts, so it works the same
+from a terminal, any editor (VS Code with the PlatformIO extension still works) and AI coding agents.
+Rules for AI agents are in [AGENTS.md](./AGENTS.md); OpenCode additionally gets the commands
+`/check`, `/build`, `/test`, `/flash-usb` and `/flash-ota` from `.opencode/commands/`.
 
-This project uses **PlatformIO** for development, which provides better dependency management and build system compared to the Arduino IDE.
+## Windows (PowerShell)
 
-1. **Install VS Code**: Download from [code.visualstudio.com](https://code.visualstudio.com/)
+Requirements: Python 3 and Git.
 
-2. **Install PlatformIO Extension**: 
-   - Open VS Code
-   - Go to Extensions (Ctrl+Shift+X)
-   - Search for "PlatformIO IDE" and install it
+```powershell
+git clone https://github.com/BubTec/DPVControl.git
+cd DPVControl
+./scripts/setup.ps1        # PlatformIO, cpplint, g++/clang toolchain (WinLibs), pre-commit hook
+./scripts/check.ps1        # unit tests + firmware build
+```
 
-3. **Open Project**:
-   - Clone this repository
-   - Open the project folder in VS Code
-   - PlatformIO will automatically detect the `platformio.ini` file
+| Task | Command |
+|---|---|
+| Unit tests | `./scripts/test.ps1` |
+| Build firmware | `./scripts/build.ps1` (`-Clean`) |
+| Tests + build | `./scripts/check.ps1` (`-Lint`) |
+| Static analysis | `./scripts/lint.ps1` (`-Fix`) |
+| Flash via USB | `./scripts/flash-usb.ps1` (`-Port COM4`, `-NoBuild`, `-Monitor`) |
+| Flash via WiFi | `./scripts/flash-ota.ps1` (`-Target 4.3.2.1`, `-NoBuild`) |
+| Serial monitor | `./scripts/monitor.ps1` |
 
-4. **Build and Upload**:
-   - Use the PlatformIO toolbar at the bottom of VS Code
-   - Click "Build" (✓) to compile
-   - Click "Upload" (→) to flash to ESP32
-   - Click "Serial Monitor" to view debug output
+If PowerShell blocks the scripts, allow local scripts once with
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
-## Command-Line Setup
+### Firmware update over WiFi
 
-If you prefer working from the terminal, or need to run tests in CI, use the Makefile workflow below.
+Connect to the scooter WiFi and run `./scripts/flash-ota.ps1`. It builds the firmware, uploads it to
+`http://4.3.2.1/update`, waits for the reboot and prints the new version. Alternatively open
+`http://4.3.2.1/update` in a browser and upload `.pio/build/esp32dev/firmware.bin`.
 
-### Linux / macOS
+## Linux / macOS
 
 Install system dependencies first:
 ```bash
 sudo apt update
-sudo apt install python3 python3-venv git   # Debian/Ubuntu
+sudo apt install python3 python3-venv git g++   # Debian/Ubuntu
 ```
 ### Run make
 
@@ -65,7 +74,8 @@ cd DPVControl
 make install   # creates .venv, installs PlatformIO, sets up pre-commit hook
 make test      # run unit tests
 make build     # build the firmware
-make upload    # upload firmware to the ESP32
+make check     # unit tests + build
+make upload    # upload firmware to the ESP32 via USB
 ```
 
 Use `make` without arguments to list all available targets.
@@ -80,7 +90,7 @@ No manual library installation required!
 
 ### Pre-commit Hook
 
-A pre-commit hook that runs all tests before each commit is installed automatically by `make install`. You can also install it separately with `make hook`.
+A pre-commit hook that runs the unit tests before each commit is installed by `./scripts/setup.ps1` / `make install`. You can also install it separately with `./scripts/install-hook.ps1` or `make hook`.
 
 > **Note:** The hook only works when committing from the terminal. Many GUIs like GitHub Desktop do not execute local hooks.
 

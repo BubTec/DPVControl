@@ -14,8 +14,9 @@ libraries
 # Build output directory
 build-output
 
-# VSCode configuration folder
+# Editor configuration folders
 .vscode
+.cursor
 
 # Cppcheck build directory
 check-cppcheck-build-dir
@@ -37,5 +38,8 @@ RELEASE_NOTES.md
 # Generated embedded web files (created by embed_webfiles.py)
 src/generated/
 
-# Local test reports (created by run_all_tests.ps1)
-test_report_*.txt
+# Local agent/tool state
+.opencode/node_modules/
+.opencode/package.json
+.opencode/bun.lock
+HANDOFF.md

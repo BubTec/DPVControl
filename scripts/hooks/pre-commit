@@ -1,0 +1,14 @@
+#!/bin/sh
+# Git pre-commit hook: run the native unit tests before each commit.
+# Install with scripts/install-hook.ps1 or `make hook`. Skip once with `git commit --no-verify`.
+
+if command -v powershell.exe >/dev/null 2>&1; then
+  exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
+elif command -v pwsh >/dev/null 2>&1; then
+  exec pwsh -NoProfile -File scripts/test.ps1
+else
+  if [ -f .venv/bin/activate ]; then
+    . .venv/bin/activate
+  fi
+  exec python3 -m platformio test -e native
+fi

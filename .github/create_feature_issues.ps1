@@ -31,10 +31,10 @@ Delay reboot by 1–2 seconds. Set global `volatile bool restartScheduled` and `
 - [ ] API spec unchanged; existing tests pass
 
 **Implementation Notes**
-- See .cursor/rules and README for project conventions.
+- See AGENTS.md and README for project conventions.
 - **Plan:** [docs/heatcontrol_features_plan.md](https://github.com/BubTec/DPVControl/blob/main/docs/heatcontrol_features_plan.md) – full context, dependencies, risk analysis.
 - API spec unchanged; ensure existing /api/reboot tests still pass.
-- Run `run_all_tests.ps1` before submitting.
+- Run `scripts/check.ps1` before submitting.
 - loop() runs on Core 1; restart check there is fine.
 "@
         labels = "enhancement"
@@ -57,11 +57,11 @@ Add `Cache-Control: no-cache, no-store, must-revalidate` to all HTTP responses (
 - [ ] No functional change; only headers added
 
 **Implementation Notes**
-- See .cursor/rules and README for project conventions.
+- See AGENTS.md and README for project conventions.
 - **Plan:** [docs/heatcontrol_features_plan.md](https://github.com/BubTec/DPVControl/blob/main/docs/heatcontrol_features_plan.md) – full context, dependencies, risk analysis.
 - Find all response paths: sendHttpResponse(), sendEmbeddedResponse(), and any other code that sends HTTP headers.
 - No API spec or version change (headers only).
-- Run `run_all_tests.ps1` before submitting.
+- Run `scripts/check.ps1` before submitting.
 "@
         labels = "enhancement"
     },
@@ -86,13 +86,13 @@ Add rolling buffer (~12 KB), extend `log()` to append to buffer (with Mutex for 
 - [ ] No heap fragmentation; buffer fixed-size
 
 **Implementation Notes**
-- See .cursor/rules and README for project conventions.
+- See AGENTS.md and README for project conventions.
 - **Plan:** [docs/heatcontrol_features_plan.md](https://github.com/BubTec/DPVControl/blob/main/docs/heatcontrol_features_plan.md) – full context, dependencies, risk analysis.
 - Use existing log() helper; extend it to append to buffer. Do NOT add new Serial.print() calls.
 - Mutex required: log() is called from Core 0 and Core 1.
 - API: add /api/logs to api-specification.yaml, increment API version.
 - Add API test: success case (valid response) and error case (if applicable).
-- Run `run_all_tests.ps1` before submitting.
+- Run `scripts/check.ps1` before submitting.
 "@
         labels = "enhancement"
     },
@@ -116,14 +116,14 @@ Add log level (Error=0, Info=1, Debug=2). New endpoint `/api/log-level` GET/POST
 - [ ] Migration: existing users get Info as default
 
 **Implementation Notes**
-- See .cursor/rules and README for project conventions.
+- See AGENTS.md and README for project conventions.
 - **Plan:** [docs/heatcontrol_features_plan.md](https://github.com/BubTec/DPVControl/blob/main/docs/heatcontrol_features_plan.md) – full context, dependencies, risk analysis.
 - Use existing log() helper; filter by level inside log().
 - If new endpoint /api/log-level: add to api-specification.yaml, increment API version, add API tests (success + error).
 - If extending settings only: update settings schema in api-spec, add tests.
 - upload/ changes: run `python embed_webfiles.py`, then full PlatformIO rebuild.
 - Settings migration: map debugLoggingEnabled true→Info, false→Error.
-- Run `run_all_tests.ps1` before submitting.
+- Run `scripts/check.ps1` before submitting.
 "@
         labels = "enhancement"
     },
@@ -144,11 +144,11 @@ Add redirect handlers for: `/gen_204`, `/fwlink`, `/library/test/success.html`, 
 - [ ] No regression for existing captive portal behavior
 
 **Implementation Notes**
-- See .cursor/rules and README for project conventions.
+- See AGENTS.md and README for project conventions.
 - **Plan:** [docs/heatcontrol_features_plan.md](https://github.com/BubTec/DPVControl/blob/main/docs/heatcontrol_features_plan.md) – full context, dependencies, risk analysis.
 - Add handlers in webserver.cpp (handleClient path handling).
 - No API spec change; consider adding test for new paths and regression for existing captive portal.
-- Run `run_all_tests.ps1` before submitting.
+- Run `scripts/check.ps1` before submitting.
 "@
         labels = "enhancement"
     },
@@ -171,12 +171,12 @@ Add panel/modal with log display (pre/textarea), Log-Level dropdown, Auto-Scroll
 - [ ] Log-level control (or links to dynamic log level issue)
 
 **Implementation Notes**
-- See .cursor/rules and README for project conventions.
+- See AGENTS.md and README for project conventions.
 - **Plan:** [docs/heatcontrol_features_plan.md](https://github.com/BubTec/DPVControl/blob/main/docs/heatcontrol_features_plan.md) – full context, dependencies, risk analysis.
 - **Depends on #83** (Serial log buffer and /api/logs endpoint).
 - upload/ changes: run `python embed_webfiles.py`, then full PlatformIO rebuild.
 - Never edit src/generated/ directly.
-- Run `run_all_tests.ps1` before submitting.
+- Run `scripts/check.ps1` before submitting.
 "@
         labels = "enhancement"
     },
@@ -198,12 +198,12 @@ Before processing write requests (POST/PUT), check `client.remoteIP()`. Allow: 4
 - [ ] Read endpoints (GET) remain unrestricted (or document if restricted)
 
 **Implementation Notes**
-- See .cursor/rules and README for project conventions.
+- See AGENTS.md and README for project conventions.
 - **Plan:** [docs/heatcontrol_features_plan.md](https://github.com/BubTec/DPVControl/blob/main/docs/heatcontrol_features_plan.md) – full context, dependencies, risk analysis.
 - Allow: 4.3.2.x (AP subnet), 10.x, 172.16–31.x, 192.168.x. Return 403 Forbidden for others.
 - Document 403 in api-specification.yaml for affected write endpoints.
 - Add API tests: local IP succeeds, non-local IP returns 403.
-- Run `run_all_tests.ps1` before submitting.
+- Run `scripts/check.ps1` before submitting.
 "@
         labels = "enhancement"
     },
@@ -226,12 +226,12 @@ Add i18n object with keys, `t(key)` function, data-i18n attributes on elements. 
 - [ ] New strings use i18n; no hardcoded language-specific text
 
 **Implementation Notes**
-- See .cursor/rules and README for project conventions.
+- See AGENTS.md and README for project conventions.
 - **Plan:** [docs/heatcontrol_features_plan.md](https://github.com/BubTec/DPVControl/blob/main/docs/heatcontrol_features_plan.md) – full context, dependencies, risk analysis.
 - upload/ changes: run `python embed_webfiles.py`, then full PlatformIO rebuild.
 - Never edit src/generated/ directly.
 - Reference: HeatControl upload/index.html (i18n object, langToggleBtn).
-- Run `run_all_tests.ps1` before submitting.
+- Run `scripts/check.ps1` before submitting.
 "@
         labels = "enhancement"
     },
@@ -288,13 +288,13 @@ Add STA (station) mode so the device can join a home network. When STA is connec
 - [ ] Backwards compatible: empty staSSID = current AP-only behavior
 
 **Implementation Notes**
-- See .cursor/rules and README for project conventions.
+- See AGENTS.md and README for project conventions.
 - **Plan:** [docs/heatcontrol_features_plan.md](https://github.com/BubTec/DPVControl/blob/main/docs/heatcontrol_features_plan.md) – full context, dependencies, risk analysis.
 - **LED rule:** handleWifiLifetime() in loop() (Core 1) is fine. Do NOT trigger LED updates from webserverTask (Core 0).
 - Settings migration: empty staSSID = no HeimNetz, apAutoOffMinutes=0 = disabled.
 - Update api-specification.yaml settings schema, increment API version, add API tests for new settings.
 - upload/ changes: run `python embed_webfiles.py`, then full PlatformIO rebuild.
-- Run `run_all_tests.ps1` before submitting.
+- Run `scripts/check.ps1` before submitting.
 "@
         labels = "enhancement"
     },
@@ -322,13 +322,13 @@ Add `/update` GET (HTML form) and POST (multipart upload). Use existing sync Web
 - [ ] API spec updated
 
 **Implementation Notes**
-- See .cursor/rules and README for project conventions.
+- See AGENTS.md and README for project conventions.
 - **Plan:** [docs/heatcontrol_features_plan.md](https://github.com/BubTec/DPVControl/blob/main/docs/heatcontrol_features_plan.md) – full context, dependencies, risk analysis.
 - Add /update to api-specification.yaml, increment API version.
 - Chunk streaming (~4 KB); no full firmware in RAM. yield()/vTaskDelay(0) during upload to avoid watchdog.
 - Unit test: use mock for Update.write(); no real flash in tests.
 - upload/ changes: run `python embed_webfiles.py`, then full PlatformIO rebuild.
-- Run `run_all_tests.ps1` before submitting.
+- Run `scripts/check.ps1` before submitting.
 "@
         labels = "enhancement"
     }

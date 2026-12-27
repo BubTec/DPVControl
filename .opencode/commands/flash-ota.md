@@ -1,0 +1,10 @@
+---
+description: Check, build and flash the scooter over WiFi/OTA (scripts/flash-ota.ps1)
+---
+Flash the firmware to the scooter over WiFi. Extra arguments: `$ARGUMENTS` (e.g. `-Target 192.168.1.50`;
+default target is the scooter access point `4.3.2.1`).
+
+1. Run `./scripts/check.ps1`. Stop and report if it fails.
+2. Run `./scripts/flash-ota.ps1 -NoBuild $ARGUMENTS`.
+3. Report old and new device version. If the device is not reachable, remind the user to connect this PC
+   to the scooter WiFi (or pass `-Target`).
