@@ -299,6 +299,8 @@ void test_ota_reject_wrong_extension() {
   TEST_ASSERT_FALSE(writer.begun);
 }
 
+void runLedBarTests();  // test_ledbar.cpp
+
 int main(int argc, char** argv) {
   UNITY_BEGIN();
   RUN_TEST(test_api_status);
@@ -316,6 +318,7 @@ int main(int argc, char** argv) {
   RUN_TEST(test_ota_multipart_success);
   RUN_TEST(test_ota_reject_small_file);
   RUN_TEST(test_ota_reject_wrong_extension);
+  runLedBarTests();
   UNITY_END();
   return 0;
 }

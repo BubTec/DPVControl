@@ -1,5 +1,6 @@
 #include "settings.h"
 #include "log.h"
+#include "flash_guard.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 
@@ -358,6 +359,7 @@ void loadSettings() {
  * Save settings to LittleFS
  */
 void saveSettings() {
+    FlashWriteGuard guard;
     log("saveSettings() called");
     
     // Log current settings values

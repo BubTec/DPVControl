@@ -10,6 +10,7 @@
 #include "settings.h" // For getBeeperEnabled()
 #include "beep.h"     // For isBeeperActive()
 #include "vesc_task.h" // Include VESC task interface
+#include "flash_guard.h"
 
 // External variables
 extern int LED_State; // From ledLamp.cpp
@@ -278,6 +279,7 @@ void loadTotalUptime() {
  * Save total runtime to file with atomic write and backup
  */
 void saveTotalUptime() {
+  FlashWriteGuard guard;
   unsigned long currentTotalRuntime = bootTimeSeconds + (millis() / 1000);
   
   // Validate before saving
@@ -1270,7 +1272,10 @@ void dataloggerTask(void *pvParameters) {
       LogdataRow newData = createOptimizedDatapoint(currentTime);
       
       // Add to buffer AND save to trip log
-      addToRecentData(newData);
+      {
+        FlashWriteGuard guard;
+        addToRecentData(newData);
+      }
       
       lastDataLogTime = currentTime;
       

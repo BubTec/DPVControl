@@ -138,11 +138,11 @@ void ledLampLoop(){
           isStatusRestorationPending = true;
         }
         if (isInStandby) {
-          setBarStandby(true); // Restore standby display immediately
+          setBarStandby(); // Restore standby display
         } else {
-          setBarSpeed(currentMotorStep, true); // Restore speed display immediately
+          setBarSpeed(currentMotorStep); // Restore speed display
         }
-        updateBatteryDisplay(true); // Ensure battery display is correct and SHOW all changes
+        updateBatteryDisplay(true); // Ensure battery display is correct
         
         flashStepTime = millis() + 1000;
         flashStep = 4;
@@ -170,11 +170,11 @@ void ledLampLoop(){
     isInStandby = (motorState == standby); // Update standby state
     forceRefreshLedBar(); // Force refresh to ensure display update
     if (isInStandby) {
-      setBarStandby(false); // Keep standby display, NO IMMEDIATE SHOW
+      setBarStandby(); // Restore standby display
     } else {
-      setBarSpeed(currentMotorStep, false); // Restore speed display, NO IMMEDIATE SHOW
+      setBarSpeed(currentMotorStep); // Restore speed display
     }
-    updateBatteryDisplay(true); // Ensure battery display is also refreshed (implicitly calls show())
+    updateBatteryDisplay(true); // Ensure battery display is also refreshed
     isStatusRestorationPending = false; // Reset pending flag
   }
 }
@@ -204,11 +204,11 @@ void setLampLevel(int level) {
       // Immediate revert to standard display
       forceRefreshLedBar();
       if (motorState == standby) {
-          setBarStandby(true); // Restore standby display immediately
+          setBarStandby(); // Restore standby display
       } else {
-          setBarSpeed(currentMotorStep, true); // Restore speed display immediately
+          setBarSpeed(currentMotorStep); // Restore speed display
       }
-      updateBatteryDisplay(true); // Ensure battery display is also refreshed (implicitly calls show())
+      updateBatteryDisplay(true); // Ensure battery display is also refreshed
       isStatusRestorationPending = false;
   } else {
       // Show lamp level and start timeout

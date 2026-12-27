@@ -35,6 +35,7 @@
 #include "settings.h" // Include DPV settings system
 #include "vesc_task.h" // Include VESC task
 #include "wifi_manager.h"
+#include "flash_guard.h"
 #include <LittleFS.h> // For settings storage
 
 // Global variables
@@ -66,6 +67,9 @@ void setup() {
 
   // Keep essential startup messages unconditional for debugging
   log("Booting started...!");
+
+  // Must exist before any task writes to the flash or the LED bar is sent
+  flashGuardInit();
 
   // Initialize LittleFS first for settings
   if (!LittleFS.begin(true)) {
