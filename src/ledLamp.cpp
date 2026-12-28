@@ -43,6 +43,9 @@ static bool isInStandby = false;
 static bool isStatusRestorationPending = false; // New flag to track if restoration is pending
 extern int currentMotorStep; // Declare external variable
 static volatile int pendingLampLevel = -1; // For cross-core requests
+// With duty 0 the LEDC peripheral still lets a tiny residual pulse through (lamp faintly glows).
+// For "off" the pin is therefore detached from PWM and driven as a plain GPIO LOW.
+static bool lampPwmAttached = false;
 
 void requestSetLampLevel(int level) {
     pendingLampLevel = level;
@@ -77,7 +80,9 @@ void ledLampSetup(){
     // Initialize LED PWM
   pinMode(PIN_LAMP, OUTPUT);                            // Set GPIO pin as output for LED control
   ledcSetup(0, getLedFrequency(), LEDresolution);            // Configure PWM channel 0 with frequency and resolution
-  ledcAttachPin(PIN_LAMP, 0);                           // Attach pin to PWM channel 0
+  ledcWrite(0, 0);
+  lampPwmAttached = false;
+  digitalWrite(PIN_LAMP, LOW);                          // Lamp off: plain GPIO, PWM attached on demand
 }
 
 // Function to apply lamp settings changes at runtime
@@ -245,6 +250,20 @@ void setLEDState(int state) {
   Is it possible to change pwm frequency to advoid led flickering while filming 
   */
   //analogWrite(PIN_LED, brightness);  // LED-PIN, Brightness 0-255
+  if (brightness <= 0) {
+    if (lampPwmAttached) {
+      ledcWrite(0, 0);
+      ledcDetachPin(PIN_LAMP);
+      lampPwmAttached = false;
+    }
+    pinMode(PIN_LAMP, OUTPUT);
+    digitalWrite(PIN_LAMP, LOW);  // Fully off, no PWM residue
+    return;
+  }
+  if (!lampPwmAttached) {
+    ledcAttachPin(PIN_LAMP, 0);
+    lampPwmAttached = true;
+  }
   ledcWrite(0, brightness);  // Set LED brightness using PWM channel 0
 }
 
