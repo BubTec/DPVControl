@@ -27,7 +27,10 @@ const int STANDBY_DELAY_US = 60 /*s*/ * 1000 * 1000;  // Time until the motor go
 const int BATTERY_POWER_MAX = 40; // in Ampere
 const unsigned long MAX_DELTA_US = 30/*microseconds*/ * 1000; //Maximum time from last run to consider for smooth acceleration
 const double MIN_SPEED_PERCENT = 0.38; //Speed on lowest setting in percent of max.
-const double MIN_SPEED_SOFT = 0.1; //Minumum % we sent to the motor during soft acceleration. 
+// Minimum speed (fraction of max) sent during soft acceleration. Kept low: a large first step
+// switches the VESC output stage on hard, which made the front lamp flash at motor start.
+// Jam detection only starts at jamMin (>= 0.05), so it is not affected.
+const double MIN_SPEED_SOFT = 0.03;
 const double MAX_SPEED_RPM = 15800; //Maximum speed in rpm. Speed of 100% 
 const int SPEED_UP_TIME_US = 3/*s*/ * 1000 * 1000;    //time we want to take to  speed the motor from 0 to  full power.
 const int SPEED_DOWN_TIME_US = 500/*ms*/ * 1000;  //time we want to take to  speed the motor from full power to 0.
