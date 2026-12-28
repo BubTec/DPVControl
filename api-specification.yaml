@@ -6,7 +6,7 @@ info:
     Every unknown /api/ path (or a path with an unsupported method) answers
     404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
     captive portal at http://4.3.2.1/.
-  version: 1.8.0
+  version: 1.8.1
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -93,7 +93,7 @@ paths:
                     example: false
                   lampLevel:
                     type: integer
-                    description: Current lamp brightness level
+                    description: Current lamp level index (0 = off)
                     example: 2
                   beeperEnabled:
                     type: boolean
@@ -637,12 +637,10 @@ paths:
         - Control
       summary: Control front lamp
       description: |
-        Adjust the brightness of the front LED lamp using percentage values.
-        0% turns the lamp off, 1-100% are mapped dynamically to the configured brightness levels.
-        The number of levels and their brightness values are configurable via the settings system.
-        Percentage ranges are automatically calculated: For N levels, 1-(100/N)% = level 1, (100/N+1)-100% = level N.
-        Example: 3 levels (OFF + 2 brightness): 1-50% → level 1, 51-100% → level 2
-        Example: 5 levels (OFF + 4 brightness): 1-25% → level 1, 26-50% → level 2, 51-75% → level 3, 76-100% → level 4
+        Set the front LED lamp to a brightness level index.
+        0 turns the lamp off, 1 to lampMaxLevels-1 select the configured brightness levels.
+        The number of levels (lampMaxLevels) and their brightness values are configurable via the settings.
+        Values outside the range are clamped to 0..lampMaxLevels-1. The `enabled` field is ignored by the firmware.
       requestBody:
         required: true
         content:
@@ -650,20 +648,14 @@ paths:
             schema:
               type: object
               properties:
-                enabled:
-                  type: boolean
-                  description: Whether the lamp should be enabled
-                  default: true
                 level:
                   type: integer
                   minimum: 0
-                  maximum: 100
-                  description: Lamp brightness percentage (0% = off, 100% = maximum brightness)
+                  description: Lamp level index (0 = off, max lampMaxLevels-1). Larger values are clamped.
               required:
                 - level
               example:
-                enabled: true
-                level: 50
+                level: 2
       responses:
         '200':
           description: Lamp control result
@@ -674,24 +666,19 @@ paths:
                   - $ref: '#/components/schemas/ApiResponse'
                   - type: object
                     properties:
-                      enabled:
-                        type: boolean
-                        description: Whether the lamp is enabled
                       level:
                         type: integer
-                        description: Current lamp level percentage (0-100%)
-                      percentage:
+                        description: Level index that was applied (0 = off, after clamping)
+                      maxLevels:
                         type: integer
-                        description: Current lamp percentage (same as level)
-                      actualLevel:
-                        type: integer
-                        description: Internal brightness level used by hardware (0=OFF, 1 to maxLevels-1 for brightness levels)
+                        description: Number of configured levels (lampMaxLevels); valid indexes are 0..maxLevels-1
+                    required:
+                      - level
+                      - maxLevels
               example:
                 success: true
-                enabled: true
-                level: 50
-                percentage: 50
-                actualLevel: 1
+                level: 2
+                maxLevels: 5
 
   /api/version:
     get:
@@ -928,7 +915,7 @@ components:
           example: false
         lampLevel:
           type: integer
-          description: Current front lamp brightness percentage (0% = off, 100% = maximum)
+          description: Current front lamp level index (0 = off, max lampMaxLevels-1)
           minimum: 0
           maximum: 100
           example: 0
