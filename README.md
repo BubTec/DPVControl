@@ -59,6 +59,24 @@ Connect to the scooter WiFi and run `./scripts/flash-ota.ps1`. It builds the fir
 `http://4.3.2.1/update`, waits for the reboot and prints the new version. Alternatively open
 `http://4.3.2.1/update` in a browser and upload `.pio/build/esp32dev/firmware.bin`.
 
+### VESC configuration and firmware update via the bridge
+
+Web UI → Settings → **VESC Bridge** restarts the ESP into a transparent bridge to the VESC, so the
+VESC Tool can connect without opening the scooter: over WiFi (TCP port `65102`) or over the USB port
+of the ESP (115200 baud). Power the scooter off and on to return to normal mode. Details:
+[docs/vesc_bridge.md](docs/vesc_bridge.md).
+
+The VESC firmware can be updated through the bridge over the **ESP USB port** (tested: 6.06 → 7.00
+on a Flipsky Mini FSESC6.7, hardware `60`). Do not update over WiFi.
+
+1. Back up the motor and app configuration in the VESC Tool first: the update can reset the motor
+   configuration to defaults (sensor mode, Hall table, current and battery limits).
+2. Upload the default firmware for your hardware (not `no_hw_limits`), e.g.
+   `vesc_tool --vescPort COMx --uploadFirmware VESC_default.bin`. Keep USB connected until the VESC
+   has restarted.
+3. Read both configurations again, restore your backup if values changed and check the limits.
+4. Test on land before diving: start-up, all speed levels, stop, telemetry in the web UI.
+
 ## Linux / macOS
 
 Install system dependencies first:

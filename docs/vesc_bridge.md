@@ -25,9 +25,10 @@ Use the mode on land only.
 
 All VESC commands are passed through, including motor commands (motor detection spins the
 propeller). Do not update the VESC firmware over WiFi: a dropped connection during the upload can
-leave the VESC recoverable only via USB/SWD. Over the ESP USB port it is far less risky, provided
-the battery stays connected and the ESP is also powered by USB (so a VESC reboot does not reset
-it); the VESC's own USB port remains the safest way.
+leave the VESC recoverable only via USB/SWD. Over the ESP USB port it works (tested 6.06 → 7.00 on a
+Flipsky Mini FSESC6.7, hardware `60`, see the README for the steps); keep the ESP powered by USB so
+a VESC reboot does not reset it. The VESC's own USB port remains the safest way. Back up the motor
+and app configuration first: the update reset the motor configuration to defaults.
 
 Opening the COM port may reset the ESP via DTR/RTS (auto-reset circuit of the dev board). The ESP
 then starts the normal firmware; if that happens with your VESC Tool, use TCP instead.
