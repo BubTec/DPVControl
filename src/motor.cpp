@@ -225,10 +225,12 @@ void controlMotor() {
   }
   // Direction only changes at standstill: stop first, then reverse.
   bool wantReverse = reverseModeActive && reverseRequested;
-  if (reverselogic::mustStopFirst(driveReverse, wantReverse, currentMotorSpeed)) {
+  double rpmFraction = fabs(getVescData().rpm) / getMaxSpeedRpm();
+  if (reverselogic::mustStopFirst(driveReverse, wantReverse, currentMotorSpeed, rpmFraction)) {
     targetMotorSpeed = 0.0;
   }
-  driveReverse = reverselogic::appliedReverse(driveReverse, wantReverse, currentMotorSpeed);
+  driveReverse =
+      reverselogic::appliedReverse(driveReverse, wantReverse, currentMotorSpeed, rpmFraction);
   if (EnableDebugLog && abs(lastTargetMotorSpeed - targetMotorSpeed) >= 0.01) {
     log("targetMotorSpeed: " + String(targetMotorSpeed));
   }
