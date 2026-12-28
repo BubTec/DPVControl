@@ -6,7 +6,7 @@ info:
     Every unknown /api/ path (or a path with an unsupported method) answers
     404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
     captive portal at http://4.3.2.1/.
-  version: 1.8.1
+  version: 1.9.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -747,6 +747,69 @@ paths:
             text/plain:
               schema:
                 type: string
+
+  /api/firmware/update:
+    post:
+      tags:
+        - Update
+      summary: Download and flash a firmware image
+      description: |
+        Device-side auto-update. The device downloads the firmware `.bin` from the given
+        HTTPS `url` and flashes it, then reboots. Downloading on the device avoids GitHub's
+        missing CORS header on release assets and works when the browser has no internet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                  format: uri
+                  description: HTTPS URL of the `.bin` firmware image to download.
+              required:
+                - url
+            example:
+              url: "https://github.com/BubTec/DPVControl/releases/download/v3.0.4/firmware.bin"
+      responses:
+        '200':
+          description: Firmware downloaded and flashed, reboot initiated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+              example:
+                success: true
+                message: "Update OK. Rebooting..."
+        '400':
+          description: Invalid request body or firmware URL
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      error:
+                        type: string
+              example:
+                success: false
+                error: "Invalid firmware URL"
+        '500':
+          description: Download or flash failed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      error:
+                        type: string
+              example:
+                success: false
+                error: "Download failed (HTTP 404)"
 
   /api/delete-all-sessions:
     post:

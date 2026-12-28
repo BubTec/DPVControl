@@ -22,6 +22,7 @@
 #include "other.h"               // For leak alarm functions
 #include "vesc_task.h"           // Include VESC task interface
 #include "ota_update.h"
+#include "auto_update.h"
 #include "flash_guard.h"
 #include "wifi_manager.h"
 #include "vesc_bridge.h"
@@ -2157,6 +2158,55 @@ void handleClient(WiFiClient client) {
     String beeperMsg =
         "Beeper setting updated: " + String(getBeeperEnabled() ? "enabled" : "disabled");
     log(beeperMsg.c_str());
+
+  } else if (path == "/api/firmware/update" && method == "POST") {
+    // Device-side auto-update: download a firmware .bin over HTTPS and flash it.
+    log("API /api/firmware/update called");
+
+    String body = "";
+    if (contentLength.length() > 0) {
+      int bodyLength = contentLength.toInt();
+      if (bodyLength > 0 && bodyLength < 4096) {
+        char* buffer = new char[bodyLength + 1];
+        int bytesRead = 0;
+        unsigned long startTime = millis();
+        while (bytesRead < bodyLength && client.connected() && (millis() - startTime < 3000)) {
+          if (client.available()) {
+            buffer[bytesRead] = static_cast<char>(client.read());
+            bytesRead++;
+          } else {
+            delay(1);
+          }
+        }
+        buffer[bytesRead] = '\0';
+        body = String(buffer);
+        delete[] buffer;
+      }
+    }
+
+    String url;
+    String parseError;
+    if (!autoupdate::parseFirmwareUpdateRequest(body, url, parseError)) {
+      String response = "{\"success\":false,\"error\":\"" + parseError + "\"}";
+      sendHttpResponse(client, 400, "application/json", response.c_str());
+      return;
+    }
+
+    log(("Firmware update: downloading " + url).c_str());
+    EspUpdateWriter writer;
+    String downloadError;
+    if (!autoupdate::downloadFirmwareToUpdate(url, writer, downloadError)) {
+      String response = "{\"success\":false,\"error\":\"" + downloadError + "\"}";
+      sendHttpResponse(client, 500, "application/json", response.c_str());
+      return;
+    }
+
+    log("Firmware update OK, rebooting");
+    sendHttpResponse(client, 200, "application/json",
+                     "{\"success\":true,\"message\":\"Update OK. Rebooting...\"}");
+    client.stop();
+    delay(500);
+    ESP.restart();
 
   } else if (webapi::isApiPath(path.c_str())) {
     // Unknown API endpoint or wrong method

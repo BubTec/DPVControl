@@ -10,6 +10,7 @@
 #include "mock_hardware.h"
 #include "../src/webserver.h"
 #include "../src/ota_update.h"
+#include "../src/auto_update.h"
 #include "../src/humidityLogic.h"
 #include <vector>
 #include <string>
@@ -344,6 +345,75 @@ void test_ota_reject_wrong_extension() {
   TEST_ASSERT_FALSE(writer.begun);
 }
 
+// Builds a multipart body whose payload is raw binary (NULs and high bytes), which a
+// String-based parser would corrupt. The payload alternates 0x00/0xFF and never contains
+// the closing boundary bytes.
+static std::vector<uint8_t> buildMultipartBinary(const std::string& boundary, size_t payloadBytes) {
+  std::vector<uint8_t> body;
+  auto append = [&](const char* s) { body.insert(body.end(), s, s + strlen(s)); };
+  append(("--" + boundary + "\r\n").c_str());
+  append("Content-Disposition: form-data; name=\"firmware\"; filename=\"firmware.bin\"\r\n");
+  append("Content-Type: application/octet-stream\r\n");
+  append("\r\n");
+  for (size_t i = 0; i < payloadBytes; i++) {
+    body.push_back((i % 2) == 0 ? 0x00 : 0xFF);
+  }
+  append(("\r\n--" + boundary + "--\r\n").c_str());
+  return body;
+}
+
+void test_ota_multipart_binary_safe() {
+  const std::string boundary = "BOUNDARY123";
+  const size_t payloadBytes = 110 * 1024;
+  const auto data = buildMultipartBinary(boundary, payloadBytes);
+  BufferClient client(data);
+  MockUpdateWriter writer;
+
+  ota::MultipartUploadResult res =
+      ota::streamMultipartFirmwareToUpdate(client, data.size(), boundary.c_str(), writer);
+  TEST_ASSERT_TRUE(res.success);
+  TEST_ASSERT_TRUE(writer.begun);
+  TEST_ASSERT_TRUE(writer.ended);
+  TEST_ASSERT_FALSE(writer.aborted);
+  TEST_ASSERT_EQUAL((int)payloadBytes, (int)writer.written.size());
+
+  // Byte-exact comparison: a String-based parser would truncate at the first NUL.
+  std::vector<uint8_t> expected(payloadBytes);
+  for (size_t i = 0; i < payloadBytes; i++) {
+    expected[i] = (i % 2 == 0) ? 0x00 : 0xFF;
+  }
+  TEST_ASSERT_TRUE(writer.written == expected);
+}
+
+void test_firmware_url_validation() {
+  TEST_ASSERT_TRUE(autoupdate::firmwareUrlIsValid(
+      "https://github.com/BubTec/DPVControl/releases/download/v1.0.0/firmware.bin"));
+  TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid(
+      "http://github.com/BubTec/DPVControl/firmware.bin"));  // not https
+  TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid(
+      "https://github.com/BubTec/DPVControl/firmware.txt"));  // wrong extension
+  TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid(""));      // too short
+  TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid("ftp://example.com/firmware.bin"));
+  TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid(
+      "https://github.com/x/firmware.bin/extra"));  // does not end in .bin
+}
+
+void test_parse_firmware_update_request() {
+  String url;
+  String error;
+
+  TEST_ASSERT_TRUE(autoupdate::parseFirmwareUpdateRequest(
+      "{\"url\":\"https://github.com/BubTec/DPVControl/firmware.bin\"}", url, error));
+  TEST_ASSERT_EQUAL_STRING("https://github.com/BubTec/DPVControl/firmware.bin", url.c_str());
+
+  TEST_ASSERT_FALSE(autoupdate::parseFirmwareUpdateRequest(
+      "{\"url\":\"http://insecure/firmware.bin\"}", url, error));
+  TEST_ASSERT_FALSE(autoupdate::parseFirmwareUpdateRequest(
+      "{\"url\":\"https://github.com/x/firmware.txt\"}", url, error));
+  TEST_ASSERT_FALSE(autoupdate::parseFirmwareUpdateRequest("not json", url, error));
+  TEST_ASSERT_FALSE(autoupdate::parseFirmwareUpdateRequest("{}", url, error));
+}
+
 void runLedBarTests();        // test_ledbar.cpp
 void runFlashPolicyTests();   // test_flash_policy.cpp
 void runMotorCommandTests();  // test_motor_command.cpp
@@ -374,8 +444,11 @@ int main(int argc, char** argv) {
   RUN_TEST(test_api_leak_alarm_reset_front);
   RUN_TEST(test_api_leak_alarm_reset_back);
   RUN_TEST(test_ota_multipart_success);
+  RUN_TEST(test_ota_multipart_binary_safe);
   RUN_TEST(test_ota_reject_small_file);
   RUN_TEST(test_ota_reject_wrong_extension);
+  RUN_TEST(test_firmware_url_validation);
+  RUN_TEST(test_parse_firmware_update_request);
   runLedBarTests();
   runFlashPolicyTests();
   runMotorCommandTests();

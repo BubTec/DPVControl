@@ -7,8 +7,10 @@
 // - Keep parsing logic testable (UNITTEST build)
 
 #include <Arduino.h>
+#include <cstring>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace ota {
 
@@ -130,6 +132,23 @@ inline bool readLineCRLF(Client& client, String& outLine, uint32_t timeoutMs = 5
   return false;
 }
 
+// Finds the first occurrence of `needle` (binary-safe) in `haystack`. Returns
+// std::string::npos when not found. Firmware bodies are raw bytes and may contain NULs
+// and arbitrary byte sequences, so this search must never go through a C string.
+inline size_t findBytes(const std::vector<uint8_t>& haystack, const std::string& needle) {
+  if (needle.empty() || haystack.size() < needle.size()) {
+    return std::string::npos;
+  }
+  const uint8_t* n = reinterpret_cast<const uint8_t*>(needle.data());
+  size_t limit = haystack.size() - needle.size();
+  for (size_t i = 0; i <= limit; ++i) {
+    if (memcmp(haystack.data() + i, n, needle.size()) == 0) {
+      return i;
+    }
+  }
+  return std::string::npos;
+}
+
 template <typename Client>
 inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client, size_t contentLength,
                                                              const String& boundary,
@@ -142,10 +161,13 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client, siz
     return result;
   }
 
-  const String startBoundaryLine = "--" + boundary;
-  const String boundaryNeedle = "\r\n--" + boundary;
-  const String finalBoundaryNeedle = "\r\n--" + boundary + "--";
+  // Boundary needles are kept as std::string (binary-safe) so the closing boundary can be
+  // located inside the raw body without NUL truncation.
+  const std::string startBoundaryLine = "--" + std::string(boundary.c_str());
+  const std::string boundaryNeedle = "\r\n--" + std::string(boundary.c_str());
+  const std::string finalBoundaryNeedle = boundaryNeedle + "--";
 
+  // 1) Multipart start line (ASCII text).
   String line;
   if (!readLineCRLF(client, line)) {
     result.error = "Failed to read multipart start";
@@ -157,7 +179,7 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client, siz
     return result;
   }
 
-  // Part headers.
+  // 2) Part headers (ASCII text) up to the empty line.
   while (true) {
     if (!readLineCRLF(client, line)) {
       result.error = "Failed to read multipart headers";
@@ -193,7 +215,6 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client, siz
     return result;
   }
 
-  // Stream file content until the next boundary.
   if (chunkSize < 256) {
     chunkSize = 256;
   }
@@ -201,8 +222,11 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client, siz
     chunkSize = 8192;
   }
 
-  String overlap;
-  std::unique_ptr<uint8_t[]> buffer(new uint8_t[chunkSize]);
+  // 3) Stream the raw body, flushing everything before the closing boundary to the update
+  //    writer. A small tail is kept so a boundary split across two reads is still found.
+  std::vector<uint8_t> pending;
+  std::vector<uint8_t> readBuf(chunkSize);
+  const size_t maxNeedle = finalBoundaryNeedle.size();
   bool foundEnd = false;
 
   while (client.connected() && !foundEnd) {
@@ -217,63 +241,48 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client, siz
       toRead = chunkSize;
     }
 
-    int readBytes = client.read(buffer.get(), toRead);
+    int readBytes = client.read(readBuf.data(), toRead);
     if (readBytes <= 0) {
       delay(1);
       continue;
     }
 
-    // Combine overlap + new bytes into a working String for boundary search.
-    String chunk = overlap;
-    for (int i = 0; i < readBytes; i++) {
-      appendChar(chunk, static_cast<char>(buffer[i]));
-    }
+    pending.insert(pending.end(), readBuf.begin(), readBuf.begin() + readBytes);
 
-    int finalPos = indexOfSubstring(chunk, finalBoundaryNeedle);
-    int normalPos = indexOfSubstring(chunk, boundaryNeedle);
-    int boundaryPos = -1;
-    if (finalPos >= 0) {
+    // The final boundary is a prefix-extension of the normal boundary, so check it first.
+    size_t finalPos = findBytes(pending, finalBoundaryNeedle);
+    size_t normalPos = findBytes(pending, boundaryNeedle);
+    size_t boundaryPos = std::string::npos;
+    if (finalPos != std::string::npos) {
       boundaryPos = finalPos;
       foundEnd = true;
-    } else if (normalPos >= 0) {
+    } else if (normalPos != std::string::npos) {
       boundaryPos = normalPos;
       foundEnd = true;
     }
 
-    if (boundaryPos >= 0) {
-      // Everything before boundaryPos is firmware bytes.
-      if (boundaryPos > 0) {
-        size_t firmwareLen = static_cast<size_t>(boundaryPos);
-        size_t written =
-            updateWriter.write(reinterpret_cast<const uint8_t*>(chunk.c_str()), firmwareLen);
-        result.bytesWritten += written;
-        if (written != firmwareLen || updateWriter.hasError()) {
-          updateWriter.abort();
-          result.error = "Update.write failed";
-          return result;
-        }
+    size_t bodyLen = 0;
+    if (foundEnd) {
+      bodyLen = boundaryPos;
+    } else {
+      // Keep a tail long enough to hold a partial closing boundary.
+      size_t keep = maxNeedle - 1;
+      if (keep > pending.size()) {
+        keep = pending.size();
       }
-      break;
+      bodyLen = pending.size() - keep;
     }
 
-    // No boundary in this chunk. Keep a small tail as overlap.
-    size_t keep = finalBoundaryNeedle.length();
-    if (keep > static_cast<size_t>(chunk.length())) {
-      keep = static_cast<size_t>(chunk.length());
-    }
-
-    size_t firmwareLen = static_cast<size_t>(chunk.length()) - keep;
-    if (firmwareLen > 0) {
-      size_t written =
-          updateWriter.write(reinterpret_cast<const uint8_t*>(chunk.c_str()), firmwareLen);
+    if (bodyLen > 0) {
+      size_t written = updateWriter.write(pending.data(), bodyLen);
       result.bytesWritten += written;
-      if (written != firmwareLen || updateWriter.hasError()) {
+      if (written != bodyLen || updateWriter.hasError()) {
         updateWriter.abort();
         result.error = "Update.write failed";
         return result;
       }
+      pending.erase(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(bodyLen));
     }
-    overlap = chunk.substring(static_cast<int>(firmwareLen));
 
 #ifndef UNITTEST
     yield();

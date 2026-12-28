@@ -1182,9 +1182,12 @@ LogdataRow* getLatestDataPoints(int count, String timeRange) {
   // Limit to available data
   int actualCount = count > totalDatapoints ? totalDatapoints : count;
 
-  static LogdataRow extendedResult[500];  // Larger buffer for extended data
-  if (actualCount > 500)
-    actualCount = 500;  // Safety limit
+  // Reduced from 500 to 450 to free ~4 KB of static DRAM. The device-side HTTPS
+  // firmware download (auto_update.cpp) pulls in the TLS stack, which needs the headroom;
+  // the 450-point cap is still far more than the web UI charts can meaningfully show.
+  static LogdataRow extendedResult[450];
+  if (actualCount > 450)
+    actualCount = 450;  // Safety limit
 
   // Read last actualCount datapoints from file
   size_t startPos = (totalDatapoints - actualCount) * sizeof(LogdataRow);

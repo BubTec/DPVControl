@@ -1022,25 +1022,24 @@ async function autoUpdateFirmware() {
             throw new Error('No release assets found');
         }
 
-        const asset = release.assets.find(a => (a && a.name && a.name.toLowerCase().endsWith('.bin')));
+        // The release contains bootloader.bin, firmware.bin and partitions.bin. Only
+        // firmware.bin is a full OTA image the device can flash.
+        const asset = release.assets.find(a => (a && a.name && a.name.toLowerCase() === 'firmware.bin'));
         if (!asset || !asset.browser_download_url) {
-            throw new Error('No .bin asset found in latest release');
+            throw new Error('No firmware.bin asset found in latest release');
         }
 
+        // GitHub release assets are served without CORS headers, so the browser cannot
+        // download them directly. Ask the device to download and flash the firmware itself.
         setUpdateUi(undefined, `Downloading ${asset.name}...`);
-        const fwRes = await fetch(asset.browser_download_url);
-        if (!fwRes.ok) {
-            throw new Error(`Firmware download failed: ${fwRes.status}`);
-        }
-        const blob = await fwRes.blob();
-
-        setUpdateUi(undefined, 'Uploading to device...');
-        const fd = new FormData();
-        fd.append('firmware', blob, asset.name);
-        const upRes = await fetch('/update', { method: 'POST', body: fd });
-        const text = await upRes.text();
-        if (!upRes.ok) {
-            throw new Error(text || `Upload failed: ${upRes.status}`);
+        const res = await fetch('/api/firmware/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: asset.browser_download_url })
+        });
+        const text = await res.text();
+        if (!res.ok) {
+            throw new Error(text || `Update failed: ${res.status}`);
         }
 
         setUpdateUi(undefined, text.trim() || 'Update OK. Rebooting...');
