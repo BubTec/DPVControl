@@ -96,6 +96,7 @@ void debugLeakAlarmStates() {
 }
 
 static leakalarm::ResetRequest leakAlarmResetRequest;
+static leakalarm::LeakBarDisplay leakBarDisplay;
 
 void requestLeakAlarmReset(int mask) {
   leakAlarmResetRequest.request(mask);
@@ -153,9 +154,19 @@ void checkForLeak() {
     log(alarmMsg.c_str());
   }
 
-  // Set LED bar if any leak detected
-  if ((leakSensorFront || leakSensorBack) && !isLampSequenceActive()) {
-    setBarLeak();
+  // Leak display has the highest priority, also during lamp sequences
+  switch (leakBarDisplay.update(leakSensorFront || leakSensorBack)) {
+    case leakalarm::BarAction::Show:
+      setBarLeak(leakSensorFront != 0, leakSensorBack != 0);
+      break;
+    case leakalarm::BarAction::Restore:
+      // A running lamp sequence restores the bar itself when it ends
+      if (!isLampSequenceActive()) {
+        restoreRegularBarDisplay();
+      }
+      break;
+    case leakalarm::BarAction::None:
+      break;
   }
 
   // Debug logging for sensor states (only when changed)
@@ -205,7 +216,7 @@ void checkHumidity() {
     humidityWarningActive = humidityWarning.active();
   }
 
-  // A real leak (steady blue) and the lamp level display have priority
+  // A real leak (steady blue, highest priority) and the lamp level display take precedence
   bool leakShown = leakSensorFront || leakSensorBack;
   if (humidityWarningActive.load() && !leakShown && !isLampSequenceActive()) {
     static bool lastPhase = false;

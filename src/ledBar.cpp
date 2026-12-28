@@ -238,6 +238,10 @@ static void showRegularState() {
   setBarBattery(steps);
 }
 
+void restoreRegularBarDisplay() {
+  showRegularState();
+}
+
 static void applyLedBarSettingsNow() {
   resizeStrip(getLedBarNum());
   showRegularState();
@@ -446,19 +450,16 @@ void setBarBattery(int num) {
   }
 }
 
-void setBarLeak() {
+void setBarLeak(bool frontWet, bool backWet) {
   // Reset cache when entering special mode
   lastDisplayedSpeed = -1;
   lastDisplayedMotorState = -1;
 
-  int frontLeakState = digitalRead(PIN_LEAK_FRONT);
-  int backLeakState = digitalRead(PIN_LEAK_BACK);
-
-  if (backLeakState == LOW && frontLeakState == LOW) {
+  if (backWet && frontWet) {
     setBar(1, activeLedBarNum, 0x0000FF, getLedBarBrightness(), 0x0000FF, 0);
-  } else if (backLeakState == LOW) {
+  } else if (backWet) {
     setBar(1, activeLedBarNum / 2, 0x0000FF, getLedBarBrightness(), 0x0000FF, 0);
-  } else if (frontLeakState == LOW) {
+  } else if (frontWet) {
     setBar(1, activeLedBarNum / 2, 0x0000FF, 0, 0x0000FF, getLedBarBrightness());
   }
 }

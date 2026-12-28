@@ -110,6 +110,30 @@ inline State failSafeState() {
   return {1, 1};
 }
 
+// LED bar state for the leak sensors: the leak display stays while a sensor is wet and the
+// regular display is restored once when it clears again.
+enum class BarAction { None, Show, Restore };
+
+class LeakBarDisplay {
+public:
+  BarAction update(bool leakActive) {
+    if (leakActive) {
+      shown_ = true;
+      return BarAction::Show;
+    }
+    if (shown_) {
+      shown_ = false;
+      return BarAction::Restore;
+    }
+    return BarAction::None;
+  }
+
+  bool shown() const { return shown_; }
+
+private:
+  bool shown_ = false;
+};
+
 }  // namespace leakalarm
 
 #endif

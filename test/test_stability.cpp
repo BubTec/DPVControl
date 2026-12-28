@@ -188,6 +188,17 @@ void test_leak_parse_global_only_keeps_alarm() {
   TEST_ASSERT_EQUAL(1, s.global());
 }
 
+void test_leak_bar_display_restores_after_dry() {
+  leakalarm::LeakBarDisplay bar;
+  TEST_ASSERT_EQUAL(leakalarm::BarAction::Show, bar.update(true));
+  TEST_ASSERT_EQUAL(leakalarm::BarAction::Show, bar.update(true));
+  TEST_ASSERT_TRUE(bar.shown());
+  TEST_ASSERT_EQUAL(leakalarm::BarAction::Restore, bar.update(false));
+  TEST_ASSERT_FALSE(bar.shown());
+  TEST_ASSERT_EQUAL(leakalarm::BarAction::None, bar.update(false));
+  TEST_ASSERT_EQUAL(leakalarm::BarAction::Show, bar.update(true));
+}
+
 void test_leak_parse_damaged_files_fail() {
   leakalarm::State s = {0, 0};
   TEST_ASSERT_FALSE(leakalarm::parseStored("", s));
@@ -231,6 +242,7 @@ void runStabilityTests() {
   RUN_TEST(test_leak_debounce_ignores_spike);
   RUN_TEST(test_leak_debounce_reports_real_leak_fast);
   RUN_TEST(test_leak_debounce_wet_at_boot);
+  RUN_TEST(test_leak_bar_display_restores_after_dry);
   RUN_TEST(test_leak_parse_valid_files);
   RUN_TEST(test_leak_parse_global_only_keeps_alarm);
   RUN_TEST(test_leak_parse_damaged_files_fail);

@@ -13,7 +13,8 @@ void setBarStandby();
 void setBarSpeed(int num);
 void setBarSpeedCruise(int num);
 void setBarBattery(int num);
-void setBarLeak();
+void setBarLeak(bool frontWet, bool backWet);
+void restoreRegularBarDisplay();      // Standby/speed on strip 1, battery on strip 2
 void setBarHumidityWarning(bool on);  // on: tail half blue, off: regular display
 void setBarPowerBank(bool status);
 void setBarLED(int num);
