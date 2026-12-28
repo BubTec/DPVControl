@@ -154,10 +154,6 @@ animated and show the real colors and patterns of the firmware (`src/ledBar.cpp`
 - **Strip 2 (top row):** battery level – see below.
 - **Strip 1 (bottom row):** operating state – standby, speed, cruise, reverse, lamp level, warnings. The example images show 70 % battery.
 
-All states at a glance (the detailed sections below show them animated):
-
-![Overview](./images/led/overview.png)
-
 Priority: leak alarm > humidity warning > lamp level display > regular display (standby / speed).
 
 ## Power-on

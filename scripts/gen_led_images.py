@@ -145,29 +145,3 @@ save(
     [(bar(0, PINK), battery(g), f"Battery {g * 10} %") for g in range(10, -1, -1)],
     600,
 )
-
-
-# Static overview of all states (for viewers that do not play GIFs)
-states = [
-    ("Standby", [ORANGE] * N),
-    ("Speed level 3", bar(3, PINK)),
-    ("Speed level 10 (max)", bar(10, PINK)),
-    ("Cruise control, level 6", [PINK] * 5 + [RED] + [OFF] * 4),
-    ("Reverse mode", [RED if i % 2 == 0 else BLUE for i in range(N)]),
-    ("Lamp OFF (regular display)", bar(3, PINK)),
-    ("Lamp level 1", [OFF] * 9 + [WHITE]),
-    ("Lamp level 2", [OFF] * 8 + [WHITE] * 2),
-    ("Lamp level 3", [OFF] * 7 + [WHITE] * 3),
-    ("Lamp level 4", [OFF] * 6 + [WHITE] * 4),
-    ("Light flash", [WHITE] * N),
-    ("Leak: back sensor", bar(5, BLUE)),
-    ("Leak: front sensor", [OFF] * 5 + [BLUE] * 5),
-    ("Leak: both sensors", [BLUE] * N),
-    ("Humidity warning (blinks)", bar(5, BLUE)),
-]
-cols = 2
-rows = (len(states) + cols - 1) // cols
-sheet = Image.new("RGB", (W * cols, H * rows), (17, 17, 17))
-for idx, (cap, s1) in enumerate(states):
-    sheet.paste(frame(s1, battery(7), cap), ((idx % cols) * W, (idx // cols) * H))
-sheet.save(os.path.join(OUT, "overview.png"))
