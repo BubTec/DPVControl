@@ -18,9 +18,9 @@
 */
 
 MotorState motorState = standby;
-bool remoteControlActive = false;  // Flag for remote control override
-const bool HAS_MOTOR = true;       // Indicates that we have an actual motor plugged in.
-bool reverseModeActive = false;    // Reverse drive mode flag
+bool remoteControlActive = false;     // Flag for remote control override
+const bool HAS_MOTOR = true;          // Indicates that we have an actual motor plugged in.
+bool reverseModeActive = false;       // Reverse drive mode flag
 static bool reverseRequested = true;  // Direction asked for by the levers in reverse mode
 static bool driveReverse = false;     // Direction currently applied to the motor
 
@@ -66,7 +66,7 @@ double lastTargetMotorSpeed = targetMotorSpeed;
 double lastPrintedMotorSpeed = -1;
 unsigned long overLoadedSince = NEVER;  // microsecond timestamp.
 unsigned long lastStandbyBeepTime = 0;
-static volatile bool motorRamping = false;  // Read by the datalogger task (core 0)
+static volatile bool motorRamping = false;    // Read by the datalogger task (core 0)
 static remotectl::Mailbox remoteMailbox;      // Web remote commands, core 0 -> core 1
 static remotectl::Heartbeat remoteHeartbeat;  // Refreshed by the webserver task (core 0)
 
@@ -342,7 +342,9 @@ void checkJam() {
   float currentRpm = getVescData().rpm;
   float rpmEffective = fabs(currentRpm);
 
-  if (motorState != jammed && currentMotorSpeed >= jamMin &&
+  // Without a valid VESC link the rpm is unknown (cleared to 0), which is no jam
+  bool rpmValid = vesclink::motorAllowed(getVescLinkStatus());
+  if (rpmValid && motorState != jammed && currentMotorSpeed >= jamMin &&
       rpmEffective / currentMotorSpeed / maxSpeedRpm < jamThreshold) {
     log("MOTOR JAMMED!");
     beep("211");
@@ -420,9 +422,54 @@ static void remoteControlLoop() {
   }
 }
 
+static bool isDriving(MotorState state) {
+  return state == on || state == cruise || state == turbo;
+}
+
+/**
+ * Without telemetry (VESC not answering) or without a battery (USB power only) the motor must
+ * not run: jam, overload and battery protection need the VESC data.
+ * Returns true if the motor may run.
+ */
+static bool checkVescLink() {
+  static vesclink::Status lastStatus = vesclink::kUnknown;
+  static vesclink::BlockNotice blockNotice;
+
+  vesclink::Status status = getVescLinkStatus();
+  if (status != lastStatus) {
+    logError(String("VESC link: ") + vesclink::name(status));
+    lastStatus = status;
+  }
+
+  bool allowed = vesclink::motorAllowed(status);
+  bool startRequested =
+      isDriving(motorState) || leftButtonState == PRESSED || rightButtonState == PRESSED;
+  // Reported once per lever press: 111 = no battery (USB power), 2222 = VESC not answering
+  if (blockNotice.update(startRequested && motorState != standby, status)) {
+    logError(String("Motor blocked: VESC link ") + vesclink::name(status));
+    beep(status == vesclink::kNoBattery ? "111" : "2222");
+  }
+  if (!allowed && isDriving(motorState)) {
+    remoteControlActive = false;
+    remoteHeartbeat.disarm();
+    if (motorState == turbo) {
+      leaveTurboMode();
+    } else if (motorState == cruise) {
+      leaveCruiseMode();
+    } else {
+      motorState = off;
+      lastActionTime = micros();
+      requestLedBarUpdate();
+    }
+  }
+  return allowed;
+}
+
 void motorLoop() {
   remoteControlLoop();
-  preventOverload();
+  if (checkVescLink()) {
+    preventOverload();  // Needs the input current from the VESC
+  }
   checkJam();
   controlStandby();
   controlMotor();

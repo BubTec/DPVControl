@@ -1,0 +1,45 @@
+name: USB power only (no battery) blocks the motor without battery alarms
+version: 1
+author: DPVControl
+
+steps:
+  # The VESC answers but reports ~4 V (nobattery.config.json)
+  - wait-serial: 'VESC link: noBattery'
+  - wait-serial: 'HTTP server started'
+  - delay: 500ms
+
+  # Four clicks left: battery info must say unknown instead of 0 %.
+  - set-control: { part-id: btnLeft, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnLeft, control: pressed, value: 0 }
+  - wait-serial: 'battery info: unknown'
+  - delay: 800ms
+
+  # Double click right: leave standby.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'leaving standby'
+  - delay: 800ms
+
+  # Hold right: the motor must not start.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - wait-serial: 'Motor blocked: VESC link noBattery'
+  - delay: 1500ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }

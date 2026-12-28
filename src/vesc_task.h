@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <VescUart.h>
 #include <datatypes.h>  // Ensure mc_fault_code is available
+#include "vescLinkLogic.h"
 
 // Define a public struct that matches VescUart::dataPackage
 // VescUart::dataPackage is private in the library, so we need our own definition
@@ -34,5 +35,11 @@ VescData getVescData();
 
 // Motor loop only. False means the previous target expired; return to standby.
 bool setVescTargetRpm(float rpm);
+
+// Link state, updated by the VESC task every cycle (see vescLinkLogic.h)
+vesclink::Status getVescLinkStatus();
+
+// Largest gap between two speed commands since the last call (jitter monitor)
+uint32_t takeMaxVescCommandGapMs();
 
 #endif

@@ -13,6 +13,11 @@
 
 // Battery
 std::atomic<int> batteryLevel(0);  // 0 to 100% state of charge.
+static std::atomic<bool> batteryLevelKnown(false);
+
+bool isBatteryLevelKnown() {
+  return batteryLevelKnown.load();
+}
 
 /*
  * CONSTANTS
@@ -39,6 +44,11 @@ void batterySetup() {
  * Read the state of the main-battery
  */
 void outputBatteryInfo() {
+  if (!isBatteryLevelKnown()) {
+    log("battery info: unknown");
+    beep("111");  // No battery voltage (USB power only or VESC not answering)
+    return;
+  }
   int level = batteryLevel.load();
   log("battery info", level);
   if (level < 10) {
@@ -62,6 +72,8 @@ void outputBatteryInfo() {
 }
 
 void BatteryLevelAlert() {
+  if (!isBatteryLevelKnown())
+    return;                         // 0 % before the first reading is not an empty battery
   int level = batteryLevel.load();  // One snapshot, the VESC task updates it
   if (level <= 30 && level >= 21 && batteryAlerted != 30) {
     beep("222");  // Three long beeps at 30%
@@ -118,6 +130,7 @@ void updateBatteryLevel(float voltage, float inputCurrent) {
     return;  // Do not start the filter with 0 % before the first valid voltage
   batteryLevel = levelFilter.update(calculateStateOfCharge(restVoltageHistory.average()),
                                     inputCurrent, millis());
+  batteryLevelKnown = true;
   // NO LED update here! This function is called from VESC task (Core 0).
   // LED updates must happen on Core 1 to prevent conflicts.
 }

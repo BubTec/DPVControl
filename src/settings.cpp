@@ -2,6 +2,7 @@
 #include "log.h"
 #include "flash_guard.h"
 #include "humidityLogic.h"
+#include "storage.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 
@@ -283,7 +284,8 @@ bool validateSettings(const DPVSettings& settings) {
 void loadSettings() {
   log("loadSettings() called");
 
-  if (!LittleFS.exists("/dpv_settings.json")) {
+  String jsonString;
+  if (!storageReadRecovered("/dpv_settings.json", jsonString)) {
     log("No settings file found at /dpv_settings.json, using defaults");
     currentSettings = defaultSettings;
     String defaultMsg =
@@ -294,20 +296,6 @@ void loadSettings() {
     return;
   }
   log("Settings file found at /dpv_settings.json");
-
-  File file = LittleFS.open("/dpv_settings.json", "r");
-  if (!file) {
-    log("ERROR: Failed to open settings file, using defaults");
-    currentSettings = defaultSettings;
-    return;
-  }
-
-  size_t fileSize = file.size();
-  String fileSizeMsg = "Settings file size: " + String(fileSize) + " bytes";
-  log(fileSizeMsg.c_str());
-
-  String jsonString = file.readString();
-  file.close();
 
   String jsonLengthMsg = "Read JSON string length: " + String(jsonString.length());
   log(jsonLengthMsg.c_str());
@@ -485,33 +473,10 @@ void saveSettings() {
   String jsonSizeMsg = "JSON document size: " + String(jsonString.length()) + " bytes";
   log(jsonSizeMsg.c_str());
 
-  log("Opening settings file for writing...");
-  File file = LittleFS.open("/dpv_settings.json", "w");
-  if (!file) {
-    log("ERROR: Failed to open /dpv_settings.json for writing");
+  // Written as a whole and renamed: a power loss keeps the previous settings
+  if (!storageWriteAtomic("/dpv_settings.json", jsonString)) {
+    logError("ERROR: Failed to save /dpv_settings.json");
     return;
-  }
-  log("Settings file opened successfully");
-
-  size_t bytesWritten = serializeJson(doc, file);
-  file.close();
-
-  String writeMsg = "Settings file written - " + String(bytesWritten) + " bytes";
-  log(writeMsg.c_str());
-
-  // Verify the file was written correctly
-  if (LittleFS.exists("/dpv_settings.json")) {
-    File verifyFile = LittleFS.open("/dpv_settings.json", "r");
-    if (verifyFile) {
-      size_t fileSize = verifyFile.size();
-      verifyFile.close();
-      String verifyMsg = "Settings file verified - size: " + String(fileSize) + " bytes";
-      log(verifyMsg.c_str());
-    } else {
-      log("ERROR: Could not open settings file for verification");
-    }
-  } else {
-    log("ERROR: Settings file does not exist after writing");
   }
 
   log("Settings saved successfully to /dpv_settings.json");

@@ -2,6 +2,7 @@
 #define leakAlarmLogic_h
 
 #include <atomic>
+#include <stdint.h>
 
 /**
  * Reset of the stored (persistent) leak alarms. The webserver task (core 0) only requests the
@@ -40,6 +41,74 @@ public:
 private:
   std::atomic<int> pending_{0};
 };
+
+// A sensor state counts only after it was read unchanged for this long (filters single spikes)
+constexpr uint32_t kDebounceMs = 100;
+
+class Debouncer {
+public:
+  // raw: true = sensor reports water. Returns the debounced state.
+  bool update(bool raw, uint32_t now) {
+    if (!started_) {
+      started_ = true;
+      candidate_ = raw;
+      since_ = now;
+      return stable_;
+    }
+    if (raw != candidate_) {
+      candidate_ = raw;
+      since_ = now;
+    } else if (raw != stable_ && now - since_ >= kDebounceMs) {
+      stable_ = raw;
+    }
+    return stable_;
+  }
+
+  bool state() const { return stable_; }
+
+private:
+  bool started_ = false;
+  bool candidate_ = false;
+  bool stable_ = false;
+  uint32_t since_ = 0;
+};
+
+/**
+ * Parses the stored alarm file: three lines "global", "front", "back", each "0" or "1".
+ * Returns false for a damaged file; the caller must then assume an alarm (fail safe).
+ */
+inline bool parseStored(const char* text, State& out) {
+  if (text == nullptr)
+    return false;
+  int values[3];
+  int count = 0;
+  const char* p = text;
+  while (*p != '\0' && count < 3) {
+    while (*p == ' ' || *p == '\r' || *p == '\n' || *p == '\t')
+      p++;
+    if (*p == '\0')
+      break;
+    if (*p != '0' && *p != '1')
+      return false;
+    values[count++] = *p - '0';
+    p++;
+    if (*p != '\0' && *p != '\r' && *p != '\n' && *p != ' ' && *p != '\t')
+      return false;  // More than one character in the line
+  }
+  if (count != 3)
+    return false;
+  out.front = values[1];
+  out.back = values[2];
+  if (values[0] == 1 && out.global() == 0) {
+    out.front = 1;  // Old file with only the global flag: keep the alarm
+    out.back = 1;
+  }
+  return true;
+}
+
+inline State failSafeState() {
+  return {1, 1};
+}
 
 }  // namespace leakalarm
 

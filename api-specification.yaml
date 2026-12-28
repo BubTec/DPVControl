@@ -6,7 +6,7 @@ info:
     Every unknown /api/ path (or a path with an unsupported method) answers
     404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
     captive portal at http://4.3.2.1/.
-  version: 1.10.0
+  version: 1.11.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -151,8 +151,42 @@ paths:
                     example: false
                   batteryLevel:
                     type: integer
-                    description: Estimated battery charge level in percent (0-100)
+                    description: Estimated battery charge level in percent (0-100). Only meaningful while batteryLevelKnown is true.
                     example: 85
+                  batteryLevelKnown:
+                    type: boolean
+                    description: |
+                      False until the VESC reported a real battery voltage, e.g. on USB power only
+                      (battery disconnected) or while the VESC does not answer.
+                    example: true
+                  vescLink:
+                    type: string
+                    enum: [unknown, ok, noBattery, lost]
+                    description: |
+                      UART link to the VESC. The motor only runs with "ok".
+                      unknown = no reply yet after boot, noBattery = VESC answers but reports no
+                      battery voltage (USB power only), lost = no valid reply for 2 s.
+                    example: ok
+                  resetReason:
+                    type: string
+                    enum: [unknown, powerOn, external, software, panic, interruptWatchdog, taskWatchdog, otherWatchdog, deepSleep, brownout, sdio]
+                    description: Reason of the last reset of the controller
+                    example: powerOn
+                  unexpectedResets:
+                    type: integer
+                    minimum: 0
+                    description: Number of crashes, watchdog resets and brownouts, stored across reboots
+                    example: 0
+                  freeHeap:
+                    type: integer
+                    minimum: 0
+                    description: Free heap in bytes
+                    example: 182344
+                  minFreeHeap:
+                    type: integer
+                    minimum: 0
+                    description: Lowest free heap since boot in bytes
+                    example: 151208
                   leakAlarmPersistent:
                     type: boolean
                     description: Global persistent leak alarm flag (true if any leak alarm is stored)
@@ -213,6 +247,12 @@ paths:
                 loggingActive: true
                 storageTotalBytes: 917504
                 storageUsedBytes: 245760
+                batteryLevelKnown: true
+                vescLink: ok
+                resetReason: powerOn
+                unexpectedResets: 0
+                freeHeap: 182344
+                minFreeHeap: 151208
 
   /api/data:
     get:
@@ -731,7 +771,11 @@ paths:
       summary: Upload firmware via multipart
       description: |
         Upload a firmware `.bin` file as `multipart/form-data` under form field `firmware`.
-        The device flashes the firmware and reboots.
+        The device flashes the firmware and reboots. Refused before the upload starts while the
+        motor runs (motor must be off or in standby).
+        The new image is confirmed after 30 s of stable operation (or an intentional reboot via
+        /api/reboot). A crash, watchdog reset or power loss before that returns to the previous
+        firmware.
       requestBody:
         required: true
         content:
@@ -750,11 +794,12 @@ paths:
               schema:
                 type: string
         '400':
-          description: Invalid upload
+          description: Invalid upload, or the motor is running
           content:
             text/plain:
               schema:
                 type: string
+              example: "Update failed: Stop the motor before updating\n"
 
   /api/firmware/update:
     post:
@@ -791,7 +836,7 @@ paths:
                 success: true
                 message: "Update OK. Rebooting..."
         '400':
-          description: Invalid request body or firmware URL
+          description: Invalid request body or firmware URL, or the motor is running ("Stop the motor before updating")
           content:
             application/json:
               schema:

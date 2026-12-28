@@ -13,6 +13,7 @@
 #include "flash_guard.h"
 #include "humidityLogic.h"
 #include "leakAlarmLogic.h"
+#include "storage.h"
 #include <atomic>
 #include <LittleFS.h>  // For persistent leak alarm storage
 
@@ -26,20 +27,15 @@ int FromTimeToTimeIntervall = 50;
  * Save persistent leak alarm state to file
  */
 void savePersistentLeakAlarm() {
-  FlashWriteGuard guard;
-  File file = LittleFS.open("/leak_alarm.txt", "w");
-  if (file) {
-    file.println(leakAlarmPersistent);
-    file.println(leakAlarmFrontPersistent);
-    file.println(leakAlarmBackPersistent);
-    file.close();
-
+  String content = String(leakAlarmPersistent) + "\n" + String(leakAlarmFrontPersistent) + "\n" +
+                   String(leakAlarmBackPersistent) + "\n";
+  if (storageWriteAtomic("/leak_alarm.txt", content)) {
     String saveMsg = "Saved persistent leak alarm - Global: " + String(leakAlarmPersistent) +
                      ", Front: " + String(leakAlarmFrontPersistent) +
                      ", Back: " + String(leakAlarmBackPersistent);
     log(saveMsg.c_str());
   } else {
-    log("ERROR: Failed to save persistent leak alarm");
+    logError("ERROR: Failed to save persistent leak alarm");
   }
 }
 
@@ -47,43 +43,32 @@ void savePersistentLeakAlarm() {
  * Load persistent leak alarm state from file (called at startup)
  */
 void loadPersistentLeakAlarm() {
-  if (LittleFS.exists("/leak_alarm.txt")) {
-    File file = LittleFS.open("/leak_alarm.txt", "r");
-    if (file) {
-      // Read line by line for multiple values
-      if (file.available()) {
-        String line1 = file.readStringUntil('\n');
-        line1.trim();
-        leakAlarmPersistent = line1.toInt();
-      }
-      if (file.available()) {
-        String line2 = file.readStringUntil('\n');
-        line2.trim();
-        leakAlarmFrontPersistent = line2.toInt();
-      }
-      if (file.available()) {
-        String line3 = file.readStringUntil('\n');
-        line3.trim();
-        leakAlarmBackPersistent = line3.toInt();
-      }
-      file.close();
-
-      String loadMsg = "Loaded persistent leak alarm - Global: " + String(leakAlarmPersistent) +
-                       ", Front: " + String(leakAlarmFrontPersistent) +
-                       ", Back: " + String(leakAlarmBackPersistent);
-      log(loadMsg.c_str());
-
-      if (leakAlarmPersistent == 1) {
-        log("PERSISTENT LEAK ALARM restored from file - WATER INTRUSION DETECTED!");
-      }
-    } else {
-      log("Failed to open persistent leak alarm file");
-    }
-  } else {
+  String content;
+  if (!storageReadRecovered("/leak_alarm.txt", content)) {
     leakAlarmPersistent = 0;  // Default to no alarm
     leakAlarmFrontPersistent = 0;
     leakAlarmBackPersistent = 0;
     log("No persistent leak alarm file found - starting with clean state");
+    return;
+  }
+
+  leakalarm::State state = {0, 0};
+  if (!leakalarm::parseStored(content.c_str(), state)) {
+    // A stored alarm must never get lost: a damaged file counts as alarm
+    state = leakalarm::failSafeState();
+    logError("Leak alarm file damaged - assuming LEAK ALARM");
+  }
+  leakAlarmFrontPersistent = state.front;
+  leakAlarmBackPersistent = state.back;
+  leakAlarmPersistent = state.global();
+
+  String loadMsg = "Loaded persistent leak alarm - Global: " + String(leakAlarmPersistent) +
+                   ", Front: " + String(leakAlarmFrontPersistent) +
+                   ", Back: " + String(leakAlarmBackPersistent);
+  log(loadMsg.c_str());
+
+  if (leakAlarmPersistent == 1) {
+    log("PERSISTENT LEAK ALARM restored from file - WATER INTRUSION DETECTED!");
   }
 }
 
@@ -138,13 +123,16 @@ static void applyLeakAlarmResetRequest() {
 void checkForLeak() {
   applyLeakAlarmResetRequest();
 
-  // Read current sensor states
-  int frontCurrentState = digitalRead(PIN_LEAK_FRONT);
-  int backCurrentState = digitalRead(PIN_LEAK_BACK);
+  // Read current sensor states; a reading counts after kDebounceMs unchanged (filters spikes)
+  static leakalarm::Debouncer frontDebouncer;
+  static leakalarm::Debouncer backDebouncer;
+  uint32_t now = millis();
+  bool frontWet = frontDebouncer.update(digitalRead(PIN_LEAK_FRONT) == LOW, now);
+  bool backWet = backDebouncer.update(digitalRead(PIN_LEAK_BACK) == LOW, now);
 
   // Update individual sensor states (0=OK, 1=LEAK detected)
-  leakSensorFront = (frontCurrentState == LOW) ? 1 : 0;
-  leakSensorBack = (backCurrentState == LOW) ? 1 : 0;
+  leakSensorFront = frontWet ? 1 : 0;
+  leakSensorBack = backWet ? 1 : 0;
 
   // Trigger persistent alarm for specific sensors
   if (leakSensorFront && leakAlarmFrontPersistent == 0) {

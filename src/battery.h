@@ -6,6 +6,9 @@
 // Battery
 extern std::atomic<int> batteryLevel;  // 0 to 100% state of charge. Written by the VESC task.
 
+// False until the VESC reported a real battery voltage (not on USB power only)
+bool isBatteryLevelKnown();
+
 void batterySetup();
 
 void outputBatteryInfo();

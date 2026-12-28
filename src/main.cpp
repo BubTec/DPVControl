@@ -37,6 +37,7 @@
 #include "wifi_manager.h"
 #include "flash_guard.h"
 #include "vesc_bridge.h"
+#include "system_health.h"
 #include <LittleFS.h>  // For settings storage
 
 // Global variables
@@ -72,6 +73,7 @@ void setup() {
 
   // Keep essential startup messages unconditional for debugging
   log("Booting started...! (" + String(millis()) + " ms)");
+  healthBootInit();
 
   // Must exist before any task writes to the flash or the LED bar is sent
   flashGuardInit();
@@ -124,6 +126,9 @@ void setup() {
   beep("1");
 
   setupWebserver();
+
+  // From now on a hanging loop() resets the device; the VESC releases the motor meanwhile
+  healthStartWatchdog();
 }
 
 /**
@@ -158,6 +163,8 @@ void loop() {
 
   // WiFi lifetime handler (Core 1). Do not touch LED hardware here.
   handleWifiLifetime();
+
+  healthLoop();  // Heap/stack report, OTA image confirmation
 
   // Performance monitoring
   long loopEnd = millis();

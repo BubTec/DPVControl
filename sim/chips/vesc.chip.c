@@ -6,6 +6,7 @@
 //   COMM_SET_RPM (8)    -> stores the commanded eRPM
 //   COMM_GET_VALUES (4) -> replies with simulated telemetry
 // Everything else is ignored. Values can be changed live via the chip controls.
+// responding = 0 drops the telemetry replies (broken UART link).
 //
 // STEP/DIR drive an A4988 + stepper motor in the diagram to visualize the motor: the step rate
 // follows the simulated rpm (motorStepsPerSec at maxRpm), DIR follows its sign.
@@ -38,6 +39,7 @@ typedef struct {
   uint32_t attr_temp_motor;
   uint32_t attr_fault;
   uint32_t attr_steps_per_sec;
+  uint32_t attr_responding;
 
   pin_t step;
   pin_t dir;
@@ -174,7 +176,9 @@ static void handle_packet(chip_state_t *chip) {
       }
       break;
     case COMM_GET_VALUES:
-      send_values(chip);
+      if (attr_read(chip->attr_responding)) {  // 0 simulates a broken UART link
+        send_values(chip);
+      }
       break;
     default:
       break;
@@ -260,6 +264,7 @@ void chip_init(void) {
   chip->attr_temp_mosfet = attr_init_float("tempMosfet", 25.0f);
   chip->attr_temp_motor = attr_init_float("tempMotor", 22.0f);
   chip->attr_fault = attr_init("faultCode", 0);
+  chip->attr_responding = attr_init("responding", 1);
   chip->last_update_ns = get_sim_nanos_d();
 
   const uart_config_t uart_config = {

@@ -1,0 +1,4 @@
+{
+  "attrs": { "vesc": { "voltage": "4.2" } },
+  "failText": ["MOTOR JAMMED!", "BatteryAlert", "targetMotorSpeed: 0.52"]
+}

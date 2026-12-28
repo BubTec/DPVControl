@@ -57,7 +57,13 @@ void handleApiStatus() {
       "\"temperature\":22.5,"
       "\"humidity\":50.0,"
       "\"humidityWarning\":false,"
-      "\"batteryLevel\":85"
+      "\"batteryLevel\":85,"
+      "\"batteryLevelKnown\":true,"
+      "\"vescLink\":\"ok\","
+      "\"resetReason\":\"powerOn\","
+      "\"unexpectedResets\":0,"
+      "\"freeHeap\":182344,"
+      "\"minFreeHeap\":151208"
       "}";
 }
 

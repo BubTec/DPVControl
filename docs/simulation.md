@@ -47,6 +47,7 @@ the license does not include it).
 |---|---|---|---|
 | Left / right lever | 26 / 27 | Push buttons `btnLeft`, `btnRight` to GND + 10 kOhm pull-up | Active LOW, like the reed switches |
 | Both levers (helper) | 26 + 27 | Push button `btnBoth` -> custom chip `both` (`sim/chips/both-levers.chip.c`) | Simulation only: pulls both lever lines LOW at once (cruise, turbo, reverse) |
+| Mode buttons (helpers) | 26 / 27 | Push buttons `btnWake`, `btnLamp`, `btnSpeedUp`, `btnSpeedDown`, `btnFlash`, `btnBattery`, `btnReverse`, `btnTurbo` -> custom chip `mode-button` (`sim/chips/mode-button.chip.c`) | Simulation only: one click plays the lever click pattern of that mode (attribute `mode`). `btnTurbo` keeps both levers pressed while held |
 | Leak front / back | 32 / 33 | Push buttons `leakFront`, `leakBack` to GND | Internal pull-up, LOW = leak |
 | Lamp | 25 | White LED `lamp` + custom chip `lampMeter` (`sim/chips/lamp-meter.chip.c`) | The LED shows the PWM brightness; the meter display shows the duty cycle in %, as x/255 and as a bar |
 | Beeper | 18 | Orange LED `beep` | The Wokwi buzzer needs a tone, the firmware switches DC |
@@ -61,6 +62,23 @@ beeper above it, VESC, motor and logic analyzer on the right, LED bar below.
 
 Hold Ctrl while clicking a button in the view to keep it pressed.
 
+Mode buttons (below the LED bar) trigger the lever click patterns with one click each:
+
+| Button | Pattern (levers) | Firmware action |
+|---|---|---|
+| Wake up | right 2x | leave standby |
+| Lamp | right 3x | `toggleLED()` (next lamp level) |
+| Speed + | right 2x | `speedUp()` |
+| Speed - | left 2x | `speedDown()` |
+| Flash | left 3x | `flash()` |
+| Battery info | left 4x | `outputBatteryInfo()` |
+| Reverse | both 4x | `toggleReverseMode()` (reverse on/off) |
+| Turbo (hold) | both 2x, then hold | turbo while held (at least 1 s), leaves on release |
+
+A running pattern ignores further presses of the same button. Like the real levers, the patterns
+only have an effect in the states the firmware accepts them in (e.g. wake-up only in standby,
+reverse not in standby).
+
 ## Simulated VESC (`sim/chips/vesc.chip.c`)
 
 A Wokwi custom chip that speaks the VESC UART protocol of the VescUart library:
@@ -70,7 +88,9 @@ A Wokwi custom chip that speaks the VESC UART protocol of the VescUart library:
   Input current grows with the cube of the speed (`maxCurrent` at `maxRpm`).
 
 Controls (sliders in the view, `attrs` in `diagram.json`): `voltage` (default 50 V, 13S),
-`loadPercent` (100; 0 simulates a jammed propeller), `maxCurrent` (30 A), `tempMosfet`, `tempMotor`.
+`loadPercent` (100; 0 simulates a jammed propeller), `maxCurrent` (30 A), `tempMosfet`, `tempMotor`,
+`responding` (1; 0 drops the telemetry replies like a broken UART link). A `voltage` of about 4 V simulates
+USB power without battery.
 Additional attributes: `maxRpm` (15800), `faultCode` (0), `motorStepsPerSec` (600).
 
 Wokwi has no DC/BLDC motor part, so the chip drives a stepper motor for the visualization: `STEP` pulses at
@@ -88,9 +108,12 @@ Wokwi has no DC/BLDC motor part, so the chip drives a stepper motor for the visu
 | `controls` | Wake up (double click), lamp (triple click), motor runs at step 3 without jam, cruise mode via both levers, front leak alarm |
 | `jam` | VESC reports 0 rpm: firmware detects the jam and goes to standby |
 | `battery` | 44.2 V: battery info (4 clicks left) reports 18 % |
+| `vesclink` | VESC stops answering while driving: motor stops without jam alarm, drives again after recovery |
+| `nobattery` | USB power only (4.2 V): battery info "unknown", no battery alarm, motor start blocked |
 | `ledbar` | LED bar frames: standby, speed steps 3/4, lamp level, restore after the lamp timeout while the datalogger writes, cruise |
 | `lampmeter` | Lamp meter display off and at lamp level 1; screenshots in `.pio/wokwi/lampmeter-*.png` |
 | `pwm` | Lamp level 1, motor soft start and stop; meant for `-Vcd` (see below) |
+| `modes` | Mode buttons: wake up, lamp, speed +/-, flash, battery info, reverse on/off, turbo hold and release |
 
 ### Signal recording (`-Vcd`)
 

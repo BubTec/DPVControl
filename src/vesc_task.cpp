@@ -1,7 +1,10 @@
 #include "vesc_task.h"
+#include <atomic>
+#include <esp_task_wdt.h>
 #include "constants.h"
 #include "log.h"
 #include "battery.h"  // For updateBatteryLevel
+#include "settings.h"
 #include "vescCommand.h"
 
 // Global VESC instance (only accessed by this task).
@@ -10,11 +13,18 @@
 static const uint32_t VESC_REPLY_TIMEOUT_MS = 30;
 VescUart UART(VESC_REPLY_TIMEOUT_MS);
 
+// Above the webserver and datalogger (1) so web traffic cannot delay the speed commands.
+// The WiFi/lwIP tasks on core 0 still run above it.
+static const UBaseType_t VESC_TASK_PRIORITY = 3;
+
 // Thread-safe data storage
 SemaphoreHandle_t vescDataMutex = NULL;
 VescData protectedVescData;
 static portMUX_TYPE targetMux = portMUX_INITIALIZER_UNLOCKED;
 static vesccmd::TargetWatchdog target;
+static vesclink::Monitor linkMonitor;
+static std::atomic<int> linkStatus(vesclink::kUnknown);
+static std::atomic<uint32_t> maxCommandGapMs(0);
 
 // Task handle
 TaskHandle_t vescTaskHandle = NULL;
@@ -42,6 +52,18 @@ void updateProtectedData() {
   }
 }
 
+// Link lost: speed and currents are no longer known. Stale values would feed the jam, overload
+// and reverse logic, so they are cleared. Voltage and temperatures keep their last value.
+static void clearLiveData() {
+  if (xSemaphoreTake(vescDataMutex, 10 / portTICK_PERIOD_MS) == pdTRUE) {
+    protectedVescData.avgMotorCurrent = 0;
+    protectedVescData.avgInputCurrent = 0;
+    protectedVescData.dutyCycleNow = 0;
+    protectedVescData.rpm = 0;
+    xSemaphoreGive(vescDataMutex);
+  }
+}
+
 // Standstill: current 0 releases the motor and stops the output stage switching (see vescCommand.h)
 static void sendControlCommand() {
   portENTER_CRITICAL(&targetMux);
@@ -51,6 +73,14 @@ static void sendControlCommand() {
     UART.setRPM(rpm);
   } else {
     UART.setCurrent(0.0f);
+  }
+}
+
+static void updateLinkStatus(uint32_t now) {
+  vesclink::Status status = linkMonitor.status(now);
+  vesclink::Status previous = static_cast<vesclink::Status>(linkStatus.exchange(status));
+  if (status != previous && status == vesclink::kLost) {
+    clearLiveData();
   }
 }
 
@@ -66,17 +96,27 @@ void vescTask(void* pvParameters) {
 
   UART.setSerialPort(&Serial1);
 
-  // Create mutex
-  vescDataMutex = xSemaphoreCreateMutex();
+  // A hanging VESC task means no speed commands: let the task watchdog reset the device
+  esp_task_wdt_add(NULL);
 
   unsigned long lastReadTime = 0;
   const unsigned long READ_INTERVAL = 100;  // Read every 100ms
   const TickType_t CONTROL_PERIOD = pdMS_TO_TICKS(10);
   TickType_t lastWake = xTaskGetTickCount();
+  uint32_t lastCommandMs = millis();
+  linkMonitor.begin(lastCommandMs);
 
   while (true) {
+    esp_task_wdt_reset();
+
     // 1. Send Control Command (High Priority)
     // We send this every cycle to keep VESC alive and responsive
+    uint32_t commandMs = millis();
+    uint32_t gap = commandMs - lastCommandMs;
+    if (gap > maxCommandGapMs.load()) {
+      maxCommandGapMs = gap;
+    }
+    lastCommandMs = commandMs;
     sendControlCommand();
 
     // 2. Read Data (Lower Priority, periodic)
@@ -85,19 +125,27 @@ void vescTask(void* pvParameters) {
       bool success = UART.getVescValues();
 
       if (success) {
-        // Update battery level logic
-        updateBatteryLevel(UART.data.inpVoltage, UART.data.avgInputCurrent);
+        int cells = getCellsInSeries();
+        linkMonitor.onReply(millis(), UART.data.inpVoltage, cells);
+        // USB power only: ~4 V would show as an empty battery and stay in the level filter
+        if (vesclink::batteryPresent(UART.data.inpVoltage, cells)) {
+          updateBatteryLevel(UART.data.inpVoltage, UART.data.avgInputCurrent);
+        }
 
         // Update protected data structure
         updateProtectedData();
+      } else {
+        linkMonitor.onFailure();
       }
       lastReadTime = now;
 
       // The read blocked while the main loop kept ramping the setpoint: send it right away,
       // otherwise the motor gets one larger speed step every read (felt as a 10 Hz stutter).
+      lastCommandMs = millis();
       sendControlCommand();
       lastWake = xTaskGetTickCount();  // Next command 10 ms after this one, no catch-up burst
     }
+    updateLinkStatus(millis());
 
     // 3. Fixed 10 ms cycle (~100 Hz) independent of the time spent above; lets the other
     // tasks on core 0 run (webserver, datalogger)
@@ -106,12 +154,14 @@ void vescTask(void* pvParameters) {
 }
 
 void startVescTask() {
+  // Created before the task so getVescData() never sees a missing mutex
+  if (vescDataMutex == NULL) {
+    vescDataMutex = xSemaphoreCreateMutex();
+  }
   // Create task on Core 0
   xTaskCreatePinnedToCore(vescTask, "VescTask",
                           8192,  // Increased stack size to prevent overflow
-                          NULL,
-                          1,  // Priority 1
-                          &vescTaskHandle,
+                          NULL, VESC_TASK_PRIORITY, &vescTaskHandle,
                           0);  // Core 0
 }
 
@@ -125,6 +175,14 @@ VescData getVescData() {
     }
   }
   return dataCopy;
+}
+
+vesclink::Status getVescLinkStatus() {
+  return static_cast<vesclink::Status>(linkStatus.load());
+}
+
+uint32_t takeMaxVescCommandGapMs() {
+  return maxCommandGapMs.exchange(0);
 }
 
 bool setVescTargetRpm(float rpm) {

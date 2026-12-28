@@ -31,6 +31,7 @@
 #include "webApiLogic.h"
 #include "envLogic.h"
 #include "leakAlarmLogic.h"
+#include "system_health.h"
 
 #ifndef UNITTEST
 #include <Update.h>
@@ -52,14 +53,14 @@ extern unsigned long lastActionTime;  // From main.cpp
 extern bool remoteControlActive;      // From motor.cpp - for remote control mode
 
 // External function declarations
-extern void wakeUp();                                                 // From motor.cpp
-extern void setBarSpeed(int speed);                                   // From ledBar.cpp
-extern void setLEDState(int state);                                   // From ledLamp.cpp
-extern void setBarLED(int level);                                     // From ledBar.cpp
-extern int getTotalDataPoints(String timeRange);                      // From datalog.cpp
-extern String* listSessionFiles(int* count);                          // From datalog.cpp
-extern String getCurrentSessionFile();                                // From datalog.cpp
-extern unsigned long getTotalUptime();                                // From datalog.cpp
+extern void wakeUp();                             // From motor.cpp
+extern void setBarSpeed(int speed);               // From ledBar.cpp
+extern void setLEDState(int state);               // From ledLamp.cpp
+extern void setBarLED(int level);                 // From ledBar.cpp
+extern int getTotalDataPoints(String timeRange);  // From datalog.cpp
+extern String* listSessionFiles(int* count);      // From datalog.cpp
+extern String getCurrentSessionFile();            // From datalog.cpp
+extern unsigned long getTotalUptime();            // From datalog.cpp
 
 // Task handle for the webserver task
 TaskHandle_t webserverTaskHandle = NULL;
@@ -1303,9 +1304,7 @@ HttpRequest parseHttpRequest(WiFiClient& client) {
 #ifndef UNITTEST
 class EspUpdateWriter : public ota::IUpdateWriter {
 public:
-  bool begin(size_t size) override {
-    return Update.begin(size == 0 ? UPDATE_SIZE_UNKNOWN : size);
-  }
+  bool begin(size_t size) override { return Update.begin(size == 0 ? UPDATE_SIZE_UNKNOWN : size); }
 
   size_t write(const uint8_t* data, size_t len) override {
     FlashWriteGuard guard;
@@ -1412,6 +1411,12 @@ void handleClient(WiFiClient client) {
 #ifdef UNITTEST
     sendHttpResponse(client, 501, "text/plain", "OTA update not available in UNITTEST build");
 #else
+    const char* motorError =
+        webapi::firmwareUploadMotorError(motorState == off || motorState == standby);
+    if (motorError != nullptr) {
+      sendHttpResponse(client, 400, "text/plain", motorError);
+      return;
+    }
     size_t len = static_cast<size_t>(contentLength.toInt());
     String boundary = ota::extractBoundaryFromContentType(request.contentType);
     EspUpdateWriter writer;
@@ -1530,6 +1535,14 @@ void handleClient(WiFiClient client) {
 
     // Add battery level
     json += ",\"batteryLevel\":" + String(batteryLevel.load());
+    json += ",\"batteryLevelKnown\":" + String(isBatteryLevelKnown() ? "true" : "false");
+
+    // Stability diagnostics
+    json += ",\"vescLink\":\"" + String(vesclink::name(getVescLinkStatus())) + "\"";
+    json += ",\"resetReason\":\"" + String(healthResetReasonName()) + "\"";
+    json += ",\"unexpectedResets\":" + String(healthUnexpectedResetCount());
+    json += ",\"freeHeap\":" + String(healthFreeHeap());
+    json += ",\"minFreeHeap\":" + String(healthMinFreeHeap());
 
     // WiFi status fields
     json += ",\"wifiMode\":\"" + getWifiModeString() + "\"";
@@ -1693,6 +1706,7 @@ void handleClient(WiFiClient client) {
 
     // Reboot the ESP32
     log("System reboot requested via API - restarting now");
+    healthConfirmFirmware();  // Web UI works: an intentional reboot must not roll back
     ESP.restart();
 
   } else if (path == "/api/vesc-bridge" && method == "POST") {
@@ -1709,6 +1723,7 @@ void handleClient(WiFiClient client) {
     delay(500);
     vescBridgeRequestStart();
     log("Restarting into VESC bridge mode");
+    healthConfirmFirmware();
     ESP.restart();
 
   } else if (path == "/api/leak-alarm/reset" && method == "POST") {
@@ -2076,9 +2091,10 @@ void handleClient(WiFiClient client) {
       return;
     }
 
-    if (motorState != off && motorState != standby) {
-      sendHttpResponse(client, 400, "application/json",
-                       "{\"success\":false,\"error\":\"Stop the motor before updating\"}");
+    webapi::Reply motorReply =
+        webapi::firmwareUpdateMotorReply(motorState == off || motorState == standby);
+    if (motorReply.status != 200) {
+      sendHttpResponse(client, motorReply.status, "application/json", motorReply.body);
       return;
     }
     EspUpdateWriter writer;

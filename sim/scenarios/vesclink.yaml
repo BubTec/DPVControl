@@ -1,0 +1,41 @@
+name: Lost VESC link stops the motor, recovery allows driving again
+version: 1
+author: DPVControl
+
+steps:
+  - wait-serial: 'VESC link: ok'
+  - wait-serial: 'HTTP server started'
+  - delay: 500ms
+
+  # Double click right: leave standby.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 150ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'leaving standby'
+  - delay: 800ms
+
+  # Hold right: motor runs.
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - wait-serial: 'targetMotorSpeed: 0.52'
+  - delay: 1000ms
+
+  # The VESC stops answering while driving: the motor must stop, no jam is reported.
+  - set-control: { part-id: vesc, control: responding, value: 0 }
+  - wait-serial: 'VESC link: lost'
+  - wait-serial: 'Motor blocked: VESC link lost'
+  - wait-serial: 'targetMotorSpeed: 0.00'
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - delay: 500ms
+
+  # Link back: driving works again.
+  - set-control: { part-id: vesc, control: responding, value: 1 }
+  - wait-serial: 'VESC link: ok'
+  - delay: 300ms
+  - set-control: { part-id: btnRight, control: pressed, value: 1 }
+  - wait-serial: 'targetMotorSpeed: 0.52'
+  - set-control: { part-id: btnRight, control: pressed, value: 0 }
+  - wait-serial: 'targetMotorSpeed: 0.00'

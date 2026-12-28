@@ -12,6 +12,8 @@
 #include "../src/ota_update.h"
 #include "../src/auto_update.h"
 #include "../src/humidityLogic.h"
+#include "../src/vescLinkLogic.h"
+#include "../src/healthLogic.h"
 #include <vector>
 #include <string>
 
@@ -108,6 +110,28 @@ void test_status_api_humidity_warning_field() {
   TEST_ASSERT_FALSE(deserializeJson(doc, mockResponse));
   TEST_ASSERT_TRUE(doc["humidityWarning"].is<bool>());
   TEST_ASSERT_TRUE(doc["humidity"].is<float>() || doc["humidity"].isNull());
+}
+
+void test_status_api_stability_fields() {
+  handleApiStatus();
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, mockResponse));
+  TEST_ASSERT_TRUE(doc["vescLink"].is<const char*>());
+  TEST_ASSERT_TRUE(vesclink::isValidName(doc["vescLink"].as<const char*>()));
+  TEST_ASSERT_TRUE(doc["batteryLevelKnown"].is<bool>());
+  TEST_ASSERT_TRUE(doc["resetReason"].is<const char*>());
+  TEST_ASSERT_TRUE(doc["unexpectedResets"].is<unsigned int>());
+  TEST_ASSERT_TRUE(doc["freeHeap"].is<unsigned int>());
+  TEST_ASSERT_TRUE(doc["minFreeHeap"].is<unsigned int>());
+  TEST_ASSERT_TRUE(doc["minFreeHeap"].as<unsigned int>() <= doc["freeHeap"].as<unsigned int>());
+  // Every reason the firmware can report
+  const char* reason = doc["resetReason"].as<const char*>();
+  bool known = false;
+  for (int r = health::kResetUnknown; r <= health::kResetSdio; r++) {
+    known =
+        known || strcmp(reason, health::resetReasonName(static_cast<health::ResetReason>(r))) == 0;
+  }
+  TEST_ASSERT_TRUE(known);
 }
 
 void test_settings_humidity_values_rejected_outside_range() {
@@ -392,8 +416,8 @@ void test_firmware_url_validation() {
       "https://github.com/BubTec/DPVControl/releases/download/v3.0.4/firmware.bin"));
   TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid(
       "https://github.com/Other/DPVControl/releases/download/v3.0.5/firmware.bin"));
-  TEST_ASSERT_TRUE(autoupdate::releaseAssetRedirectIsValid(
-      "https://release-assets.githubusercontent.com/path"));
+  TEST_ASSERT_TRUE(
+      autoupdate::releaseAssetRedirectIsValid("https://release-assets.githubusercontent.com/path"));
   TEST_ASSERT_FALSE(autoupdate::releaseAssetRedirectIsValid(
       "https://release-assets.githubusercontent.com.example.org/path"));
   TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid(
@@ -437,6 +461,7 @@ void runTurboTests();         // test_turbo.cpp
 void runReverseTests();       // test_reverse.cpp
 
 void runRemoteControlTests();  // test_remote_control.cpp
+void runStabilityTests();      // test_stability.cpp
 
 int main(int argc, char** argv) {
   UNITY_BEGIN();
@@ -450,6 +475,7 @@ int main(int argc, char** argv) {
   RUN_TEST(test_status_api_all_required_fields);
   RUN_TEST(test_status_api_storage_fields);
   RUN_TEST(test_status_api_humidity_warning_field);
+  RUN_TEST(test_status_api_stability_fields);
   RUN_TEST(test_settings_humidity_values_rejected_outside_range);
   RUN_TEST(test_api_responses_are_valid_json);
   RUN_TEST(test_api_leak_alarm_reset_all);
@@ -473,6 +499,7 @@ int main(int argc, char** argv) {
   runTurboTests();
   runReverseTests();
   runRemoteControlTests();
+  runStabilityTests();
   UNITY_END();
   return 0;
 }

@@ -23,6 +23,18 @@ inline Reply notFoundReply() {
   return {404, "{\"success\":false,\"error\":\"Unknown API endpoint\"}"};
 }
 
+// Firmware updates write the flash for seconds: only with the motor off or in standby.
+// Checked before the upload starts, not only before the new image is activated.
+inline Reply firmwareUpdateMotorReply(bool motorIdle) {
+  if (motorIdle)
+    return {200, ""};
+  return {400, "{\"success\":false,\"error\":\"Stop the motor before updating\"}"};
+}
+
+inline const char* firmwareUploadMotorError(bool motorIdle) {
+  return motorIdle ? nullptr : "Update failed: Stop the motor before updating\n";
+}
+
 /**
  * Comment lines appended to a session CSV export. Empty if every row was exported.
  * Rows are either exported, skipped as corrupted, or not read because the limit was reached.

@@ -17,4 +17,12 @@ String storageNewestSession();
 size_t storageTotalBytes();
 size_t storageUsedBytes();
 
+// Writes path + ".tmp", verifies it and renames it to path: a power loss leaves either the old
+// or the new content, never a half written file.
+bool storageWriteAtomic(const char* path, const String& content);
+
+// Reads path, or the verified temp copy if a write was interrupted after removing path.
+// False if neither exists.
+bool storageReadRecovered(const char* path, String& content);
+
 #endif

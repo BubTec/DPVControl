@@ -15,6 +15,59 @@ size_t storageUsedBytes() {
   return LittleFS.usedBytes();
 }
 
+bool storageWriteAtomic(const char* path, const String& content) {
+  FlashWriteGuard guard;
+  String tmp = String(path) + ".tmp";
+
+  File file = LittleFS.open(tmp, "w");
+  if (!file)
+    return false;
+  size_t written = file.print(content);
+  file.close();
+
+  bool verified = false;
+  if (written == content.length()) {
+    File check = LittleFS.open(tmp, "r");
+    if (check) {
+      verified = check.readString() == content;
+      check.close();
+    }
+  }
+  if (!verified) {
+    LittleFS.remove(tmp);
+    return false;
+  }
+
+  if (LittleFS.rename(tmp, path))
+    return true;
+  // Rename did not replace the old file: remove it first. Until the rename the complete .tmp
+  // copy is found by storageReadRecovered().
+  LittleFS.remove(path);
+  return LittleFS.rename(tmp, path);
+}
+
+bool storageReadRecovered(const char* path, String& content) {
+  if (LittleFS.exists(path)) {
+    File file = LittleFS.open(path, "r");
+    if (file) {
+      content = file.readString();
+      file.close();
+      return true;
+    }
+  }
+  String tmp = String(path) + ".tmp";
+  if (LittleFS.exists(tmp)) {
+    File file = LittleFS.open(tmp, "r");
+    if (file) {
+      content = file.readString();
+      file.close();
+      logError(("Recovered " + String(path) + " from interrupted write").c_str());
+      return true;
+    }
+  }
+  return false;
+}
+
 // Removes files in dir whose name is also embedded in the firmware. Returns the number removed.
 static int removeEmbeddedCopies(const char* dir) {
   String paths[32];
