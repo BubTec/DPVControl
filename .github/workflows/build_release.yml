@@ -66,6 +66,10 @@ jobs:
           echo "${NEW_VERSION}" > upload/version.txt
           echo "version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
 
+      - name: Prepare Web Files
+        # Generate the registry before PlatformIO discovers source files on a fresh checkout.
+        run: python embed_webfiles.py
+
       - name: Build PlatformIO Project
         run: |
           echo "🔧 Starting PlatformIO build..."
