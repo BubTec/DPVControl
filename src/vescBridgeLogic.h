@@ -28,6 +28,47 @@ inline bool ledOn(bool clientConnected, uint32_t nowMs) {
   return clientConnected || (nowMs / kBlinkHalfPeriodMs) % 2 == 0;
 }
 
+// The VESC Tool can connect via TCP (WiFi) or via the ESP USB port. Only one of them may talk
+// to the VESC at a time, otherwise requests and replies get mixed up. The first source that
+// sends data owns the VESC until it has been silent for kHandoverIdleMs or (TCP) disconnects.
+enum Source { kNone, kTcp, kUsb };
+
+const uint32_t kHandoverIdleMs = 3000;
+
+class SourceArbiter {
+public:
+  // Data from `from` arrived: true if it may be forwarded to the VESC.
+  bool accept(Source from, uint32_t nowMs) {
+    if (owner(nowMs) == kNone) {
+      active_ = from;
+    }
+    if (active_ != from) {
+      return false;
+    }
+    lastActivityMs_ = nowMs;
+    return true;
+  }
+
+  // Owner of the VESC replies, kNone if idle for too long.
+  Source owner(uint32_t nowMs) const {
+    if (active_ == kNone || nowMs - lastActivityMs_ >= kHandoverIdleMs) {
+      return kNone;
+    }
+    return active_;
+  }
+
+  // The source went away (TCP client disconnected).
+  void release(Source from) {
+    if (active_ == from) {
+      active_ = kNone;
+    }
+  }
+
+private:
+  Source active_ = kNone;
+  uint32_t lastActivityMs_ = 0;
+};
+
 struct StartReply {
   int status;
   const char* body;

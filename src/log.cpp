@@ -6,16 +6,23 @@
 #include "battery.h"
 #include "vesc_task.h"
 
+// Set in the VESC bridge mode: Serial then carries the VESC protocol
+static bool logMuted = false;
+
+void muteLogOutput() {
+  logMuted = true;
+}
+
 static bool shouldLogInfo() {
-  return getLogLevel() >= 1;
+  return !logMuted && getLogLevel() >= 1;
 }
 
 static bool shouldLogDebug() {
-  return getLogLevel() >= 2;
+  return !logMuted && getLogLevel() >= 2;
 }
 
 void log(const char* label, int value, bool doLog) {
-  if (doLog) {
+  if (doLog && !logMuted) {
     Serial.print(" ");
     Serial.print(label);
     Serial.print(": ");
@@ -52,13 +59,17 @@ void logDebug(const String& message) {
   }
 }
 
-// Errors are logged at every log level
+// Errors are logged at every log level (unless muted)
 void logError(const char* label) {
-  Serial.println(label);
+  if (!logMuted) {
+    Serial.println(label);
+  }
 }
 
 void logError(const String& message) {
-  Serial.println(message);
+  if (!logMuted) {
+    Serial.println(message);
+  }
 }
 
 void logVehicleState() {

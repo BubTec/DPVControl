@@ -22,5 +22,6 @@ void logDebug(const String& message);
 void logError(const char* label);
 void logError(const String& message);
 void logVehicleState();
+void muteLogOutput();  // VESC bridge mode: no more log output on Serial
 
 #endif

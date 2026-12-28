@@ -2,7 +2,7 @@ openapi: 3.0.0
 info:
   title: DPVControl API
   description: API for controlling and monitoring the Diver Propulsion Vehicle (DPV)
-  version: 1.5.0
+  version: 1.5.1
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -339,9 +339,12 @@ paths:
       summary: Restart into the VESC bridge mode
       description: |
         Restarts the device into the VESC bridge mode: only WiFi (same AP/STA settings as normal)
-        and a transparent TCP bridge to the VESC UART run. The VESC Tool connects via TCP to the
-        device IP, port 65102. Motor control, buttons, leak detection, datalogger and web UI are
-        not running in this mode. All VESC commands are passed through unfiltered.
+        and a transparent bridge to the VESC UART run. The VESC Tool connects via TCP to the
+        device IP, port 65102, or via the USB serial port of the ESP (115200 baud, no log output
+        in this mode). Only one of them talks to the VESC at a time: the first sender owns it
+        until it is silent for 3 s or the TCP client disconnects. Motor control, buttons, leak
+        detection, datalogger and web UI are not running in this mode. All VESC commands are
+        passed through unfiltered.
         Switching the device off and on returns to the normal firmware; a crash or another
         restart does as well. Only allowed while the motor is off or in standby.
       responses:

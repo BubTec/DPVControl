@@ -58,7 +58,61 @@ void test_api_vesc_bridge_refused_while_motor_runs() {
   TEST_ASSERT_FALSE(doc["port"].is<int>());
 }
 
+void test_vesc_bridge_first_source_owns_vesc() {
+  vescbridge::SourceArbiter arbiter;
+  TEST_ASSERT_EQUAL(vescbridge::kNone, arbiter.owner(0));
+  TEST_ASSERT_TRUE(arbiter.accept(vescbridge::kUsb, 100));
+  TEST_ASSERT_EQUAL(vescbridge::kUsb, arbiter.owner(100));
+  TEST_ASSERT_TRUE(arbiter.accept(vescbridge::kUsb, 200));
+}
+
+void test_vesc_bridge_second_source_is_rejected_while_owner_active() {
+  vescbridge::SourceArbiter arbiter;
+  arbiter.accept(vescbridge::kTcp, 1000);
+  TEST_ASSERT_FALSE(arbiter.accept(vescbridge::kUsb, 1000 + vescbridge::kHandoverIdleMs - 1));
+  TEST_ASSERT_EQUAL(vescbridge::kTcp, arbiter.owner(1000 + vescbridge::kHandoverIdleMs - 1));
+}
+
+void test_vesc_bridge_rejected_data_does_not_extend_ownership() {
+  vescbridge::SourceArbiter arbiter;
+  arbiter.accept(vescbridge::kTcp, 0);
+  arbiter.accept(vescbridge::kUsb, 2000);
+  TEST_ASSERT_EQUAL(vescbridge::kNone, arbiter.owner(vescbridge::kHandoverIdleMs));
+}
+
+void test_vesc_bridge_handover_after_idle() {
+  vescbridge::SourceArbiter arbiter;
+  arbiter.accept(vescbridge::kTcp, 0);
+  TEST_ASSERT_EQUAL(vescbridge::kNone, arbiter.owner(vescbridge::kHandoverIdleMs));
+  TEST_ASSERT_TRUE(arbiter.accept(vescbridge::kUsb, vescbridge::kHandoverIdleMs));
+  TEST_ASSERT_EQUAL(vescbridge::kUsb, arbiter.owner(vescbridge::kHandoverIdleMs));
+  TEST_ASSERT_FALSE(arbiter.accept(vescbridge::kTcp, vescbridge::kHandoverIdleMs + 1));
+}
+
+void test_vesc_bridge_tcp_disconnect_releases_vesc() {
+  vescbridge::SourceArbiter arbiter;
+  arbiter.accept(vescbridge::kTcp, 500);
+  arbiter.release(vescbridge::kUsb);  // Not the owner: no effect
+  TEST_ASSERT_EQUAL(vescbridge::kTcp, arbiter.owner(600));
+  arbiter.release(vescbridge::kTcp);
+  TEST_ASSERT_EQUAL(vescbridge::kNone, arbiter.owner(600));
+  TEST_ASSERT_TRUE(arbiter.accept(vescbridge::kUsb, 600));
+}
+
+void test_vesc_bridge_arbiter_survives_millis_overflow() {
+  vescbridge::SourceArbiter arbiter;
+  arbiter.accept(vescbridge::kUsb, 0xFFFFFF00u);
+  TEST_ASSERT_EQUAL(vescbridge::kUsb, arbiter.owner(0x00000100u));
+  TEST_ASSERT_FALSE(arbiter.accept(vescbridge::kTcp, 0x00000100u));
+}
+
 void runVescBridgeTests() {
+  RUN_TEST(test_vesc_bridge_first_source_owns_vesc);
+  RUN_TEST(test_vesc_bridge_second_source_is_rejected_while_owner_active);
+  RUN_TEST(test_vesc_bridge_rejected_data_does_not_extend_ownership);
+  RUN_TEST(test_vesc_bridge_handover_after_idle);
+  RUN_TEST(test_vesc_bridge_tcp_disconnect_releases_vesc);
+  RUN_TEST(test_vesc_bridge_arbiter_survives_millis_overflow);
   RUN_TEST(test_vesc_bridge_enters_after_requested_software_reset);
   RUN_TEST(test_vesc_bridge_power_on_starts_normal_firmware);
   RUN_TEST(test_vesc_bridge_plain_restart_starts_normal_firmware);

@@ -1747,7 +1747,8 @@ function startVescBridge() {
         '- no motor control, buttons, leak detection, logging or web UI\n' +
         '- the VESC Tool has full access, including motor commands\n' +
         '- do not update the VESC firmware over WiFi (a dropped connection can brick the VESC)\n\n' +
-        'Connect the VESC Tool via TCP to ' + host + ', port 65102.\n' +
+        'Connect the VESC Tool via TCP to ' + host + ', port 65102,\n' +
+        'or via USB: serial port of the ESP (CP210x), 115200 baud.\n' +
         'Switch the device off and on to return to normal mode.';
     if (!confirm(msg)) {
         return;
@@ -1758,6 +1759,7 @@ function startVescBridge() {
     .then(data => {
         if (data.success) {
             alert('VESC bridge is starting.\nVESC Tool: TCP ' + host + ':' + data.port +
+                ' or USB serial (115200 baud)' +
                 '\nLED bar: cyan blinking = waiting, cyan steady = connected.');
         } else {
             alert('VESC bridge not started: ' + (data.error || 'Unknown error'));
