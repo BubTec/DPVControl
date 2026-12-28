@@ -10,6 +10,7 @@
 #include "ledLamp.h"
 #include "settings.h"
 #include "datalog.h"  // For getLatestEnvSample()
+#include "flash_guard.h"
 #include "humidityLogic.h"
 #include <atomic>
 #include <LittleFS.h>  // For persistent leak alarm storage
@@ -24,6 +25,7 @@ int FromTimeToTimeIntervall = 50;
  * Save persistent leak alarm state to file
  */
 void savePersistentLeakAlarm() {
+  FlashWriteGuard guard;
   File file = LittleFS.open("/leak_alarm.txt", "w");
   if (file) {
     file.println(leakAlarmPersistent);

@@ -16,8 +16,8 @@ const int kMaxStrip1Pixels = 50;      // Upper limit of the ledBarNum setting
 // A changed frame is sent at most this often.
 const uint32_t kMinShowIntervalMs = 100;
 // An unchanged frame is sent again this often, so a frame corrupted on the data line
-// (e.g. by interrupt latency during flash writes) is repaired within about a second.
-const uint32_t kRefreshIntervalMs = 1000;
+// (e.g. by interrupt latency during flash writes) is repaired within a fraction of a second.
+const uint32_t kRefreshIntervalMs = 250;
 
 inline int clampStrip1Pixels(int ledBarNum) {
   if (ledBarNum <= 0)

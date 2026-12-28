@@ -22,6 +22,7 @@
 #include "other.h"               // For leak alarm functions
 #include "vesc_task.h"           // Include VESC task interface
 #include "ota_update.h"
+#include "flash_guard.h"
 #include "wifi_manager.h"
 #include "vesc_bridge.h"
 #include "vescBridgeLogic.h"
@@ -1294,10 +1295,14 @@ public:
   }
 
   size_t write(const uint8_t* data, size_t len) override {
+    FlashWriteGuard guard;
     return Update.write(const_cast<uint8_t*>(data), len);
   }
 
-  bool end(bool evenIfRemaining) override { return Update.end(evenIfRemaining); }
+  bool end(bool evenIfRemaining) override {
+    FlashWriteGuard guard;
+    return Update.end(evenIfRemaining);
+  }
 
   void abort() override { Update.abort(); }
 
@@ -1954,6 +1959,7 @@ void handleClient(WiFiClient client) {
             file.close();  // Close file handle before deletion
 
             if (LittleFS.exists(fullPath)) {
+              FlashWriteGuard guard;
               if (LittleFS.remove(fullPath)) {
                 deleteCount++;
                 String delMsg = "Deleted session file: " + fullPath;

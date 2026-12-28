@@ -9,7 +9,7 @@ void test_ledbar_first_frame_is_sent_immediately() {
   TEST_ASSERT_TRUE(scheduler.due(12345));
 }
 
-void test_ledbar_unchanged_frame_is_resent_every_second() {
+void test_ledbar_unchanged_frame_is_resent_periodically() {
   ShowScheduler scheduler;
   scheduler.shown(1000);
   TEST_ASSERT_FALSE(scheduler.due(1000 + ledbar::kRefreshIntervalMs - 1));
@@ -45,9 +45,9 @@ void test_ledbar_skipped_send_is_not_lost() {
 
 void test_ledbar_refresh_survives_millis_overflow() {
   ShowScheduler scheduler;
-  scheduler.shown(0xFFFFFF00u);
-  TEST_ASSERT_FALSE(scheduler.due(0x00000010u));  // 0x110 ms later
-  TEST_ASSERT_TRUE(scheduler.due(0xFFFFFF00u + ledbar::kRefreshIntervalMs));
+  scheduler.shown(0xFFFFFF9Cu);
+  TEST_ASSERT_FALSE(scheduler.due(0x00000000u));  // 100 ms later, below the refresh interval
+  TEST_ASSERT_TRUE(scheduler.due(0xFFFFFF9Cu + ledbar::kRefreshIntervalMs));
 }
 
 void test_ledbar_strip_length_matches_setting() {
@@ -73,7 +73,7 @@ void test_ledbar_color_codes() {
 
 void runLedBarTests() {
   RUN_TEST(test_ledbar_first_frame_is_sent_immediately);
-  RUN_TEST(test_ledbar_unchanged_frame_is_resent_every_second);
+  RUN_TEST(test_ledbar_unchanged_frame_is_resent_periodically);
   RUN_TEST(test_ledbar_changed_frame_is_rate_limited);
   RUN_TEST(test_ledbar_sending_clears_dirty_flag);
   RUN_TEST(test_ledbar_skipped_send_is_not_lost);

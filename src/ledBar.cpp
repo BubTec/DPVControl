@@ -15,7 +15,7 @@
 *
 * The setBar* functions only change the pixel buffer. The buffer is sent to the LEDs
 * exclusively by ledBarLoop() in the main loop (core 1): after changes (rate limited) and
-* periodically, so a frame corrupted on the data line is repaired within about a second.
+* periodically, so a frame corrupted on the data line is repaired within a fraction of a second.
 */
 
 /*

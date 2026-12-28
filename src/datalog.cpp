@@ -93,6 +93,7 @@ String generateSessionFilename(int splitPart) {
  * If forceNewSession is false, it may create a split of the current session
  */
 void createNewSession(bool forceNewSession) {
+  FlashWriteGuard guard;
   // Create session directory if it doesn't exist
   if (!LittleFS.exists(SESSION_DIR)) {
     if (LittleFS.mkdir(SESSION_DIR)) {
@@ -427,6 +428,7 @@ unsigned long getTotalUptime() {
  * Opens a new CSV file for writing
  */
 void openCSVFile() {
+  FlashWriteGuard guard;
   // Short pause before file access
   vTaskDelay(10 / portTICK_PERIOD_MS);
 
@@ -513,6 +515,7 @@ int countLogFiles() {
  * Delete the oldest log file
  */
 void deleteOldestLogFile() {
+  FlashWriteGuard guard;
   String oldestFile = "";
   int oldestIndex = 99999;
 
@@ -689,6 +692,7 @@ LogdataRow createDatapoint() {
  * Speichert einen Datenpunkt in die CSV-Datei
  */
 void saveDatapoint(LogdataRow datapoint, File& file) {
+  FlashWriteGuard guard;
   // Kurze Pause vor Dateischreiben
   vTaskDelay(5 / portTICK_PERIOD_MS);
 
@@ -742,6 +746,7 @@ void saveDatapoint(LogdataRow datapoint, File& file) {
  * Initialize trip log file for append-only logging
  */
 void initializeTripLog() {
+  FlashWriteGuard guard;
   log("Initializing trip log file...");
 
   // Test if we can create/access the trip log file
@@ -888,6 +893,7 @@ void checkAndCleanupStorage() {
  * Append datapoint directly to trip log file (bombproof persistence)
  */
 void appendToTripLog(LogdataRow datapoint) {
+  FlashWriteGuard guard;
   // Check storage space every 1000 writes (more efficient)
   static int writeCounter = 0;
   writeCounter++;
@@ -1058,6 +1064,7 @@ void compressToHistoricalData() {
  * Lightweight data saving - only saves essential recent data to prevent stack overflow
  */
 void saveLightweightData() {
+  FlashWriteGuard guard;
   log("Saving lightweight data to LittleFS...");
 
   // Only save last 30 recent points to minimize memory usage (ESP32 optimized)
