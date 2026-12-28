@@ -40,6 +40,15 @@ void updateProtectedData() {
     }
 }
 
+// At 0 eRPM nothing is sent: the VESC then releases the motor (freewheel, turnable by hand)
+// instead of holding it at 0 RPM.
+static void sendTargetRpm() {
+  float rpm = targetRpm;
+  if (rpm != 0.0f) {
+    UART.setRPM(rpm);
+  }
+}
+
 void vescTask(void *pvParameters) {
   log("VESC Task started on Core 0");
 
