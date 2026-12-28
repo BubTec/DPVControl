@@ -1,0 +1,92 @@
+#include "storage.h"
+
+#include <LittleFS.h>
+#include "datalog.h"
+#include "flash_guard.h"
+#include "log.h"
+#include "storageLogic.h"
+#include "embedded_webserver.h"
+
+size_t storageTotalBytes() {
+  return LittleFS.totalBytes();
+}
+
+size_t storageUsedBytes() {
+  return LittleFS.usedBytes();
+}
+
+// Removes files in dir whose name is also embedded in the firmware. Returns the number removed.
+static int removeEmbeddedCopies(const char* dir) {
+  String paths[32];
+  int count = 0;
+  File root = LittleFS.open(dir);
+  if (!root || !root.isDirectory())
+    return 0;
+  File file = root.openNextFile();
+  while (file && count < 32) {
+    if (!file.isDirectory() && findEmbeddedFile(file.name()) != nullptr) {
+      paths[count++] = String(dir) + (String(dir).endsWith("/") ? "" : "/") + file.name();
+    }
+    file.close();
+    file = root.openNextFile();
+  }
+  root.close();
+
+  int removed = 0;
+  for (int i = 0; i < count; i++) {
+    if (LittleFS.remove(paths[i])) {
+      removed++;
+      log(("Removed stale web file copy: " + paths[i]).c_str());
+    }
+  }
+  return removed;
+}
+
+void storageRemoveLegacyWebFiles() {
+  if (findEmbeddedFile("/index.html") == nullptr)
+    return;  // Web UI not embedded: the LittleFS copies are still needed
+
+  FlashWriteGuard guard;
+  size_t usedBefore = storageUsedBytes();
+  int removed = removeEmbeddedCopies("/") + removeEmbeddedCopies("/backup");
+  if (LittleFS.exists("/backup")) {
+    LittleFS.rmdir("/backup");  // Only succeeds if the directory is empty
+  }
+  if (removed > 0) {
+    size_t usedAfter = storageUsedBytes();
+    size_t freed = usedBefore > usedAfter ? usedBefore - usedAfter : 0;
+    log(("Removed " + String(removed) + " stale web files, freed " + String(freed / 1024) + " KB")
+            .c_str());
+  }
+}
+
+bool storageEnsureFree(const String& currentSession, size_t minBytes) {
+  size_t totalBytes = storageTotalBytes();
+  if (totalBytes == 0)
+    return false;  // File system not mounted
+
+  for (int deletes = 0; deletes < storage::kMaxDeletesPerCheck; deletes++) {
+    if (storage::bytesToFree(totalBytes, storageUsedBytes(), storage::kReserveBytes) == 0)
+      return true;
+
+    int count = 0;
+    String* files = listSessionFiles(&count);
+    const char* names[100];
+    for (int i = 0; i < count && i < 100; i++) {
+      names[i] = files[i].c_str();
+    }
+    int oldest = storage::oldestDeletableSession(names, count, currentSession.c_str());
+    if (oldest < 0)
+      break;  // Only the current session is left
+
+    String path = "/datalog/" + String(storage::baseName(names[oldest]));
+    if (!LittleFS.remove(path)) {
+      log(("Failed to delete old session: " + path).c_str());
+      break;
+    }
+    log(("Storage low, deleted oldest session: " + path).c_str());
+  }
+
+  size_t usedBytes = storageUsedBytes();
+  return totalBytes > usedBytes && totalBytes - usedBytes >= minBytes;
+}

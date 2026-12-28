@@ -66,6 +66,7 @@ extern unsigned long lastHistoricalSave;
 // Simple runtime tracking (like HeatControl)
 extern unsigned long bootTimeSeconds;
 extern bool isDataloggerRunning;
+extern volatile bool sessionLogWriteOk;  // false while session data cannot be written
 
 // Funktionsdeklarationen
 void datalogSetup();

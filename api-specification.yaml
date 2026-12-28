@@ -2,7 +2,7 @@ openapi: 3.0.0
 info:
   title: DPVControl API
   description: API for controlling and monitoring the Diver Propulsion Vehicle (DPV)
-  version: 1.5.1
+  version: 1.6.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -153,6 +153,22 @@ paths:
                     type: boolean
                     description: Persistent leak alarm state for the back sensor
                     example: false
+                  loggingActive:
+                    type: boolean
+                    description: |
+                      False while session data cannot be written to flash (file system full or
+                      not mounted). The oldest sessions are deleted automatically to keep logging.
+                    example: true
+                  storageTotalBytes:
+                    type: integer
+                    minimum: 0
+                    description: Size of the LittleFS data partition in bytes
+                    example: 917504
+                  storageUsedBytes:
+                    type: integer
+                    minimum: 0
+                    description: Used LittleFS bytes (whole 4 KB blocks), never above storageTotalBytes
+                    example: 245760
               example:
                 status: "ok"
                 uptime: 3654000
@@ -181,6 +197,9 @@ paths:
                 leakAlarmPersistent: false
                 leakAlarmFrontPersistent: false
                 leakAlarmBackPersistent: false
+                loggingActive: true
+                storageTotalBytes: 917504
+                storageUsedBytes: 245760
 
   /api/data:
     get:

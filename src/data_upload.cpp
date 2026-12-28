@@ -1,4 +1,5 @@
 #include "data_upload.h"
+#include "embedded_webserver.h"
 #include "log.h"
 #include <LittleFS.h>
 
@@ -22,6 +23,12 @@ bool initializeFileSystem() {
 
   // Longer delay for hardware operations
   delay(200);
+
+  // The web UI is embedded in the firmware: LittleFS copies would only fill the data partition
+  if (findEmbeddedFile("/index.html") != nullptr) {
+    log("Web UI embedded, no LittleFS copies needed");
+    return true;
+  }
 
   // Store index.html in LittleFS if it doesn't exist
   if (!LittleFS.exists("/index.html")) {

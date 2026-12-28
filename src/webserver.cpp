@@ -25,6 +25,7 @@
 #include "wifi_manager.h"
 #include "vesc_bridge.h"
 #include "vescBridgeLogic.h"
+#include "storage.h"
 
 #ifndef UNITTEST
 #include <Update.h>
@@ -1442,6 +1443,9 @@ void handleClient(WiFiClient client) {
     json +=
         "\"leakAlarmBackPersistent\":" + String(leakAlarmBackPersistent == 1 ? "true" : "false") +
         ",";
+    json += "\"loggingActive\":" + String(sessionLogWriteOk ? "true" : "false") + ",";
+    json += "\"storageTotalBytes\":" + String(storageTotalBytes()) + ",";
+    json += "\"storageUsedBytes\":" + String(storageUsedBytes()) + ",";
 
     // Add sensor data for status display
     if (HAS_MOTOR) {

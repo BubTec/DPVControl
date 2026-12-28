@@ -12,6 +12,7 @@
 #include "vesc_task.h"  // Include VESC task interface
 #include "flash_guard.h"
 #include "flashWritePolicy.h"
+#include "storage.h"
 
 // External variables
 extern int LED_State;         // From ledLamp.cpp
@@ -207,6 +208,7 @@ unsigned long lastSlowLog = 0;  // Last time slow sensors were logged
 LogdataRow lastSlowData;        // Cache for slow-changing data
 
 bool isDataloggerRunning = false;
+volatile bool sessionLogWriteOk = true;  // Last session write succeeded (read by the webserver)
 
 unsigned long bootTimeSeconds = 0;  // Boot time when system started
 unsigned long lastSaveTime = 0;
@@ -839,20 +841,18 @@ void appendToTripLog(LogdataRow datapoint) {
     logStorageStats();
   }
 
-  // Guard: skip write when filesystem is unavailable or out of space
-  size_t totalBytes = LittleFS.totalBytes();
-  size_t usedBytes = LittleFS.usedBytes();
-  size_t freeBytes = (totalBytes > usedBytes) ? (totalBytes - usedBytes) : 0;
-  if (totalBytes == 0 || freeBytes < sizeof(LogdataRow)) {
-    log("WARNING: Skipping trip log write due to insufficient LittleFS space or unavailable FS");
-    vTaskDelay(10 / portTICK_PERIOD_MS);
-    return;
-  }
-
   // Open current session file for each write to ensure data is saved immediately
   if (currentSessionFile == "") {
     log("No current session file - creating new session");
     createNewSession();
+  }
+
+  // Keep room for logging: deletes the oldest sessions when the file system runs full
+  if (!storageEnsureFree(currentSessionFile, sizeof(LogdataRow))) {
+    sessionLogWriteOk = false;
+    log("WARNING: Skipping trip log write due to insufficient LittleFS space or unavailable FS");
+    vTaskDelay(10 / portTICK_PERIOD_MS);
+    return;
   }
 
   // Check if current session file is getting too large
@@ -895,6 +895,7 @@ void appendToTripLog(LogdataRow datapoint) {
     // Small delay after closing to ensure proper cleanup
     vTaskDelay(2 / portTICK_PERIOD_MS);
 
+    sessionLogWriteOk = (written == sizeof(LogdataRow));
     if (written == sizeof(LogdataRow)) {
       // Success - minimal logging to avoid stack issues
       static int writeCount = 0;
@@ -910,6 +911,7 @@ void appendToTripLog(LogdataRow datapoint) {
       log(errorMsg.c_str());
     }
   } else {
+    sessionLogWriteOk = false;
     String errorMsg = "Failed to open session log for writing: " + currentSessionFile;
     log(errorMsg.c_str());
     // Add longer delay when file opening fails to prevent rapid retries
@@ -1228,6 +1230,7 @@ void dataloggerTask(void* pvParameters) {
     log("LittleFS initialization failed!");
   } else {
     log("LittleFS initialized successfully");
+    storageRemoveLegacyWebFiles();
   }
 
   // Load persisted data

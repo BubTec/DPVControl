@@ -171,6 +171,17 @@ void test_status_api_all_required_fields() {
   }
 }
 
+void test_status_api_storage_fields() {
+  handleApiStatus();
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, mockResponse));
+  TEST_ASSERT_TRUE(doc["loggingActive"].is<bool>());
+  TEST_ASSERT_TRUE(doc["storageTotalBytes"].is<unsigned long>());
+  TEST_ASSERT_TRUE(doc["storageUsedBytes"].is<unsigned long>());
+  TEST_ASSERT_TRUE(doc["storageUsedBytes"].as<unsigned long>() <=
+                   doc["storageTotalBytes"].as<unsigned long>());
+}
+
 void test_api_responses_are_valid_json() {
   // Test that all API endpoints return valid JSON (prevents malformed
   // responses)
@@ -316,6 +327,7 @@ void runMotorCommandTests();  // test_motor_command.cpp
 void runVescCommandTests();   // test_vesc_command.cpp
 void runVescBridgeTests();    // test_vesc_bridge.cpp
 void runBatteryTests();       // test_battery.cpp
+void runStorageTests();       // test_storage.cpp
 
 int main(int argc, char** argv) {
   UNITY_BEGIN();
@@ -327,6 +339,7 @@ int main(int argc, char** argv) {
   RUN_TEST(test_api_version);
   RUN_TEST(test_status_api_uptime_fields);
   RUN_TEST(test_status_api_all_required_fields);
+  RUN_TEST(test_status_api_storage_fields);
   RUN_TEST(test_api_responses_are_valid_json);
   RUN_TEST(test_api_leak_alarm_reset_all);
   RUN_TEST(test_api_leak_alarm_reset_front);
@@ -340,6 +353,7 @@ int main(int argc, char** argv) {
   runVescCommandTests();
   runVescBridgeTests();
   runBatteryTests();
+  runStorageTests();
   UNITY_END();
   return 0;
 }
