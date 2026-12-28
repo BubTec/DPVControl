@@ -1,5 +1,7 @@
 #include "ledBar.h"
 #include <Adafruit_NeoPixel.h>
+#include <driver/spi_master.h>
+#include <esp_attr.h>
 #include "constants.h"
 #include "motor.h"
 #include "settings.h"
@@ -7,6 +9,7 @@
 #include "battery.h"
 #include "flash_guard.h"
 #include "ledBarLogic.h"
+#include "ledBarWire.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
@@ -26,9 +29,12 @@ const int LEDBar_Brightness = 15;
 /*
 * GLOBAL VARIABLES 
 */
-// Sized for the default length here, resized to the configured length in ledBarSetup().
-Adafruit_NeoPixel strip = Adafruit_NeoPixel(ledbar::totalPixels(ledbar::kDefaultStrip1Pixels),
-                                            PIN_LEDBAR, NEO_GRB + NEO_KHZ800);
+// Only use NeoPixel for its GRB buffer; the SPI peripheral sends the wire signal.
+static Adafruit_NeoPixel strip(ledbar::totalPixels(ledbar::kDefaultStrip1Pixels),
+                               -1, NEO_GRB + NEO_KHZ800);
+static spi_device_handle_t wireDevice = nullptr;
+static DMA_ATTR uint8_t wireFrame[ledbar::wireFrameSize(
+    3 * (ledbar::kMaxStrip1Pixels + ledbar::kStrip2Pixels))];
 
 // Length of strip 1 the pixel buffer is currently sized for. Only changed in the main loop.
 static int activeLedBarNum = ledbar::kDefaultStrip1Pixels;
@@ -38,7 +44,7 @@ static int lastDisplayedSpeed = -1;
 static int lastDisplayedMotorState = -1;
 static int lastDisplayedBattery = -1;
 
-// Protects the pixel buffer: setBar* may be called from other tasks, show() runs in the main loop.
+// Protects the pixel buffer: setBar* may be called from other tasks, while only core 1 sends it.
 static SemaphoreHandle_t pixelMutex = nullptr;
 static const TickType_t PIXEL_LOCK_TIMEOUT = pdMS_TO_TICKS(50);
 
@@ -53,6 +59,55 @@ static char lastLoggedStrip2[FRAME_TEXT_SIZE] = "";
 
 // Forward declaration for special reverse pattern
 static void setBarReversePattern();
+
+static bool initLedWire() {
+  pinMode(PIN_LEDBAR, OUTPUT);
+  digitalWrite(PIN_LEDBAR, LOW);
+
+  spi_bus_config_t bus = {};
+  bus.mosi_io_num = PIN_LEDBAR;
+  bus.miso_io_num = -1;
+  bus.sclk_io_num = -1;
+  bus.quadwp_io_num = -1;
+  bus.quadhd_io_num = -1;
+  bus.max_transfer_sz = sizeof(wireFrame);
+  if (spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO) != ESP_OK) {
+    logError("ERROR: LED bar SPI bus initialization failed");
+    return false;
+  }
+
+  spi_device_interface_config_t device = {};
+  device.clock_speed_hz = ledbar::kWireClockHz;
+  device.spics_io_num = -1;
+  device.queue_size = 1;
+  device.flags = SPI_DEVICE_HALFDUPLEX;
+  if (spi_bus_add_device(SPI2_HOST, &device, &wireDevice) != ESP_OK) {
+    spi_bus_free(SPI2_HOST);
+    logError("ERROR: LED bar SPI device initialization failed");
+    return false;
+  }
+  return true;
+}
+
+// Send the whole frame in one DMA transfer. No interrupt refills part of the frame.
+static bool sendLedFrame() {
+  static bool sendFailed = false;
+  size_t pixelBytes = 3 * strip.numPixels();
+  if (pixelBytes == 0) {
+    return false;
+  }
+  ledbar::encodeWireFrame(strip.getPixels(), pixelBytes, wireFrame);
+
+  spi_transaction_t transaction = {};
+  transaction.length = 8 * ledbar::wireFrameSize(pixelBytes);
+  transaction.tx_buffer = wireFrame;
+  bool sent = spi_device_polling_transmit(wireDevice, &transaction) == ESP_OK;
+  if (!sent && !sendFailed) {
+    logError("ERROR: LED bar frame transfer failed");
+  }
+  sendFailed = !sent;
+  return sent;
+}
 
 static bool lockPixels() {
   if (pixelMutex == nullptr) {
@@ -212,10 +267,10 @@ void ledBarLoop() {
   }
 
   uint32_t now = millis();
-  if (!showScheduler.due(now)) {
+  if (wireDevice == nullptr || !showScheduler.due(now)) {
     return;
   }
-  // Never send while the flash is written; the next loop tries again.
+  // Avoid starting the transfer during guarded flash operations; retry in the next loop.
   if (!flashGuardTryTake()) {
     return;
   }
@@ -223,11 +278,12 @@ void ledBarLoop() {
   char strip2Text[FRAME_TEXT_SIZE] = "";
   if (lockPixels()) {
     bool changed = showScheduler.dirty();
-    strip.show();
-    showScheduler.shown(now);
-    if (changed) {
-      describeStrip(1, strip1Text, sizeof(strip1Text));
-      describeStrip(2, strip2Text, sizeof(strip2Text));
+    if (sendLedFrame()) {
+      showScheduler.shown(now);
+      if (changed) {
+        describeStrip(1, strip1Text, sizeof(strip1Text));
+        describeStrip(2, strip2Text, sizeof(strip2Text));
+      }
     }
     unlockPixels();
   }
@@ -243,14 +299,11 @@ void ledBarSetup() {
     pixelMutex = xSemaphoreCreateMutex();
   }
   resizeStrip(getLedBarNum());
-  strip.begin();
-
-  // Explicitly clear both strips first
-  strip.clear();
-  strip.show();
-
-  // Run Knight Rider startup animation
-  knightRiderStartup();
+  if (initLedWire()) {
+    strip.clear();
+    sendLedFrame();
+    knightRiderStartup();
+  }
 
   // Regular display; ledBarLoop() sends it in the first loop
   showRegularState();
@@ -495,7 +548,7 @@ void forceRefreshLedBar() {
 }
 
 // Thread-safe: may be called from the webserver task. The main loop applies the settings,
-// because resizing the pixel buffer must not race with show().
+// because resizing the pixel buffer must not race with sending it.
 void applyLedBarSettings() {
   log("Applying LED bar settings changes...");
   ledBarSettingsRequested = true;
@@ -541,7 +594,7 @@ void knightRiderStartup() {
           setPixel(strip2Pos + 2, trail2);
       }
 
-      strip.show();
+      sendLedFrame();
       delay(delayTime);
     }
 
@@ -566,7 +619,7 @@ void knightRiderStartup() {
           setPixel(strip2Pos - 2, trail2);
       }
 
-      strip.show();
+      sendLedFrame();
       delay(delayTime);
     }
   }
@@ -575,7 +628,7 @@ void knightRiderStartup() {
   for (int i = 0; i < totalLEDs; i++) {
     setPixel(i, off);
   }
-  strip.show();
+  sendLedFrame();
 
   unlockPixels();
 }
