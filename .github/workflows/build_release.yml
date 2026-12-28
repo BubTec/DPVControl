@@ -52,11 +52,19 @@ jobs:
       - name: Install PlatformIO Core
         run: pip install platformio==6.1.19
 
-      - name: Prepare Web Files
+      - name: Determine and increment version
+        id: version
         run: |
-          echo "🌐 Running embed_webfiles.py to prepare web content..."
-          python embed_webfiles.py
-          echo "✅ Web files embedded successfully"
+          CURRENT_VERSION=$(cat upload/version.txt)
+          if [[ ! "${CURRENT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "ERROR: Invalid version format: ${CURRENT_VERSION}"
+            exit 1
+          fi
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${CURRENT_VERSION}"
+          NEW_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
+          echo "New version: ${NEW_VERSION}"
+          echo "${NEW_VERSION}" > upload/version.txt
+          echo "version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Build PlatformIO Project
         run: |
@@ -133,48 +141,6 @@ jobs:
 
       - name: Run Unit Tests
         run: pio test -e native
-
-      - name: Determine and increment version
-        id: version
-        run: |
-          # Version is now created in upload/ during the build process
-          # Read current version from upload/version.txt (created by embed_webfiles.py)
-          if [ -f upload/version.txt ]; then
-            CURRENT_VERSION=$(cat upload/version.txt)
-            echo "Current version from build: ${CURRENT_VERSION}"
-          else
-            echo "ERROR: No version file found - build process may have failed"
-            echo "Expected file: upload/version.txt"
-            CURRENT_VERSION="no version found"
-            echo "VERSION=${CURRENT_VERSION}" >> "$GITHUB_OUTPUT"
-            echo "version=${CURRENT_VERSION}" >> "$GITHUB_OUTPUT"
-            exit 1
-          fi
-          
-          # Validate version format (should be x.y.z)
-          if [[ ! "${CURRENT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "ERROR: Invalid version format: ${CURRENT_VERSION}"
-            echo "Expected format: x.y.z (e.g., 2.0.1)"
-            exit 1
-          fi
-          
-          # Split version into parts
-          IFS='.' read -ra PARTS <<< "${CURRENT_VERSION}"
-          MAJOR=${PARTS[0]}
-          MINOR=${PARTS[1]}
-          PATCH=${PARTS[2]}
-          
-          # Increment patch version
-          NEW_PATCH=$((PATCH + 1))
-          NEW_VERSION="${MAJOR}.${MINOR}.${NEW_PATCH}"
-          
-          echo "New version: ${NEW_VERSION}"
-          # Ensure upload directory exists and update version file
-          mkdir -p upload
-          echo "${NEW_VERSION}" > upload/version.txt
-          
-          echo "VERSION=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Commit version files
         if: >-

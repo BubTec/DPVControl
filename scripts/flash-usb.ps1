@@ -4,7 +4,7 @@
 .EXAMPLE
   ./scripts/flash-usb.ps1                 # auto-detect port
   ./scripts/flash-usb.ps1 -Port COM4
-  ./scripts/flash-usb.ps1 -NoBuild        # flash the last build
+  ./scripts/flash-usb.ps1 -NoBuild        # flash only the last app build
   ./scripts/flash-usb.ps1 -Monitor        # open serial monitor afterwards (interactive)
 #>
 param(
@@ -30,7 +30,13 @@ try {
   Invoke-Pio @('device', 'list') | Out-Null
 
   Write-Step "Flashing firmware $(Get-FirmwareVersion) via USB"
-  $pioArgs = @('run', '-e', $PioEnv, '-t', 'nobuild', '-t', 'upload')
+  # A normal upload includes the bootloader, partition table and initial OTA metadata.
+  # PlatformIO's nobuild target uploads only the application.
+  $pioArgs = @('run', '-e', $PioEnv)
+  if ($NoBuild) {
+    $pioArgs += @('-t', 'nobuild')
+  }
+  $pioArgs += @('-t', 'upload')
   if ($Port) { $pioArgs += @('--upload-port', $Port) }
   if ((Invoke-Pio $pioArgs) -ne 0) {
     Write-Fail 'USB upload failed (port busy? hold BOOT button? wrong port?)'

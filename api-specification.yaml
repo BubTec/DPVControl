@@ -6,7 +6,7 @@ info:
     Every unknown /api/ path (or a path with an unsupported method) answers
     404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
     captive portal at http://4.3.2.1/.
-  version: 1.9.0
+  version: 1.9.1
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -754,9 +754,9 @@ paths:
         - Update
       summary: Download and flash a firmware image
       description: |
-        Device-side auto-update. The device downloads the firmware `.bin` from the given
-        HTTPS `url` and flashes it, then reboots. Downloading on the device avoids GitHub's
-        missing CORS header on release assets and works when the browser has no internet.
+        The device downloads the official DPVControl `firmware.bin` over verified HTTPS,
+        flashes it and reboots. The scooter needs a Wi-Fi connection with Internet access.
+        Release versions earlier than v3.0.5 are refused.
       requestBody:
         required: true
         content:
@@ -767,11 +767,11 @@ paths:
                 url:
                   type: string
                   format: uri
-                  description: HTTPS URL of the `.bin` firmware image to download.
+                  description: Official DPVControl GitHub release URL for `firmware.bin`.
               required:
                 - url
             example:
-              url: "https://github.com/BubTec/DPVControl/releases/download/v3.0.4/firmware.bin"
+              url: "https://github.com/BubTec/DPVControl/releases/download/v3.0.5/firmware.bin"
       responses:
         '200':
           description: Firmware downloaded and flashed, reboot initiated
@@ -809,7 +809,7 @@ paths:
                         type: string
               example:
                 success: false
-                error: "Download failed (HTTP 404)"
+                error: "Could not download firmware over verified HTTPS"
 
   /api/delete-all-sessions:
     post:

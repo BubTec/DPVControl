@@ -387,7 +387,15 @@ void test_ota_multipart_binary_safe() {
 
 void test_firmware_url_validation() {
   TEST_ASSERT_TRUE(autoupdate::firmwareUrlIsValid(
-      "https://github.com/BubTec/DPVControl/releases/download/v1.0.0/firmware.bin"));
+      "https://github.com/BubTec/DPVControl/releases/download/v3.0.5/firmware.bin"));
+  TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid(
+      "https://github.com/BubTec/DPVControl/releases/download/v3.0.4/firmware.bin"));
+  TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid(
+      "https://github.com/Other/DPVControl/releases/download/v3.0.5/firmware.bin"));
+  TEST_ASSERT_TRUE(autoupdate::releaseAssetRedirectIsValid(
+      "https://release-assets.githubusercontent.com/path"));
+  TEST_ASSERT_FALSE(autoupdate::releaseAssetRedirectIsValid(
+      "https://release-assets.githubusercontent.com.example.org/path"));
   TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid(
       "http://github.com/BubTec/DPVControl/firmware.bin"));  // not https
   TEST_ASSERT_FALSE(autoupdate::firmwareUrlIsValid(
@@ -403,8 +411,10 @@ void test_parse_firmware_update_request() {
   String error;
 
   TEST_ASSERT_TRUE(autoupdate::parseFirmwareUpdateRequest(
-      "{\"url\":\"https://github.com/BubTec/DPVControl/firmware.bin\"}", url, error));
-  TEST_ASSERT_EQUAL_STRING("https://github.com/BubTec/DPVControl/firmware.bin", url.c_str());
+      "{\"url\":\"https://github.com/BubTec/DPVControl/releases/download/v3.0.5/firmware.bin\"}",
+      url, error));
+  TEST_ASSERT_EQUAL_STRING(
+      "https://github.com/BubTec/DPVControl/releases/download/v3.0.5/firmware.bin", url.c_str());
 
   TEST_ASSERT_FALSE(autoupdate::parseFirmwareUpdateRequest(
       "{\"url\":\"http://insecure/firmware.bin\"}", url, error));

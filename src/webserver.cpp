@@ -1291,8 +1291,7 @@ HttpRequest parseHttpRequest(WiFiClient& client) {
 class EspUpdateWriter : public ota::IUpdateWriter {
 public:
   bool begin(size_t size) override {
-    (void)size;
-    return Update.begin(UPDATE_SIZE_UNKNOWN);
+    return Update.begin(size == 0 ? UPDATE_SIZE_UNKNOWN : size);
   }
 
   size_t write(const uint8_t* data, size_t len) override {
@@ -1301,6 +1300,8 @@ public:
   }
 
   bool end(bool evenIfRemaining) override {
+    if (motorState != off && motorState != standby)
+      return false;
     FlashWriteGuard guard;
     return Update.end(evenIfRemaining);
   }
@@ -1914,7 +1915,8 @@ void handleClient(WiFiClient client) {
     const EmbeddedFile* versionFile = findEmbeddedFile("version.txt");
     if (versionFile != nullptr) {
       // Read from embedded file
-      version = String(reinterpret_cast<const char*>(versionFile->data));
+      version = "";
+      version.concat(reinterpret_cast<const char*>(versionFile->data), versionFile->size);
       version.trim();  // Remove whitespace
       log("Version read from embedded file");
       versionFound = true;
@@ -2163,26 +2165,17 @@ void handleClient(WiFiClient client) {
     // Device-side auto-update: download a firmware .bin over HTTPS and flash it.
     log("API /api/firmware/update called");
 
-    String body = "";
-    if (contentLength.length() > 0) {
-      int bodyLength = contentLength.toInt();
-      if (bodyLength > 0 && bodyLength < 4096) {
-        char* buffer = new char[bodyLength + 1];
-        int bytesRead = 0;
-        unsigned long startTime = millis();
-        while (bytesRead < bodyLength && client.connected() && (millis() - startTime < 3000)) {
-          if (client.available()) {
-            buffer[bytesRead] = static_cast<char>(client.read());
-            bytesRead++;
-          } else {
-            delay(1);
-          }
-        }
-        buffer[bytesRead] = '\0';
-        body = String(buffer);
-        delete[] buffer;
-      }
+    constexpr size_t kMaxRequestSize = 192;
+    char body[kMaxRequestSize + 1];
+    const int bodyLength = contentLength.toInt();
+    if (request.contentType != "application/json" || bodyLength <= 0 ||
+        bodyLength > static_cast<int>(kMaxRequestSize) ||
+        client.readBytes(body, bodyLength) != static_cast<size_t>(bodyLength)) {
+      sendHttpResponse(client, 400, "application/json",
+                       "{\"success\":false,\"error\":\"Expected a complete JSON request\"}");
+      return;
     }
+    body[bodyLength] = '\0';
 
     String url;
     String parseError;
@@ -2192,7 +2185,11 @@ void handleClient(WiFiClient client) {
       return;
     }
 
-    log(("Firmware update: downloading " + url).c_str());
+    if (motorState != off && motorState != standby) {
+      sendHttpResponse(client, 400, "application/json",
+                       "{\"success\":false,\"error\":\"Stop the motor before updating\"}");
+      return;
+    }
     EspUpdateWriter writer;
     String downloadError;
     if (!autoupdate::downloadFirmwareToUpdate(url, writer, downloadError)) {

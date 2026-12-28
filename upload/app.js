@@ -1002,8 +1002,10 @@ async function checkForUpdates() {
 
         const currentRes = await fetch('/api/version');
         const current = await currentRes.json();
-        if (current && current.version && tag && current.version !== tag) {
-            setUpdateUi(tag, `Update available: ${current.version} -> ${tag}`);
+        if (current?.version && tag === `v${current.version}`) {
+            setUpdateUi(tag, 'Firmware is up to date');
+        } else if (current?.version) {
+            setUpdateUi(tag, `Installed: ${current.version}; latest release: ${tag}`);
         }
     } catch (err) {
         console.error('Update check failed:', err);
@@ -1037,15 +1039,15 @@ async function autoUpdateFirmware() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url: asset.browser_download_url })
         });
-        const text = await res.text();
-        if (!res.ok) {
-            throw new Error(text || `Update failed: ${res.status}`);
+        const reply = await res.json();
+        if (!res.ok || !reply.success) {
+            throw new Error(reply.error || `Update failed: ${res.status}`);
         }
 
-        setUpdateUi(undefined, text.trim() || 'Update OK. Rebooting...');
+        setUpdateUi(undefined, reply.message);
     } catch (err) {
         console.error('Auto-update failed:', err);
-        setUpdateUi(undefined, 'Auto-update failed');
+        setUpdateUi(undefined, `Auto-update failed: ${err.message}`);
     }
 }
 
