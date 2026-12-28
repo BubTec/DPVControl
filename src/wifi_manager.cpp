@@ -8,6 +8,7 @@
 static volatile bool g_staConnected = false;
 static volatile bool g_requestDisableAp = false;
 static volatile bool g_requestWifiOff = false;
+static volatile bool g_wifiStarted = false;  // WiFi is started late, from the webserver task
 
 static unsigned long g_lastStaConnectedMs = 0;
 static unsigned long g_lastStaDisconnectedMs = 0;
@@ -39,6 +40,7 @@ static void startAccessPoint() {
 
 void initWiFi() {
   log("initWiFi() called");
+  g_wifiStarted = true;
 
   WiFi.onEvent(onWifiEvent);
 
@@ -90,6 +92,9 @@ static void disableWifiIfRequested() {
 }
 
 void handleWifiLifetime() {
+  if (!g_wifiStarted) {
+    return;
+  }
   disableAccessPointIfRequested();
   disableWifiIfRequested();
 

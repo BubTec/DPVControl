@@ -480,7 +480,7 @@ void applyLedBarSettings() {
 
 // Knight Rider startup animation. Setup only: sends frames directly.
 void knightRiderStartup() {
-  const int delayTime = 30; // ms between steps 
+  const int delayTime = 15; // ms between steps 
   const int maxBrightness = 80; // Maximum brightness for the effect
   const uint32_t off = strip.Color(0, 0, 0);
   const uint32_t mainLed = strip.Color(maxBrightness, 0, 0);
@@ -493,8 +493,8 @@ void knightRiderStartup() {
     return;
   }
 
-  // Run the effect 2 times
-  for (int cycle = 0; cycle < 2; cycle++) {
+  // Run the effect once
+  for (int cycle = 0; cycle < 1; cycle++) {
     // Forward sweep: Strip 1 (left to right), Strip 2 (right to left)
     for (int pos = 0; pos < ledBarNum; pos++) {
       for (int i = 0; i < totalLEDs; i++) {

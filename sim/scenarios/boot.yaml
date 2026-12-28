@@ -4,5 +4,6 @@ author: DPVControl
 
 steps:
   - wait-serial: 'Booting finished!'
+  - wait-serial: 'Boot: starting WiFi'
   - wait-serial: 'Disabling AP because STA is connected'
   - wait-serial: 'HTTP server started'

@@ -66,7 +66,7 @@ void setup() {
   Serial.begin(115200);
 
   // Keep essential startup messages unconditional for debugging
-  log("Booting started...!");
+  log("Booting started...! (" + String(millis()) + " ms)");
 
   // Must exist before any task writes to the flash or the LED bar is sent
   flashGuardInit();
@@ -79,27 +79,14 @@ void setup() {
   }
   
   // Initialize settings system BEFORE hardware that depends on settings
+  // (initializeSettings() already loads the settings file)
   initializeSettings();
-  loadSettings();
 
   // Initialize button control system
   buttonSetup();
 
-  // Setup DHT22 sensor with error handling
-  log("Initializing DHT22 sensor...");
+  // DHT22: no wait here; the datalogger and web UI read it later (first read after 30 s)
   dhtSensor.setup(PIN_DHT, DHTesp::DHT22);
-  delay(2000); // Give DHT sensor time to stabilize
-  
-  TempAndHumidity data = dhtSensor.getTempAndHumidity();
-  if (isnan(data.temperature) || isnan(data.humidity)) {
-    log("DHT22 sensor not ready, using default values");
-    log("Temp: 20.0°C (default)");
-    log("Humidity: 50.0% (default)");
-  } else {
-    log("Temp: " + String(data.temperature, 2) + "°C");
-    log("Humidity: " + String(data.humidity, 1) + "%");
-  }
-  log("---");
 
   // Initialize hardware subsystems (now with settings available)
   // Must be initialized BEFORE startVescTask because vescTask might use them (e.g. battery level updates)
@@ -121,15 +108,11 @@ void setup() {
   // Debug current alarm states at startup
   debugLeakAlarmStates();
 
-  // Initialize WiFi before the webserver task starts
-  initWiFi();
-
-  // Initialize webserver on Core 0
-  setupWebserver();
-
-  // Booting finished - keep unconditional for debugging
-  log("Booting finished!");
+  // Vehicle is ready: signal it first, WiFi and webserver follow in the background (Core 0)
+  log("Booting finished! (" + String(millis()) + " ms)");
   beep("1");
+
+  setupWebserver();
 }
 
 /**

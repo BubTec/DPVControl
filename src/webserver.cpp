@@ -58,6 +58,8 @@ TaskHandle_t webserverTaskHandle = NULL;
 
 // DNS Server for captive portal
 const byte DNS_PORT = 53;
+// Delay before WiFi and the web server start, so the vehicle is ready first
+static const uint32_t WEB_START_DELAY_MS = 2000;
 IPAddress apIP(4, 3, 2, 1);
 DNSServer dnsServer;
 WiFiServer server(80);
@@ -1090,14 +1092,12 @@ void streamSessionCsvData(WiFiClient client, String sessionFile) {
 void setupWebserver() {
     log("Setting up webserver on Core 0");
     
-    // Initialize SPIFFS and store HTML files
-    spiffsInitialized = initializeFileSystem();
-    
-    // Create task on Core 0
+    // WiFi and the file system are initialized inside the task, after a start delay,
+    // so that the vehicle is ready before the web UI is.
     xTaskCreatePinnedToCore(
         webserverTask,         // Task function
         "WebserverTask",       // Task name
-        10000,                 // Stack size (bytes)
+        12288,                 // Stack size (bytes)
         NULL,                  // Task parameters
         1,                     // Task priority (1 is low)
         &webserverTaskHandle,  // Task handle
@@ -2055,6 +2055,12 @@ void handleClient(WiFiClient client) {
 // Webserver task that runs on Core 0
 void webserverTask(void *pvParameters) {
     log("Webserver task started on Core 0");
+
+    // The vehicle is more important than the web UI: let the main loop come up first.
+    vTaskDelay(WEB_START_DELAY_MS / portTICK_PERIOD_MS);
+    log("Boot: starting WiFi at " + String(millis()) + " ms");
+    initWiFi();
+    spiffsInitialized = initializeFileSystem();
 
     // Start DNS Server for captive portal - redirect all requests to our IP
     dnsServer.setErrorReplyCode(DNSReplyCode::NoError);
