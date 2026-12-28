@@ -1,5 +1,6 @@
 // Copyright 2025 BubTec
 #include "battery.h"
+#include "batteryLogic.h"
 #include "log.h"
 #include "beep.h"
 #include "ledBar.h"
@@ -10,11 +11,6 @@
  * Manages the battery
  */
 
-struct VoltToSoc {
-  float volt;
-  int soc;
-};
-
 // Battery
 int batteryLevel = 0;  // 0 to 100% state of charge.
 
@@ -22,28 +18,18 @@ int batteryLevel = 0;  // 0 to 100% state of charge.
  * CONSTANTS
  */
 
-// Mapping of voltage of one of our battery cells to its approximate soc.
-const VoltToSoc VOLT_TO_SOC[] = {{4.18, 100}, {4.1, 96},  {3.99, 82}, {3.85, 68},
-                                 {3.77, 58},  {3.58, 34}, {3.42, 20}, {3.33, 14},
-                                 {3.21, 8},   {3.00, 2},  {2.87, 0}};
-const int VOLT_TO_SOC_length = sizeof(VOLT_TO_SOC) / sizeof(VOLT_TO_SOC[0]);
-
 const int MEASUREMENTS = 60;
 const int MEASUREMENT_INTERVAL = 1000;  // Time between measurements in ms
-const float EMPTY = -3.0;
 
 /*
  * GLOBAL VARIABLES
  */
-float voltageHistory[MEASUREMENTS];
-int voltageHistoryIndex = 0;
+battery::VoltageHistory<MEASUREMENTS> voltageHistory;
 unsigned long lastMeasurement = 0;  // ms timestamp of last measurement
 int batteryAlerted = 0;
 
 void batterySetup() {
-  // Clear measurement table
-  for (int i = 0; i < MEASUREMENTS; i++)
-    voltageHistory[i] = EMPTY;
+  voltageHistory.clear();
 }
 
 /**
@@ -90,57 +76,18 @@ void BatteryLevelAlert() {
 }
 
 int calculateStateOfCharge(float voltage) {
-  int cellsInSeries = getCellsInSeries();
-  float voltagePerCell = voltage / cellsInSeries;
-  // Move along the table until we find the row where we have a lower voltage
-  int i = 0;
-  while (i < VOLT_TO_SOC_length && voltagePerCell < VOLT_TO_SOC[i].volt) {
-    i++;
-  }
-
-  // We did not move along the table at all. So our voltage is above the maximum.
-  if (i == 0)
-    return 100;
-
-  // We made it to the end without finding our voltage. So we are below the minimum.
-  if (i == VOLT_TO_SOC_length)
-    return 0;
-
-  VoltToSoc higher = VOLT_TO_SOC[i - 1];
-  VoltToSoc lower = VOLT_TO_SOC[i];
-  float voltageRange = higher.volt - lower.volt;
-  int percentageRange = higher.soc - lower.soc;
-  float voltageDifference = voltagePerCell - lower.volt;
-  float interpolationFactor = voltageDifference / voltageRange;
-  return lower.soc + interpolationFactor * percentageRange;
+  return battery::stateOfCharge(voltage, getCellsInSeries());
 }
 
 void recordVoltage(float voltage) {
   if (millis() > lastMeasurement + MEASUREMENT_INTERVAL) {
-    // log("recordVoltage(mV)", (int)(voltage*1000));
     lastMeasurement = millis();
-    voltageHistory[voltageHistoryIndex] = voltage;
-    // Move Index
-    voltageHistoryIndex = voltageHistoryIndex == MEASUREMENTS ? 0 : voltageHistoryIndex + 1;
+    voltageHistory.record(voltage);
   }
 }
 
 float getAvergageVoltage() {
-  float sum = 0.0;
-  int count = 0;
-
-  // Iterate through all measurements and only sum valid ones
-  for (int i = 0; i < MEASUREMENTS; i++) {
-    // Check for exact match with EMPTY or close enough due to float precision
-    if (voltageHistory[i] > 0.0) {  // Assume valid voltage is positive
-      sum += voltageHistory[i];
-      count++;
-    }
-  }
-
-  if (count == 0)
-    return 0.0;
-  return sum / count;
+  return voltageHistory.average();
 }
 
 /**
