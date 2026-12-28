@@ -301,6 +301,7 @@ void test_ota_reject_wrong_extension() {
 
 void runLedBarTests();       // test_ledbar.cpp
 void runFlashPolicyTests();  // test_flash_policy.cpp
+void runMotorCommandTests();  // test_motor_command.cpp
 
 int main(int argc, char** argv) {
   UNITY_BEGIN();
@@ -321,6 +322,7 @@ int main(int argc, char** argv) {
   RUN_TEST(test_ota_reject_wrong_extension);
   runLedBarTests();
   runFlashPolicyTests();
+  runMotorCommandTests();
   UNITY_END();
   return 0;
 }

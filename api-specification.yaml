@@ -2,7 +2,7 @@ openapi: 3.0.0
 info:
   title: DPVControl API
   description: API for controlling and monitoring the Diver Propulsion Vehicle (DPV)
-  version: 1.3.0
+  version: 1.4.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -489,8 +489,15 @@ paths:
         - Control
       summary: Control motor operation
       description: |
-        Control motor operation with enable/disable functionality and speed percentage.
-        The enabled parameter controls whether the motor is active, and speed sets the power level.
+        Control motor operation. `enabled` is required.
+        - `enabled: true` with `speed` > 0 sets the speed in percent (values above 100 are clamped to 100).
+        - `enabled: false`, or `enabled: true` without a positive `speed`, stops the motor.
+        - `action` is optional: `stop` and `emergency_stop` stop the motor, `speed_up` and `speed_down`
+          change the speed by one step (`speed` is ignored; at the limits the step does not change, and
+          `speed_up` respects the overload throttle). On a stopped motor a step action starts it at the
+          current step. With `enabled: false` every action stops the motor.
+        Invalid requests (not a JSON object, missing or non-boolean `enabled`, unknown `action`) return
+        400 and do not change the motor state.
       requestBody:
         required: true
         content:
@@ -510,7 +517,7 @@ paths:
                 action:
                   type: string
                   enum: [speed_up, speed_down, stop, emergency_stop]
-                  description: Motor control action to perform (legacy compatibility)
+                  description: Optional motor control action, see operation description
               required:
                 - enabled
               example:
@@ -531,21 +538,24 @@ paths:
                         description: Whether the motor is enabled
                       speed:
                         type: integer
-                        description: Current motor speed percentage
+                        description: Current motor speed percentage (0 when stopped)
                       motorStep:
                         type: integer
-                        description: Current motor speed step (internal)
-                      currentSpeed:
-                        type: integer
-                        description: Current motor speed step (legacy)
-                      motorState:
-                        type: string
-                        description: Current motor state
+                        description: Current motor speed step (kept when the motor is stopped)
               example:
                 success: true
                 enabled: true
                 speed: 50
                 motorStep: 5
+        '400':
+          description: Invalid motor command (motor state is not changed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+              example:
+                success: false
+                error: Invalid motor command
 
   /api/lamp:
     post:

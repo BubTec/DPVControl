@@ -11,6 +11,7 @@
 #include "ledBar.h" // For LED bar functions
 #include <LittleFS.h> // Add missing LittleFS include
 #include <ArduinoJson.h> // For JSON parsing
+#include "motorCommand.h"
 #include "button.h"
 #include <algorithm>  // For min() and max()
 #include <WiFi.h>
@@ -317,6 +318,7 @@ void sendHttpResponse(WiFiClient client, int statusCode, const char* contentType
     switch(statusCode) {
         case 200: client.println("OK"); break;
         case 302: client.println("Found"); break;
+        case 400: client.println("Bad Request"); break;
         case 404: client.println("Not Found"); break;
         default: client.println("OK");
     }
@@ -1635,64 +1637,51 @@ void handleClient(WiFiClient client) {
         String bodyMsg = "Motor control body: " + body;
         log(bodyMsg.c_str());
         
-        // Simple JSON parsing for motor control
-        bool motorEnabled = body.indexOf("\"enabled\":true") != -1;
-        int speed = 0;
-        
-        // Extract speed value
-        int speedIndex = body.indexOf("\"speed\":");
-        if (speedIndex != -1) {
-            String speedStr = body.substring(speedIndex + 8);
-            int endIndex = speedStr.indexOf(',');
-            if (endIndex == -1) endIndex = speedStr.indexOf('}');
-            if (endIndex != -1) {
-                speedStr = speedStr.substring(0, endIndex);
-                speed = speedStr.toInt();
-            }
+        motorcmd::Command cmd = motorcmd::parse(body.c_str());
+        if (cmd.kind == motorcmd::kInvalid) {
+            log("Motor control: invalid request");
+            sendHttpResponse(client, 400, "application/json",
+                             "{\"success\":false,\"error\":\"Invalid motor command\"}");
+            return;
         }
-        
-        // Integrate with actual motor control functions
-        String controlMsg = "Remote motor control - Enabled: " + String(motorEnabled ? "true" : "false") + ", Speed: " + String(speed) + "%";
-        log(controlMsg.c_str());
-        
-        if (motorEnabled && speed > 0) {
-            // Enable remote control mode
-            remoteControlActive = true;
-            
-            // Wake up motor if in standby
-            if (motorState == standby) {
-                wakeUp();
-            }
-            
-            // Convert speed percentage (0-100) to motor steps (1-maxSteps)
-            int maxSteps = getSpeedSteps();
-            int targetStep = max(1, min(maxSteps, (speed * maxSteps) / 100));
-            currentMotorStep = targetStep;
-            motorState = on;
-            
-            // Update lastActionTime to keep motor running (simulates button press)
-            lastActionTime = micros();
-            
-            // Update LED bar to show new speed
-            requestLedBarUpdate(); // Use thread-safe request
-            
-            String speedMsg = "Remote control set motor to step " + String(currentMotorStep) + " (speed " + String(speed) + "%)";
-            log(speedMsg.c_str());
-            
-        } else {
-            // Disable remote control mode and stop motor
+
+        if (cmd.kind == motorcmd::kStop) {
+            // Disable remote control mode and stop motor (step setting is kept)
             remoteControlActive = false;
             motorState = off;
             lastActionTime = micros(); // Prevent immediate standby
-            requestLedBarUpdate(); // Update display safely but keep step setting
-            
+            requestLedBarUpdate();
             log("Remote control stopped motor");
+        } else {
+            remoteControlActive = true;
+            if (motorState == standby) {
+                wakeUp();
+            }
+            if (cmd.kind == motorcmd::kSetSpeed) {
+                currentMotorStep = motorcmd::percentToStep(cmd.speedPercent, getSpeedSteps());
+            } else if (motorState == on) {
+                // speedUp()/speedDown() respect the step limits and the overload throttle
+                if (cmd.kind == motorcmd::kStepUp) {
+                    speedUp();
+                } else {
+                    speedDown();
+                }
+            }
+            // A step action on a stopped motor starts it at the current step
+            motorState = on;
+            lastActionTime = micros(); // Keep motor running (simulates button press)
+            requestLedBarUpdate();
+            log("Remote control set motor step", currentMotorStep);
         }
-        
-        String response = "{\"success\":true,\"enabled\":" + String(motorEnabled ? "true" : "false") + ",\"speed\":" + String(speed) + ",\"motorStep\":" + String(currentMotorStep) + "}";
+
+        int maxSteps = getSpeedSteps();
+        int speedPercent = (cmd.kind == motorcmd::kStop) ? 0
+            : (cmd.kind == motorcmd::kSetSpeed) ? cmd.speedPercent
+            : (maxSteps > 0 ? (currentMotorStep * 100) / maxSteps : 0);
+        String response = "{\"success\":true,\"enabled\":" + String(cmd.kind != motorcmd::kStop ? "true" : "false") +
+            ",\"speed\":" + String(speedPercent) + ",\"motorStep\":" + String(currentMotorStep) + "}";
         sendHttpResponse(client, 200, "application/json", response.c_str());
-        
-    } else if (path == "/api/lamp" && method == "POST") {
+            } else if (path == "/api/lamp" && method == "POST") {
         // API endpoint for lamp control
         log("API /api/lamp called");
         
