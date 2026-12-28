@@ -354,6 +354,7 @@ void runStorageTests();       // test_storage.cpp
 void runWebApiTests();        // test_web_api.cpp
 void runHumidityTests();      // test_humidity.cpp
 void runTurboTests();         // test_turbo.cpp
+void runReverseTests();       // test_reverse.cpp
 
 int main(int argc, char** argv) {
   UNITY_BEGIN();
@@ -385,6 +386,7 @@ int main(int argc, char** argv) {
   runWebApiTests();
   runHumidityTests();
   runTurboTests();
+  runReverseTests();
   UNITY_END();
   return 0;
 }

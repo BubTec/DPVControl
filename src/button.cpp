@@ -125,6 +125,8 @@ void performActions() {
   } else if (motorState == jammed) {
     // No special action when jammed.
   } else {
+    // In reverse mode the left lever drives backward, the right lever forward (lowest speed).
+    updateReverseDirection(leftButtonState == PRESSED, rightButtonState == PRESSED);
     // Ignore manual speed changes while in reverse mode so that
     // the forward speed level is preserved for when reverse is disabled.
     if (!isReverseModeActive()) {

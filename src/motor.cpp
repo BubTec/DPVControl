@@ -9,6 +9,7 @@
 #include "settings.h"
 #include "vesc_task.h"  // Include VESC task interface
 #include "turboLogic.h"
+#include "reverseLogic.h"
 
 /**
 *
@@ -19,6 +20,8 @@ MotorState motorState = standby;
 bool remoteControlActive = false;  // Flag for remote control override
 const bool HAS_MOTOR = true;       // Indicates that we have an actual motor plugged in.
 bool reverseModeActive = false;    // Reverse drive mode flag
+static bool reverseRequested = true;  // Direction asked for by the levers in reverse mode
+static bool driveReverse = false;     // Direction currently applied to the motor
 
 /*
 *  CONSTANTS
@@ -71,6 +74,7 @@ void motorSetup() {
 
 void toggleReverseMode() {
   reverseModeActive = !reverseModeActive;
+  reverseRequested = true;  // Start backward until a lever says otherwise
   if (reverseModeActive) {
     log("Reverse mode enabled", 0);
     beep("2");  // Long beep for reverse enabled
@@ -85,6 +89,12 @@ void toggleReverseMode() {
 
 bool isReverseModeActive() {
   return reverseModeActive;
+}
+
+void updateReverseDirection(bool leftHeld, bool rightHeld) {
+  if (reverseModeActive) {
+    reverseRequested = reverselogic::requestedReverse(reverseRequested, leftHeld, rightHeld);
+  }
 }
 
 bool isMotorRamping() {
@@ -178,8 +188,7 @@ void setSoftMotorSpeed() {
     currentMotorSpeed = max(currentMotorSpeed, targetMotorSpeed);
   }
   double effectiveSpeed = currentMotorSpeed * getMaxSpeedRpm();
-  // Apply direction based on reverse mode
-  if (reverseModeActive) {
+  if (driveReverse) {
     effectiveSpeed = -effectiveSpeed;
   }
 
@@ -203,7 +212,7 @@ void controlMotor() {
     float minSpeedPercent = getMinSpeedPercent();
     int speedSteps = getSpeedSteps();
     if (reverseModeActive) {
-      // In reverse mode we always run with the first forward speed step
+      // In reverse mode both directions run with the first speed step
       targetMotorSpeed = minSpeedPercent;
     } else if (motorState == turbo) {
       targetMotorSpeed = turbolimit::targetSpeed(turboReduction, speedSteps, minSpeedPercent);
@@ -214,6 +223,12 @@ void controlMotor() {
   } else {
     log("Unhandled motorstate: " + String(motorState));
   }
+  // Direction only changes at standstill: stop first, then reverse.
+  bool wantReverse = reverseModeActive && reverseRequested;
+  if (reverselogic::mustStopFirst(driveReverse, wantReverse, currentMotorSpeed)) {
+    targetMotorSpeed = 0.0;
+  }
+  driveReverse = reverselogic::appliedReverse(driveReverse, wantReverse, currentMotorSpeed);
   if (EnableDebugLog && abs(lastTargetMotorSpeed - targetMotorSpeed) >= 0.01) {
     log("targetMotorSpeed: " + String(targetMotorSpeed));
   }

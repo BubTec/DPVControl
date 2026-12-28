@@ -34,4 +34,5 @@ void enterTurboMode();
 void leaveTurboMode();
 void toggleReverseMode();
 bool isReverseModeActive();
+void updateReverseDirection(bool leftHeld, bool rightHeld);  // Left = backward, right = forward
 bool isMotorRamping();  // Thread-safe: soft start/stop in progress (setpoint still moving)
