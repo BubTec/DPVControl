@@ -42,6 +42,16 @@ struct LogdataRow {
   unsigned long totalUptime;
 };
 
+// Latest DHT22 reading. Only the datalogger task reads the sensor (every 30 s), everybody else
+// uses this copy so two tasks never talk to the DHT22 at the same time.
+struct EnvSample {
+  float temperature;
+  float humidity;
+  bool valid;
+  uint32_t sequence;  // Incremented with every reading attempt
+};
+EnvSample getLatestEnvSample();
+
 // Delta compression thresholds for simplified system
 #define TEMP_THRESHOLD 0.5f      // Temperature change threshold in °C
 #define VOLTAGE_THRESHOLD 0.1f   // Voltage change threshold in V

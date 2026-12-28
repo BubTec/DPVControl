@@ -593,6 +593,13 @@ function loadData() {
                 }
             }
             
+            const humidityWarning = document.getElementById('humidityWarning');
+            if (humidityWarning) {
+                const warn = data.humidityWarning === true;
+                humidityWarning.textContent = warn ? 'HIGH' : 'OK';
+                humidityWarning.className = 'status-value ' + (warn ? 'status-alarm' : 'status-ok');
+            }
+            
             const leftButton = document.getElementById('leftButton');
             if (leftButton) leftButton.textContent = data.leftButton === true ? 'PRESSED' : 'RELEASED';
             
@@ -1595,7 +1602,9 @@ function saveDPVSettings() {
         beeperEnabled: document.getElementById('beeperEnabled').checked,
         logLevel: parseInt(document.getElementById('logLevel').value),
         standbyBlinkStartMinutes: parseInt(document.getElementById('standbyBlinkStartMinutes').value),
-        standbyBlinkDurationSeconds: parseInt(document.getElementById('standbyBlinkDurationSeconds').value)
+        standbyBlinkDurationSeconds: parseInt(document.getElementById('standbyBlinkDurationSeconds').value),
+        humidityWarnPercent: parseInt(document.getElementById('humidityWarnPercent').value),
+        humidityWarnDelaySeconds: parseInt(document.getElementById('humidityWarnDelaySeconds').value)
     };
     
     // Initialize lampBrightness array with Level 0 = 0 (OFF)

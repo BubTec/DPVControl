@@ -210,6 +210,25 @@ unsigned long lastSlowLog = 0;  // Last time slow sensors were logged
 LogdataRow lastSlowData;        // Cache for slow-changing data
 bool slowDataValid = false;     // lastSlowData holds a valid DHT reading
 
+static portMUX_TYPE envMux = portMUX_INITIALIZER_UNLOCKED;
+static EnvSample latestEnv = {NAN, NAN, false, 0};
+
+EnvSample getLatestEnvSample() {
+  portENTER_CRITICAL(&envMux);
+  EnvSample sample = latestEnv;
+  portEXIT_CRITICAL(&envMux);
+  return sample;
+}
+
+static void publishEnvSample(float temperature, float humidity, bool valid) {
+  portENTER_CRITICAL(&envMux);
+  latestEnv.temperature = temperature;
+  latestEnv.humidity = humidity;
+  latestEnv.valid = valid;
+  latestEnv.sequence++;
+  portEXIT_CRITICAL(&envMux);
+}
+
 bool isDataloggerRunning = false;
 volatile bool sessionLogWriteOk = true;  // Last session write succeeded (read by the webserver)
 
@@ -652,6 +671,7 @@ LogdataRow createOptimizedDatapoint(unsigned long currentTime) {
     slowDataValid = env::isValidReading(dhtData.temperature, dhtData.humidity);
     lastSlowData.temperature = slowDataValid ? dhtData.temperature : NAN;
     lastSlowData.humidity = slowDataValid ? dhtData.humidity : NAN;
+    publishEnvSample(lastSlowData.temperature, lastSlowData.humidity, slowDataValid);
     if (slowDataValid) {
       lastSlowLog = currentTime;
     }

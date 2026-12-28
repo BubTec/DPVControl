@@ -10,6 +10,7 @@
 #include "mock_hardware.h"
 #include "../src/webserver.h"
 #include "../src/ota_update.h"
+#include "../src/humidityLogic.h"
 #include <vector>
 #include <string>
 
@@ -92,6 +93,28 @@ void test_api_settings() {
   TEST_ASSERT_TRUE(doc["apManualOverride"].is<bool>());
 
   TEST_ASSERT_TRUE(doc["logLevel"].is<int>());
+
+  // Tail humidity warning
+  TEST_ASSERT_TRUE(doc["humidityWarnPercent"].is<int>());
+  TEST_ASSERT_TRUE(humidity::isValidWarnPercent(doc["humidityWarnPercent"].as<int>()));
+  TEST_ASSERT_TRUE(doc["humidityWarnDelaySeconds"].is<int>());
+  TEST_ASSERT_TRUE(humidity::isValidDelaySeconds(doc["humidityWarnDelaySeconds"].as<int>()));
+}
+
+void test_status_api_humidity_warning_field() {
+  handleApiStatus();
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, mockResponse));
+  TEST_ASSERT_TRUE(doc["humidityWarning"].is<bool>());
+  TEST_ASSERT_TRUE(doc["humidity"].is<float>() || doc["humidity"].isNull());
+}
+
+void test_settings_humidity_values_rejected_outside_range() {
+  // POST /api/settings answers {"success":false} when validateSettings() rejects these
+  TEST_ASSERT_FALSE(humidity::isValidWarnPercent(30));
+  TEST_ASSERT_FALSE(humidity::isValidWarnPercent(100));
+  TEST_ASSERT_FALSE(humidity::isValidDelaySeconds(0));
+  TEST_ASSERT_FALSE(humidity::isValidDelaySeconds(3600));
 }
 
 void test_api_version() {
@@ -329,6 +352,7 @@ void runVescBridgeTests();    // test_vesc_bridge.cpp
 void runBatteryTests();       // test_battery.cpp
 void runStorageTests();       // test_storage.cpp
 void runWebApiTests();        // test_web_api.cpp
+void runHumidityTests();      // test_humidity.cpp
 
 int main(int argc, char** argv) {
   UNITY_BEGIN();
@@ -341,6 +365,8 @@ int main(int argc, char** argv) {
   RUN_TEST(test_status_api_uptime_fields);
   RUN_TEST(test_status_api_all_required_fields);
   RUN_TEST(test_status_api_storage_fields);
+  RUN_TEST(test_status_api_humidity_warning_field);
+  RUN_TEST(test_settings_humidity_values_rejected_outside_range);
   RUN_TEST(test_api_responses_are_valid_json);
   RUN_TEST(test_api_leak_alarm_reset_all);
   RUN_TEST(test_api_leak_alarm_reset_front);
@@ -356,6 +382,7 @@ int main(int argc, char** argv) {
   runBatteryTests();
   runStorageTests();
   runWebApiTests();
+  runHumidityTests();
   UNITY_END();
   return 0;
 }

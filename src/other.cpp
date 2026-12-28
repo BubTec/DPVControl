@@ -8,6 +8,9 @@
 #include "battery.h"
 #include "ledBar.h"
 #include "ledLamp.h"
+#include "settings.h"
+#include "datalog.h"  // For getLatestEnvSample()
+#include "humidityLogic.h"
 #include <LittleFS.h>  // For persistent leak alarm storage
 
 /**
@@ -155,6 +158,49 @@ void checkForLeak() {
     lastBackState = leakSensorBack;
     lastFrontPersistent = leakAlarmFrontPersistent;
     lastBackPersistent = leakAlarmBackPersistent;
+  }
+}
+
+static humidity::Warning humidityWarning;
+static volatile bool humidityWarningActive = false;
+
+bool isHumidityWarningActive() {
+  return humidityWarningActive;
+}
+
+void checkHumidity() {
+  static uint32_t lastSequence = 0;
+  static bool shown = false;
+  static bool lastPhase = false;
+
+  EnvSample sample = getLatestEnvSample();
+  if (sample.sequence != lastSequence) {
+    lastSequence = sample.sequence;
+    bool wasActive = humidityWarning.active();
+    humidityWarning.update(millis(), sample.humidity, sample.valid, getHumidityWarnPercent(),
+                           static_cast<uint32_t>(getHumidityWarnDelaySeconds()) * 1000UL);
+    if (humidityWarning.active() != wasActive) {
+      log((String(humidityWarning.active() ? "Humidity warning ON" : "Humidity warning OFF") +
+           " (" + String(sample.humidity, 1) + " %RH)")
+              .c_str());
+    }
+    humidityWarningActive = humidityWarning.active();
+  }
+
+  // A real leak (steady blue) and the lamp level display have priority
+  bool leakShown = leakSensorFront || leakSensorBack;
+  if (humidityWarningActive && !leakShown && !isLampSequenceActive()) {
+    bool phase = humidity::blinkOn(millis());
+    if (!shown || phase != lastPhase) {
+      setBarHumidityWarning(phase);
+      lastPhase = phase;
+      shown = true;
+    }
+  } else if (shown) {
+    shown = false;
+    if (!leakShown && !isLampSequenceActive()) {
+      setBarHumidityWarning(false);  // Back to the regular display
+    }
   }
 }
 

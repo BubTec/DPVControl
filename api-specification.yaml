@@ -6,7 +6,7 @@ info:
     Every unknown /api/ path (or a path with an unsupported method) answers
     404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
     captive portal at http://4.3.2.1/.
-  version: 1.7.0
+  version: 1.8.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -139,6 +139,12 @@ paths:
                     maximum: 100
                     description: Ambient relative humidity in percent from DHT sensor, null if the reading failed
                     example: 65.2
+                  humidityWarning:
+                    type: boolean
+                    description: |
+                      Tail humidity warning (see settings humidityWarnPercent/humidityWarnDelaySeconds).
+                      While true the tail half of the LED bar blinks blue. Not stored across reboots.
+                    example: false
                   beeperActive:
                     type: boolean
                     description: Whether the beeper is currently active (sounding)
@@ -203,6 +209,7 @@ paths:
                 leakAlarmPersistent: false
                 leakAlarmFrontPersistent: false
                 leakAlarmBackPersistent: false
+                humidityWarning: false
                 loggingActive: true
                 storageTotalBytes: 917504
                 storageUsedBytes: 245760
@@ -1205,6 +1212,24 @@ components:
           minimum: 1
           maximum: 60
           example: 10
+        humidityWarnPercent:
+          type: integer
+          description: |
+            Tail humidity warning threshold in %RH. 0 disables the warning, otherwise 50-95.
+            Other values are rejected ({"success":false,"error":...}).
+          minimum: 0
+          maximum: 95
+          default: 70
+          example: 70
+        humidityWarnDelaySeconds:
+          type: integer
+          description: |
+            Seconds the humidity must stay at/above humidityWarnPercent before the warning starts,
+            and below humidityWarnPercent - 8 before it ends (60-1800).
+          minimum: 60
+          maximum: 1800
+          default: 300
+          example: 300
 
     SessionInfo:
       type: object

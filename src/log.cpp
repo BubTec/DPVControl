@@ -5,6 +5,7 @@
 #include "motor.h"
 #include "battery.h"
 #include "vesc_task.h"
+#include "datalog.h"
 
 // Set in the VESC bridge mode: Serial then carries the VESC protocol
 static bool logMuted = false;
@@ -100,9 +101,13 @@ void logVehicleState() {
     Serial.print("dutyCycleNow: ");
     Serial.println(vescData.dutyCycleNow);
 
-    TempAndHumidity data = dhtSensor.getTempAndHumidity();
-    Serial.println("Temp: " + String(data.temperature, 2) + "°C");
-    Serial.println("Humidity: " + String(data.humidity, 1) + "%");
+    EnvSample env = getLatestEnvSample();
+    if (env.valid) {
+      Serial.println("Temp: " + String(env.temperature, 2) + "°C");
+      Serial.println("Humidity: " + String(env.humidity, 1) + "%");
+    } else {
+      Serial.println("Temp/Humidity: no valid reading");
+    }
 
     Serial.println("---");
   }

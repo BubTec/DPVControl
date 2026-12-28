@@ -646,6 +646,8 @@ String generateSettingsJson() {
   doc["debugLoggingEnabled"] = (currentSettings.logLevel >= 2);
   doc["standbyBlinkStartMinutes"] = currentSettings.standbyBlinkStartMinutes;
   doc["standbyBlinkDurationSeconds"] = currentSettings.standbyBlinkDurationSeconds;
+  doc["humidityWarnPercent"] = currentSettings.humidityWarnPercent;
+  doc["humidityWarnDelaySeconds"] = currentSettings.humidityWarnDelaySeconds;
 
   String jsonString;
   serializeJson(doc, jsonString);
@@ -873,6 +875,17 @@ bool updateSettingsFromJson(const String& jsonString) {
     String msg = "Updated standbyBlinkDurationSeconds: " + String(oldVal) + " -> " +
                  String(newSettings.standbyBlinkDurationSeconds);
     log(msg.c_str());
+    updatedFields++;
+  }
+  if (doc["humidityWarnPercent"].is<int>()) {
+    newSettings.humidityWarnPercent = doc["humidityWarnPercent"];
+    log(("Updated humidityWarnPercent: " + String(newSettings.humidityWarnPercent)).c_str());
+    updatedFields++;
+  }
+  if (doc["humidityWarnDelaySeconds"].is<int>()) {
+    newSettings.humidityWarnDelaySeconds = doc["humidityWarnDelaySeconds"];
+    log(("Updated humidityWarnDelaySeconds: " + String(newSettings.humidityWarnDelaySeconds))
+            .c_str());
     updatedFields++;
   }
 
@@ -1489,10 +1502,11 @@ void handleClient(WiFiClient client) {
     }
 
     // Add environmental sensor data
-    TempAndHumidity envData = dhtSensor.getTempAndHumidity();
-    bool envValid = env::isValidReading(envData.temperature, envData.humidity);
+    EnvSample envData = getLatestEnvSample();
+    bool envValid = envData.valid && env::isValidReading(envData.temperature, envData.humidity);
     json += ",\"temperature\":" + envJson(envData.temperature, envValid);
     json += ",\"humidity\":" + envJson(envData.humidity, envValid);
+    json += ",\"humidityWarning\":" + String(isHumidityWarningActive() ? "true" : "false");
 
     // Add battery level
     json += ",\"batteryLevel\":" + String(batteryLevel);

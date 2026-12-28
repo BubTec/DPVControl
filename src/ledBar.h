@@ -14,6 +14,7 @@ void setBarSpeed(int num);
 void setBarSpeedCruise(int num);
 void setBarBattery(int num);
 void setBarLeak();
+void setBarHumidityWarning(bool on);  // on: tail half blue, off: regular display
 void setBarPowerBank(bool status);
 void setBarLED(int num);
 void setBarFlasher(bool status);

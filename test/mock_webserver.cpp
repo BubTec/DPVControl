@@ -56,6 +56,7 @@ void handleApiStatus() {
       "\"dutyCycle\":0.0,"
       "\"temperature\":22.5,"
       "\"humidity\":50.0,"
+      "\"humidityWarning\":false,"
       "\"batteryLevel\":85"
       "}";
 }
@@ -78,7 +79,7 @@ void handleApiSettings() {
                  String(
                      "\"staSSID\":\"\",\"staPassword\":\"\",\"apAutoOffMinutes\":0,"
                      "\"apManualOverride\":false,") +
-                 String("\"logLevel\":1}");
+                 String("\"logLevel\":1,\"humidityWarnPercent\":70,\"humidityWarnDelaySeconds\":300}");
 }
 
 void handleApiVersion() {

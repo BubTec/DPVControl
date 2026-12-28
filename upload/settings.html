@@ -185,6 +185,14 @@
                     <td><label for="standbyBlinkDurationSeconds">Standby Blink Duration (s):</label><span class="info-icon" title="Duration of each standby blink warning in seconds. Default: 10">?</span></td>
                     <td><input type="number" id="standbyBlinkDurationSeconds" min="1" max="60" value="10"></td>
                 </tr>
+                <tr>
+                    <td><label for="humidityWarnPercent">Humidity Warning Tail (%RH):</label><span class="info-icon" title="The tail half of the LED bar blinks blue when the humidity in the tail stays at or above this value. 0 = off, otherwise 50-95. Normal rides stayed below 56 %. Default: 70">?</span></td>
+                    <td><input type="number" id="humidityWarnPercent" min="0" max="95" value="70"></td>
+                </tr>
+                <tr>
+                    <td><label for="humidityWarnDelaySeconds">Humidity Warning Delay (s):</label><span class="info-icon" title="How long the humidity must stay above the limit before the warning starts, and below limit minus 8 before it ends. 60-1800. Default: 300">?</span></td>
+                    <td><input type="number" id="humidityWarnDelaySeconds" min="60" max="1800" value="300"></td>
+                </tr>
             </table>
         </div>
     </form>

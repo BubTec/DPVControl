@@ -54,6 +54,10 @@ struct DPVSettings {
   // Standby blink settings
   int standbyBlinkStartMinutes;
   int standbyBlinkDurationSeconds;
+
+  // Humidity warning for the tail section (0 = off)
+  int humidityWarnPercent;
+  int humidityWarnDelaySeconds;
 };
 
 // Default values based on your constants
@@ -96,5 +100,7 @@ bool getDebugLoggingEnabled();
 uint8_t getLogLevel();
 int getStandbyBlinkStart();
 int getStandbyBlinkDuration();
+int getHumidityWarnPercent();
+int getHumidityWarnDelaySeconds();
 
 #endif  // SETTINGS_H

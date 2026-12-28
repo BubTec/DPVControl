@@ -1,6 +1,7 @@
 #include "settings.h"
 #include "log.h"
 #include "flash_guard.h"
+#include "humidityLogic.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 
@@ -63,6 +64,10 @@ void initializeDefaultSettings() {
   // Standby blink settings
   defaultSettings.standbyBlinkStartMinutes = 15;
   defaultSettings.standbyBlinkDurationSeconds = 10;
+
+  // Humidity warning
+  defaultSettings.humidityWarnPercent = humidity::kDefaultWarnPercent;
+  defaultSettings.humidityWarnDelaySeconds = humidity::kDefaultDelaySeconds;
 
   // Logging settings
   defaultSettings.logLevel = 1;                 // Info
@@ -254,6 +259,20 @@ bool validateSettings(const DPVSettings& settings) {
     return false;
   }
 
+  // Validate humidity warning
+  if (!humidity::isValidWarnPercent(settings.humidityWarnPercent)) {
+    String msg = "VALIDATION FAILED: humidityWarnPercent " + String(settings.humidityWarnPercent) +
+                 " not 0 or in range 50-95";
+    log(msg.c_str());
+    return false;
+  }
+  if (!humidity::isValidDelaySeconds(settings.humidityWarnDelaySeconds)) {
+    String msg = "VALIDATION FAILED: humidityWarnDelaySeconds " +
+                 String(settings.humidityWarnDelaySeconds) + " not in range 60-1800";
+    log(msg.c_str());
+    return false;
+  }
+
   log("Settings validation passed successfully");
   return true;
 }
@@ -368,6 +387,10 @@ void loadSettings() {
       doc["standbyBlinkStartMinutes"] | defaultSettings.standbyBlinkStartMinutes;
   currentSettings.standbyBlinkDurationSeconds =
       doc["standbyBlinkDurationSeconds"] | defaultSettings.standbyBlinkDurationSeconds;
+  currentSettings.humidityWarnPercent =
+      doc["humidityWarnPercent"] | defaultSettings.humidityWarnPercent;
+  currentSettings.humidityWarnDelaySeconds =
+      doc["humidityWarnDelaySeconds"] | defaultSettings.humidityWarnDelaySeconds;
 
   // Validate loaded settings
   log("Validating loaded settings...");
@@ -453,6 +476,8 @@ void saveSettings() {
 
   doc["standbyBlinkStartMinutes"] = currentSettings.standbyBlinkStartMinutes;
   doc["standbyBlinkDurationSeconds"] = currentSettings.standbyBlinkDurationSeconds;
+  doc["humidityWarnPercent"] = currentSettings.humidityWarnPercent;
+  doc["humidityWarnDelaySeconds"] = currentSettings.humidityWarnDelaySeconds;
 
   // Calculate JSON size
   String jsonString;
@@ -587,4 +612,10 @@ int getStandbyBlinkStart() {
 }
 int getStandbyBlinkDuration() {
   return currentSettings.standbyBlinkDurationSeconds;
+}
+int getHumidityWarnPercent() {
+  return currentSettings.humidityWarnPercent;
+}
+int getHumidityWarnDelaySeconds() {
+  return currentSettings.humidityWarnDelaySeconds;
 }

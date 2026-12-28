@@ -410,6 +410,18 @@ void setBarLeak() {
   }
 }
 
+void setBarHumidityWarning(bool on) {
+  if (!on) {
+    showRegularState();
+    return;
+  }
+  // Reset cache when entering special mode
+  lastDisplayedSpeed = -1;
+  lastDisplayedMotorState = -1;
+  // Same half as the back leak sensor (see setBarLeak), but blinking
+  setBar(1, activeLedBarNum / 2, 0x0000FF, getLedBarBrightness(), 0x0000FF, 0);
+}
+
 void setBarPowerBank(bool status) {
   // Reset cache when entering special mode
   lastDisplayedSpeed = -1;

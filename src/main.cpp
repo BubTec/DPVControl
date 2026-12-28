@@ -143,6 +143,7 @@ void loop() {
   buttonLoop();    // Process button inputs and actions
   motorLoop();     // Update motor control and speed
   checkForLeak();  // Monitor leak sensors
+  checkHumidity();  // Tail humidity warning (blinks the tail half of the LED bar)
   // GetVESCValues();    // REMOVED: Now handled by background task
   logVehicleState();          // Log current system state
   FromTimeToTimeExecution();  // Periodic maintenance tasks
