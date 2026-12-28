@@ -11,6 +11,10 @@ let chartUserZoomed = false; // User zoomed or panned; periodic updates keep the
 let lastStatus = null;      // Latest /api/status reply
 let motorIsRunning = false; // Motor state as reported by the device
 let lampLevelNow = 0;       // Lamp level as reported by the device
+const REMOTE_KEEPALIVE_MS = 1000; // The device stops the motor after 5 s without keepalive
+let remoteStartedHere = false;    // This page started the motor via remote control
+let remoteKeepAliveTimer = null;
+let remoteKeepAliveInFlight = false;
 
 // Initialize the application
 document.addEventListener('DOMContentLoaded', function() {
@@ -793,6 +797,8 @@ function syncRemoteState(data) {
     if (!data) return;
     motorIsRunning = data.motor === true;
     lampLevelNow = data.lampLevel || 0;
+    if (!motorIsRunning) remoteStartedHere = false;
+    updateRemoteKeepAlive();
 
     const button = document.getElementById('motorToggle');
     if (button) {
@@ -840,10 +846,39 @@ function updateMotorSpeed(value) {
     setText('remoteMotorSpeed', value + '%');
 }
 
+// Heartbeat while this page drives the motor. Without it the device stops the motor after 5 s,
+// e.g. when the WiFi connection drops, the browser is closed or the phone suspends the page.
+function updateRemoteKeepAlive() {
+    const needed = motorIsRunning && remoteStartedHere;
+    if (needed && !remoteKeepAliveTimer) {
+        remoteKeepAliveTimer = setInterval(sendRemoteKeepAlive, REMOTE_KEEPALIVE_MS);
+    } else if (!needed && remoteKeepAliveTimer) {
+        clearInterval(remoteKeepAliveTimer);
+        remoteKeepAliveTimer = null;
+    }
+}
+
+function sendRemoteKeepAlive() {
+    if (remoteKeepAliveInFlight) return;
+    remoteKeepAliveInFlight = true;
+    postJson('/api/motor', { enabled: true, action: 'keepalive' })
+        .then(reply => {
+            if (reply && reply.enabled === false && remoteStartedHere) {
+                remoteStartedHere = false;
+                syncRemoteState(Object.assign({}, lastStatus || {}, { motor: false, lampLevel: lampLevelNow }));
+                setSpeedUi(0);
+                remoteFeedback('Motor stopped by the device', 'The motor was stopped (connection lost or stopped at the scooter).');
+            }
+        })
+        .catch(error => console.error('Keepalive failed:', error))
+        .finally(() => { remoteKeepAliveInFlight = false; });
+}
+
 function sendMotorCommand(body, okText) {
     return postJson('/api/motor', body)
         .then(reply => {
             motorIsRunning = reply.enabled === true;
+            remoteStartedHere = motorIsRunning;
             syncRemoteState(Object.assign({}, lastStatus || {}, { motor: motorIsRunning, lampLevel: lampLevelNow }));
             const step = reply.motorStep !== undefined && motorIsRunning ? ' (step ' + reply.motorStep + ')' : '';
             remoteFeedback(okText + step, '');

@@ -10,6 +10,7 @@
 #include "vesc_task.h"  // Include VESC task interface
 #include "turboLogic.h"
 #include "reverseLogic.h"
+#include "remoteControl.h"
 
 /**
 *
@@ -66,6 +67,8 @@ double lastPrintedMotorSpeed = -1;
 unsigned long overLoadedSince = NEVER;  // microsecond timestamp.
 unsigned long lastStandbyBeepTime = 0;
 static volatile bool motorRamping = false;  // Read by the datalogger task (core 0)
+static remotectl::Mailbox remoteMailbox;      // Web remote commands, core 0 -> core 1
+static remotectl::Heartbeat remoteHeartbeat;  // Refreshed by the webserver task (core 0)
 
 void motorSetup() {
   // VESC initialization is now handled in vescTask (vesc_task.cpp)
@@ -351,7 +354,74 @@ void checkJam() {
   }
 }
 
+// Called by the webserver task (core 0). The main loop executes the command.
+void requestRemoteMotorCommand(const motorcmd::Command& cmd) {
+  remoteHeartbeat.refresh(millis());
+  remoteMailbox.post(cmd);
+}
+
+// Called by the webserver task (core 0) for the keepalive action
+void remoteControlKeepAlive() {
+  remoteHeartbeat.refresh(millis());
+}
+
+bool isRemoteMotorCommandPending() {
+  return remoteMailbox.pending();
+}
+
+static void applyRemoteMotorCommand(const motorcmd::Command& cmd) {
+  if (cmd.kind == motorcmd::kStop) {
+    // Disable remote control mode and stop motor (step setting is kept)
+    remoteControlActive = false;
+    remoteHeartbeat.disarm();
+    motorState = off;
+    lastActionTime = micros();  // Prevent immediate standby
+    requestLedBarUpdate();
+    log("Remote control stopped motor");
+    return;
+  }
+  remoteControlActive = true;
+  if (motorState == standby) {
+    wakeUp();
+  }
+  if (cmd.kind == motorcmd::kSetSpeed) {
+    currentMotorStep = motorcmd::percentToStep(cmd.speedPercent, getSpeedSteps());
+  } else if (motorState == on) {
+    // speedUp()/speedDown() respect the step limits and the overload throttle
+    if (cmd.kind == motorcmd::kStepUp) {
+      speedUp();
+    } else {
+      speedDown();
+    }
+  }
+  // A step action on a stopped motor starts it at the current step
+  motorState = on;
+  lastActionTime = micros();  // Keep motor running (simulates button press)
+  requestLedBarUpdate();
+  log("Remote control set motor step", currentMotorStep);
+}
+
+// Runs in the main loop: executes web remote commands and stops the motor when the web
+// remote control no longer confirms its connection.
+static void remoteControlLoop() {
+  motorcmd::Command cmd;
+  if (remoteMailbox.take(cmd)) {
+    applyRemoteMotorCommand(cmd);
+  }
+  if (remoteControlActive && remoteHeartbeat.expired(millis())) {
+    remoteControlActive = false;
+    remoteHeartbeat.disarm();
+    if (motorState == on) {
+      motorState = off;
+      lastActionTime = micros();
+      requestLedBarUpdate();
+    }
+    log("Remote control connection lost; motor stopped");
+  }
+}
+
 void motorLoop() {
+  remoteControlLoop();
   preventOverload();
   checkJam();
   controlStandby();

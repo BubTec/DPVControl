@@ -436,6 +436,8 @@ void runHumidityTests();      // test_humidity.cpp
 void runTurboTests();         // test_turbo.cpp
 void runReverseTests();       // test_reverse.cpp
 
+void runRemoteControlTests();  // test_remote_control.cpp
+
 int main(int argc, char** argv) {
   UNITY_BEGIN();
   RUN_TEST(test_api_status);
@@ -470,6 +472,7 @@ int main(int argc, char** argv) {
   runHumidityTests();
   runTurboTests();
   runReverseTests();
+  runRemoteControlTests();
   UNITY_END();
   return 0;
 }

@@ -11,14 +11,15 @@
  * Rules:
  *  - "enabled" (bool) is required, otherwise the request is invalid.
  *  - "action" (optional): stop / emergency_stop stop the motor, speed_up / speed_down change the
- *    speed by one step. With "enabled": false every request stops the motor.
+ *    speed by one step, keepalive only confirms that the remote control is still connected.
+ *    With "enabled": false every request stops the motor.
  *  - Without "action": "enabled": true and "speed" > 0 sets the speed in percent (clamped to
  *    1..100), anything else stops the motor.
  *  - Invalid requests must not change the motor state.
  */
 namespace motorcmd {
 
-enum Kind { kInvalid, kStop, kSetSpeed, kStepUp, kStepDown };
+enum Kind { kInvalid, kStop, kSetSpeed, kStepUp, kStepDown, kKeepAlive };
 
 struct Command {
   Kind kind = kInvalid;
@@ -45,6 +46,8 @@ inline Command parse(const char* body) {
       cmd.kind = cmd.enabled ? kStepUp : kStop;
     } else if (strcmp(action, "speed_down") == 0) {
       cmd.kind = cmd.enabled ? kStepDown : kStop;
+    } else if (strcmp(action, "keepalive") == 0) {
+      cmd.kind = cmd.enabled ? kKeepAlive : kStop;
     }
     return cmd;  // Unknown action stays kInvalid
   }

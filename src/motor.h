@@ -2,6 +2,7 @@
 
 #include <VescUart.h>
 #include <Arduino.h>
+#include "motorCommand.h"
 
 // Motor states
 enum MotorState { standby, on, off, cruise, turbo, jammed };
@@ -36,3 +37,10 @@ void toggleReverseMode();
 bool isReverseModeActive();
 void updateReverseDirection(bool leftHeld, bool rightHeld);  // Left = backward, right = forward
 bool isMotorRamping();  // Thread-safe: soft start/stop in progress (setpoint still moving)
+
+// Web remote control, called by the webserver task (core 0). The main loop executes the
+// command and stops the motor if no command or keepalive arrives for
+// remotectl::kHeartbeatTimeoutMs.
+void requestRemoteMotorCommand(const motorcmd::Command& cmd);
+void remoteControlKeepAlive();
+bool isRemoteMotorCommandPending();

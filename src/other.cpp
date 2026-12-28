@@ -12,6 +12,7 @@
 #include "datalog.h"  // For getLatestEnvSample()
 #include "flash_guard.h"
 #include "humidityLogic.h"
+#include "leakAlarmLogic.h"
 #include <atomic>
 #include <LittleFS.h>  // For persistent leak alarm storage
 
@@ -109,7 +110,34 @@ void debugLeakAlarmStates() {
   log(debugMsg.c_str());
 }
 
+static leakalarm::ResetRequest leakAlarmResetRequest;
+
+void requestLeakAlarmReset(int mask) {
+  leakAlarmResetRequest.request(mask);
+}
+
+bool isLeakAlarmResetPending() {
+  return leakAlarmResetRequest.pending();
+}
+
+// Main loop only: executes a reset requested by the web UI
+static void applyLeakAlarmResetRequest() {
+  int mask = leakAlarmResetRequest.take();
+  if (mask == 0) {
+    return;
+  }
+  leakalarm::State state = {leakAlarmFrontPersistent, leakAlarmBackPersistent};
+  state = leakalarm::applyReset(state, mask);
+  leakAlarmFrontPersistent = state.front;
+  leakAlarmBackPersistent = state.back;
+  leakAlarmPersistent = state.global();
+  savePersistentLeakAlarm();
+  log("Stored leak alarm reset by user, mask", mask);
+}
+
 void checkForLeak() {
+  applyLeakAlarmResetRequest();
+
   // Read current sensor states
   int frontCurrentState = digitalRead(PIN_LEAK_FRONT);
   int backCurrentState = digitalRead(PIN_LEAK_BACK);

@@ -30,6 +30,7 @@
 #include "storage.h"
 #include "webApiLogic.h"
 #include "envLogic.h"
+#include "leakAlarmLogic.h"
 
 #ifndef UNITTEST
 #include <Update.h>
@@ -370,6 +371,18 @@ void sendHttpResponse(WiFiClient client, int statusCode, const char* contentType
   client.println("Connection: close");
   client.println();
   client.println(content);
+}
+
+// The main loop (core 1) executes motor and leak alarm requests. Wait briefly so the reply and
+// the next status request show the new state.
+static void waitForMainLoop(bool (*pending)(), unsigned long timeoutMs) {
+  unsigned long start = millis();
+  while (pending() && millis() - start < timeoutMs) {
+    delay(1);
+  }
+  if (pending()) {
+    log("Main loop did not take the request in time");
+  }
 }
 
 // Helper function to load file from embedded storage or SPIFFS fallback
@@ -1702,7 +1715,8 @@ void handleClient(WiFiClient client) {
     // API endpoint to reset ALL persistent leak alarms
     log("API /api/leak-alarm/reset called");
 
-    clearPersistentLeakAlarm();
+    requestLeakAlarmReset(leakalarm::kResetAll);
+    waitForMainLoop(isLeakAlarmResetPending, 500);
 
     String response = "{\"success\":true,\"message\":\"All persistent leak alarms cleared\"}";
     sendHttpResponse(client, 200, "application/json", response.c_str());
@@ -1711,11 +1725,8 @@ void handleClient(WiFiClient client) {
     // API endpoint to reset front sensor persistent leak alarm
     log("API /api/leak-alarm/reset-front called");
 
-    leakAlarmFrontPersistent = 0;
-    // Update global alarm state
-    // cppcheck-suppress knownConditionTrueFalse
-    leakAlarmPersistent = (leakAlarmFrontPersistent || leakAlarmBackPersistent) ? 1 : 0;
-    savePersistentLeakAlarm();
+    requestLeakAlarmReset(leakalarm::kResetFront);
+    waitForMainLoop(isLeakAlarmResetPending, 500);
 
     String response = "{\"success\":true,\"message\":\"Front sensor leak alarm cleared\"}";
     sendHttpResponse(client, 200, "application/json", response.c_str());
@@ -1724,11 +1735,8 @@ void handleClient(WiFiClient client) {
     // API endpoint to reset back sensor persistent leak alarm
     log("API /api/leak-alarm/reset-back called");
 
-    leakAlarmBackPersistent = 0;
-    // Update global alarm state
-    // cppcheck-suppress knownConditionTrueFalse
-    leakAlarmPersistent = (leakAlarmFrontPersistent || leakAlarmBackPersistent) ? 1 : 0;
-    savePersistentLeakAlarm();
+    requestLeakAlarmReset(leakalarm::kResetBack);
+    waitForMainLoop(isLeakAlarmResetPending, 500);
 
     String response = "{\"success\":true,\"message\":\"Back sensor leak alarm cleared\"}";
     sendHttpResponse(client, 200, "application/json", response.c_str());
@@ -1783,43 +1791,25 @@ void handleClient(WiFiClient client) {
       return;
     }
 
-    if (cmd.kind == motorcmd::kStop) {
-      // Disable remote control mode and stop motor (step setting is kept)
-      remoteControlActive = false;
-      motorState = off;
-      lastActionTime = micros();  // Prevent immediate standby
-      requestLedBarUpdate();
-      log("Remote control stopped motor");
+    // The main loop changes the motor state; this task only hands over the command
+    bool enabled;
+    if (cmd.kind == motorcmd::kKeepAlive) {
+      remoteControlKeepAlive();
+      enabled = remoteControlActive && motorState == on;
     } else {
-      remoteControlActive = true;
-      if (motorState == standby) {
-        wakeUp();
-      }
-      if (cmd.kind == motorcmd::kSetSpeed) {
-        currentMotorStep = motorcmd::percentToStep(cmd.speedPercent, getSpeedSteps());
-      } else if (motorState == on) {
-        // speedUp()/speedDown() respect the step limits and the overload throttle
-        if (cmd.kind == motorcmd::kStepUp) {
-          speedUp();
-        } else {
-          speedDown();
-        }
-      }
-      // A step action on a stopped motor starts it at the current step
-      motorState = on;
-      lastActionTime = micros();  // Keep motor running (simulates button press)
-      requestLedBarUpdate();
-      log("Remote control set motor step", currentMotorStep);
+      requestRemoteMotorCommand(cmd);
+      waitForMainLoop(isRemoteMotorCommandPending, 500);
+      enabled = cmd.kind != motorcmd::kStop;
     }
 
     int maxSteps = getSpeedSteps();
-    int speedPercent = (cmd.kind == motorcmd::kStop) ? 0
+    int speedPercent = !enabled ? 0
                        : (cmd.kind == motorcmd::kSetSpeed)
                            ? cmd.speedPercent
                            : (maxSteps > 0 ? (currentMotorStep * 100) / maxSteps : 0);
-    String response =
-        "{\"success\":true,\"enabled\":" + String(cmd.kind != motorcmd::kStop ? "true" : "false") +
-        ",\"speed\":" + String(speedPercent) + ",\"motorStep\":" + String(currentMotorStep) + "}";
+    String response = "{\"success\":true,\"enabled\":" + String(enabled ? "true" : "false") +
+                      ",\"speed\":" + String(speedPercent) +
+                      ",\"motorStep\":" + String(currentMotorStep) + "}";
     sendHttpResponse(client, 200, "application/json", response.c_str());
   } else if (path == "/api/lamp" && method == "POST") {
     // API endpoint for lamp control

@@ -6,7 +6,7 @@ info:
     Every unknown /api/ path (or a path with an unsupported method) answers
     404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
     captive portal at http://4.3.2.1/.
-  version: 1.9.1
+  version: 1.10.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -569,7 +569,13 @@ paths:
         - `action` is optional: `stop` and `emergency_stop` stop the motor, `speed_up` and `speed_down`
           change the speed by one step (`speed` is ignored; at the limits the step does not change, and
           `speed_up` respects the overload throttle). On a stopped motor a step action starts it at the
-          current step. With `enabled: false` every action stops the motor.
+          current step. `keepalive` only confirms the connection and does not change the motor.
+          With `enabled: false` every action stops the motor.
+        Remote control heartbeat: while the motor runs under remote control, the client must send a
+        motor command or `keepalive` at least every 5 seconds (the web UI sends one every second).
+        Otherwise the device stops the motor and leaves the remote control mode.
+        The main loop executes the command; the reply is sent after it has taken the command (at
+        most 500 ms later).
         Invalid requests (not a JSON object, missing or non-boolean `enabled`, unknown `action`) return
         400 and do not change the motor state.
       requestBody:
@@ -590,7 +596,7 @@ paths:
                   description: Motor speed percentage (0% = minimum, 100% = maximum power)
                 action:
                   type: string
-                  enum: [speed_up, speed_down, stop, emergency_stop]
+                  enum: [speed_up, speed_down, stop, emergency_stop, keepalive]
                   description: Optional motor control action, see operation description
               required:
                 - enabled
@@ -609,7 +615,9 @@ paths:
                     properties:
                       enabled:
                         type: boolean
-                        description: Whether the motor is enabled
+                        description: |
+                          Whether the motor is enabled. For `keepalive`: whether the motor runs under
+                          remote control (false after a heartbeat timeout or a stop at the device).
                       speed:
                         type: integer
                         description: Current motor speed percentage (0 when stopped)

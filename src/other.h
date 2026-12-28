@@ -23,5 +23,8 @@ void savePersistentLeakAlarm();
 void loadPersistentLeakAlarm();
 void clearPersistentLeakAlarm();
 void debugLeakAlarmStates();
+// Safe to call from any task: checkForLeak() in the main loop resets the stored alarms
+void requestLeakAlarmReset(int mask);  // leakalarm::ResetMask
+bool isLeakAlarmResetPending();
 
 #endif
