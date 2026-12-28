@@ -102,6 +102,7 @@ void deleteOldestLogFile();
 int countLogFiles();
 void saveTotalUptime();
 void loadTotalUptime();
+unsigned long lastLoggedTotalUptime();
 unsigned long getTotalUptime();
 
 #endif

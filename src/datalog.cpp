@@ -14,6 +14,7 @@
 #include "flashWritePolicy.h"
 #include "storage.h"
 #include "envLogic.h"
+#include "storageLogic.h"
 
 // External variables
 extern int LED_State;         // From ledLamp.cpp
@@ -284,6 +285,44 @@ void loadTotalUptime() {
     bootTimeSeconds = 0;
     log("No valid runtime file found, starting at 0");
   }
+
+  // Never continue below the last logged row (runtime.txt can be up to a minute old)
+  unsigned long lastLogged = lastLoggedTotalUptime();
+  unsigned long recovered = storage::recoveredUptime(bootTimeSeconds, lastLogged);
+  if (recovered != bootTimeSeconds) {
+    log(("Total runtime recovered from session log: " + String(recovered) + " seconds (was " +
+         String(bootTimeSeconds) + ")")
+            .c_str());
+    bootTimeSeconds = recovered;
+  }
+}
+
+/**
+ * totalUptime of the last row in the newest session file, 0 if there is none
+ */
+unsigned long lastLoggedTotalUptime() {
+  int count = 0;
+  String* files = listSessionFiles(&count);
+  const char* names[100];
+  for (int i = 0; i < count && i < 100; i++) {
+    names[i] = files[i].c_str();
+  }
+  int newest = storage::newestSession(names, count);
+  if (newest < 0)
+    return 0;
+
+  File file = LittleFS.open(SESSION_DIR + "/" + String(storage::baseName(names[newest])), "r");
+  if (!file)
+    return 0;
+  unsigned long result = 0;
+  size_t rows = file.size() / sizeof(LogdataRow);
+  LogdataRow row;
+  if (rows > 0 && file.seek((rows - 1) * sizeof(LogdataRow)) &&
+      file.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow)) == sizeof(LogdataRow)) {
+    result = row.totalUptime;
+  }
+  file.close();
+  return result;
 }
 
 /**

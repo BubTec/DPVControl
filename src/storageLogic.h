@@ -76,6 +76,32 @@ inline int oldestDeletableSession(const char* const names[], int count, const ch
   return oldest;
 }
 
+/**
+ * Index of the newest session file in names[], -1 if none.
+ */
+inline int newestSession(const char* const names[], int count) {
+  int newest = -1;
+  for (int i = 0; i < count; i++) {
+    if (!isSessionFile(names[i]))
+      continue;
+    if (newest < 0 || sessionOrderKey(names[i]) > sessionOrderKey(names[newest]))
+      newest = i;
+  }
+  return newest;
+}
+
+const unsigned long kMaxPlausibleUptimeS = 315360000UL;  // 10 years
+
+/**
+ * Total uptime to continue from after a boot. runtime.txt is only saved every minute (and not
+ * during motor ramps), so after a power-off the last logged session row can be newer.
+ */
+inline unsigned long recoveredUptime(unsigned long savedUptimeS, unsigned long lastLoggedUptimeS) {
+  if (lastLoggedUptimeS > kMaxPlausibleUptimeS)
+    return savedUptimeS;  // Corrupted row
+  return lastLoggedUptimeS > savedUptimeS ? lastLoggedUptimeS : savedUptimeS;
+}
+
 }  // namespace storage
 
 #endif

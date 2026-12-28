@@ -59,7 +59,33 @@ void test_storage_other_files_are_never_deleted() {
   TEST_ASSERT_EQUAL_INT(-1, storage::oldestDeletableSession(names, 0, "session_0001.bin"));
 }
 
+void test_storage_newest_session() {
+  const char* names[] = {"session_0031.bin", "runtime.txt", "session_0032.bin",
+                         "session_0031-02.bin"};
+  TEST_ASSERT_EQUAL_INT(2, storage::newestSession(names, 4));
+  const char* none[] = {"runtime.txt"};
+  TEST_ASSERT_EQUAL_INT(-1, storage::newestSession(none, 1));
+}
+
+void test_storage_uptime_continues_after_last_logged_row() {
+  // Session 0006 logged up to 65420 s, runtime.txt still said 65186 s
+  TEST_ASSERT_EQUAL_UINT32(65420, storage::recoveredUptime(65186, 65420));
+}
+
+void test_storage_uptime_keeps_newer_saved_value() {
+  TEST_ASSERT_EQUAL_UINT32(91228, storage::recoveredUptime(91228, 81663));
+  TEST_ASSERT_EQUAL_UINT32(500, storage::recoveredUptime(500, 0));  // No session yet
+}
+
+void test_storage_uptime_ignores_corrupted_row() {
+  TEST_ASSERT_EQUAL_UINT32(1000, storage::recoveredUptime(1000, 0xFFFFFFFFUL));
+}
+
 void runStorageTests() {
+  RUN_TEST(test_storage_newest_session);
+  RUN_TEST(test_storage_uptime_continues_after_last_logged_row);
+  RUN_TEST(test_storage_uptime_keeps_newer_saved_value);
+  RUN_TEST(test_storage_uptime_ignores_corrupted_row);
   RUN_TEST(test_storage_nothing_to_free_with_enough_space);
   RUN_TEST(test_storage_full_file_system_needs_reserve);
   RUN_TEST(test_storage_used_above_total_is_full);
