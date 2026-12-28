@@ -3,8 +3,14 @@
 
 import os
 import sys
+import gzip
 import hashlib
 from pathlib import Path
+
+# Served with "Content-Encoding: gzip". Other files (images, version.txt, which the firmware
+# reads directly) stay uncompressed.
+GZIP_CONTENT_TYPES = {'text/html', 'text/css', 'application/javascript', 'application/json',
+                      'image/svg+xml'}
 
 def get_content_type(filename):
     ext = Path(filename).suffix.lower()
@@ -41,6 +47,14 @@ def generate_header(file_path, filename):
     
     checksum = hashlib.md5(data).hexdigest()[:8]
     
+    gzipped = False
+    if content_type in GZIP_CONTENT_TYPES:
+        # mtime=0 keeps the output reproducible, so unchanged files are not recompiled
+        compressed = gzip.compress(data, compresslevel=9, mtime=0)
+        if len(compressed) < len(data):
+            data = compressed
+            gzipped = True
+    
     header = f'''// Auto-generated: {filename} (v2.0 Binary-Safe)
 #ifndef EMBEDDED_{var_name.upper()}_H
 #define EMBEDDED_{var_name.upper()}_H
@@ -64,6 +78,7 @@ const size_t embedded_{var_name}_size = {len(data)};
 const char embedded_{var_name}_content_type[] PROGMEM = "{content_type}";
 const char embedded_{var_name}_filename[] PROGMEM = "{filename}";
 const char embedded_{var_name}_checksum[] PROGMEM = "{checksum}";
+const bool embedded_{var_name}_gzipped = {'true' if gzipped else 'false'};
 
 #endif
 '''
@@ -105,10 +120,11 @@ def main():
                 written_files.add(header_name)
                 
                 fsize = os.path.getsize(fpath)
+                packed = ' gzip' if f'embedded_{var_name}_gzipped = true' in header else ''
                 total_size += fsize
                 vars_list.append(var_name)
                 
-                print(f" OK ({fsize} bytes)")
+                print(f" OK ({fsize} bytes{packed})")
             except Exception as e:
                 print(f" ERROR: {e}")
                 return 1
@@ -137,6 +153,7 @@ struct EmbeddedFile {
     const uint8_t* data;
     size_t size;
     const char* checksum;
+    bool gzipped;
 };
 
 const EmbeddedFile embedded_files[] PROGMEM = {
@@ -148,7 +165,8 @@ const EmbeddedFile embedded_files[] PROGMEM = {
         embedded_{vn}_content_type,
         embedded_{vn}_data,
         embedded_{vn}_size,
-        embedded_{vn}_checksum
+        embedded_{vn}_checksum,
+        embedded_{vn}_gzipped
     }},
 '''
     

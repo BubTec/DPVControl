@@ -23,11 +23,13 @@ bool serveEmbeddedFile(WiFiClient client, const char* path) {
 
   // Log the file being served
   String logMsg = "Serving embedded file: " + String(file->filename) + " (" + String(file->size) +
-                  " bytes, checksum=" + String(file->checksum) + ")";
+                  " bytes" + (file->gzipped ? " gzip" : "") +
+                  ", checksum=" + String(file->checksum) + ")";
   log(logMsg.c_str());
 
   // Send the response - always use PROGMEM for embedded files
-  sendEmbeddedResponse(client, 200, file->content_type, file->data, file->size, true);
+  sendEmbeddedResponse(client, 200, file->content_type, file->data, file->size, true,
+                       file->gzipped);
 
   return true;
 #else
@@ -38,7 +40,7 @@ bool serveEmbeddedFile(WiFiClient client, const char* path) {
 }
 
 void sendEmbeddedResponse(WiFiClient client, int statusCode, const char* contentType,
-                          const uint8_t* data, size_t dataSize, bool isProgmem) {
+                          const uint8_t* data, size_t dataSize, bool isProgmem, bool gzipped) {
   // Send HTTP response header
   client.print("HTTP/1.1 ");
   client.print(statusCode);
@@ -64,6 +66,10 @@ void sendEmbeddedResponse(WiFiClient client, int statusCode, const char* content
   client.print("Content-Length: ");
   client.println(dataSize);
   client.println("Connection: close");
+  if (gzipped) {
+    client.println("Content-Encoding: gzip");
+    client.println("Vary: Accept-Encoding");
+  }
 
   // Add cache headers - force no cache for JavaScript files to ensure fresh content
   if (strstr(contentType, "javascript") != nullptr || strstr(contentType, "text/css") != nullptr) {

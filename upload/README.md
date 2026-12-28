@@ -7,6 +7,7 @@ This directory contains web files that are automatically embedded into the ESP32
 1. **Pre-Build Process**: Before each compilation, the `embed_webfiles.py` script automatically:
    - Scans all files in this `/upload` directory
    - Converts them to C++ header files with PROGMEM data
+   - Compresses text files (HTML, CSS, JS, JSON, SVG) with gzip; they are served with `Content-Encoding: gzip`. Images and `version.txt` stay uncompressed
    - Generates a registry system for the webserver
    - Places all generated files in `src/generated/` (ignored by git)
 

@@ -19,7 +19,7 @@ struct EmbeddedFile {
   const uint8_t* data;
   size_t size;
   const char* checksum;
-  bool is_binary;
+  bool gzipped;
 };
 
 // Fallback function that always returns nullptr
@@ -31,8 +31,10 @@ inline const EmbeddedFile* findEmbeddedFile(const char* path) {
 // Function to serve embedded files instead of SPIFFS files
 bool serveEmbeddedFile(WiFiClient client, const char* path);
 
-// Helper function to send HTTP response with embedded content
+// Helper function to send HTTP response with embedded content. gzipped data is sent with
+// "Content-Encoding: gzip" and unpacked by the browser.
 void sendEmbeddedResponse(WiFiClient client, int statusCode, const char* contentType,
-                          const uint8_t* data, size_t dataSize, bool isProgmem = true);
+                          const uint8_t* data, size_t dataSize, bool isProgmem = true,
+                          bool gzipped = false);
 
 #endif  // EMBEDDED_WEBSERVER_H
