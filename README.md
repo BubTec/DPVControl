@@ -146,6 +146,93 @@ The DPV Control system provides a comprehensive REST API for system monitoring, 
 | 4 Clicks |          | beep Battery level |
 |          | 4 Clicks |  |
 
+# LED Display
+
+Two LED strips with 10 LEDs each (the length of strip 1 is configurable in the settings). The images below are
+animated and show the real colors and patterns of the firmware (`src/ledBar.cpp`).
+
+- **Strip 2 (top row):** battery level – see below.
+- **Strip 1 (bottom row):** operating state – standby, speed, cruise, reverse, lamp level, warnings. The example images show 70 % battery.
+
+All states at a glance (the detailed sections below show them animated):
+
+![Overview](./images/led/overview.png)
+
+Priority: leak alarm > humidity warning > lamp level display > regular display (standby / speed).
+
+## Power-on
+
+![Startup](./images/led/startup.gif)
+
+A red Knight Rider light sweeps once over both rows, then the regular display appears.
+
+## Standby
+
+![Standby](./images/led/standby.gif)
+
+Motor off: all LEDs of strip 1 are orange (dimmed).
+
+## Driving (speed levels)
+
+![Speed](./images/led/speed.gif)
+
+Pink bar growing from the left, one LED per speed level. All LEDs pink = maximum level.
+
+## Cruise control
+
+![Cruise](./images/led/cruise.gif)
+
+Like driving, but the last LED of the bar is **red** (the other LEDs are pink).
+
+## Reverse mode
+
+![Reverse](./images/led/reverse.gif)
+
+Reverse drive is active (toggle with 4 clicks on both levers): all LEDs alternate red/blue. The pattern replaces the
+speed bar, because the speed is fixed and low.
+
+## Battery (top row)
+
+![Battery](./images/led/battery.gif)
+
+Each LED stands for 10 % charge. **Green** LEDs on the left = remaining charge, **red** LEDs on the right = used up (strip 2 is mounted mirrored).
+The animation shows 100 % down to 0 %.
+
+## Lamp level
+
+![Lamp](./images/led/lamp.gif)
+
+When the lamp level changes (3 clicks on the right lever), strip 1 shows the level as **white LEDs from the right**:
+level 1 = 1 LED … level 4 = 4 LEDs. Level OFF shows no white LED. After 10 seconds without change the regular
+display returns; switching the lamp off returns to it immediately.
+
+## Light flash
+
+![Flash](./images/led/flash.gif)
+
+During the short light flash (3 clicks on the left lever) all LEDs of strip 1 are white. The regular display returns
+when the flash sequence ends.
+
+## Leak alarm (water ingress)
+
+![Leak](./images/led/leak.gif)
+
+Steady **blue**, accompanied by the leak beep code. The alarm is stored persistently and survives a reboot.
+
+| Sensor | Display |
+|---|---|
+| Back sensor | left half blue |
+| Front sensor | right half blue |
+| Both sensors | all LEDs blue |
+
+## Humidity warning
+
+![Humidity](./images/led/humidity.gif)
+
+If the humidity inside the housing exceeds the configured limit, the left half of strip 1 **blinks blue** (1 Hz).
+In contrast to the leak alarm it is not steady and disappears when the humidity drops. A real leak and the lamp level
+display have priority.
+
 # Beep Codes
 1 = short beep
 2= long beep
