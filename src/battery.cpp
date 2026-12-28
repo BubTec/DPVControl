@@ -25,12 +25,14 @@ const int MEASUREMENT_INTERVAL = 1000;  // Time between measurements in ms
  * GLOBAL VARIABLES
  */
 battery::VoltageHistory<MEASUREMENTS> voltageHistory;
+battery::VoltageHistory<MEASUREMENTS> restVoltageHistory;  // Sag under load removed
 battery::LevelFilter levelFilter;
 unsigned long lastMeasurement = 0;  // ms timestamp of last measurement
 int batteryAlerted = 0;
 
 void batterySetup() {
   voltageHistory.clear();
+  restVoltageHistory.clear();
 }
 
 /**
@@ -82,13 +84,14 @@ int calculateStateOfCharge(float voltage) {
   return battery::stateOfCharge(voltage, getCellsInSeries());
 }
 
-void recordVoltage(float voltage) {
+void recordVoltage(float voltage, float inputCurrent) {
   if (voltage <= 0.0)
     return;  // No valid reading
   // The first reading is taken at once, so the level is known right after boot
   if (voltageHistory.empty() || millis() - lastMeasurement >= MEASUREMENT_INTERVAL) {
     lastMeasurement = millis();
-    voltageHistory.record(voltage);
+    voltageHistory.record(voltage);  // As measured, for the log and the status API
+    restVoltageHistory.record(battery::restVoltage(voltage, inputCurrent));  // For the level
   }
 }
 
@@ -110,11 +113,11 @@ float getBatteryVoltage() {
 }
 
 void updateBatteryLevel(float voltage, float inputCurrent) {
-  recordVoltage(voltage);
-  if (voltageHistory.empty())
+  recordVoltage(voltage, inputCurrent);
+  if (restVoltageHistory.empty())
     return;  // Do not start the filter with 0 % before the first valid voltage
-  batteryLevel =
-      levelFilter.update(calculateStateOfCharge(getAvergageVoltage()), inputCurrent, millis());
+  batteryLevel = levelFilter.update(calculateStateOfCharge(restVoltageHistory.average()),
+                                    inputCurrent, millis());
   // NO LED update here! This function is called from VESC task (Core 0).
   // LED updates must happen on Core 1 to prevent conflicts.
 }

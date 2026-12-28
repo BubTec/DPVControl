@@ -87,13 +87,30 @@ private:
   int index_;
 };
 
+// Pack internal resistance used to remove the voltage sag under load. The rides showed about
+// 80-95 mOhm (2.6 V at 27 A, 3.7 V at 46 A); a lower value under-corrects, so the level is never
+// shown too high.
+const float kLoadResistanceOhm = 0.06f;
+const float kMaxCompensatedCurrentA = 80.0f;  // Ignore implausible current readings
+
+/**
+ * Estimated rest voltage for a pack voltage measured at inputCurrentA. Regeneration (negative
+ * current) lowers the estimate, which is also on the safe side.
+ */
+inline float restVoltage(float packVoltage, float inputCurrentA) {
+  if (inputCurrentA > kMaxCompensatedCurrentA || inputCurrentA < -kMaxCompensatedCurrentA)
+    return packVoltage;
+  return packVoltage + inputCurrentA * kLoadResistanceOhm;
+}
+
 const float kRestCurrentA = 1.5f;        // Below this input current the voltage is a rest voltage
 const uint32_t kRiseIntervalMs = 30000;  // The shown level rises at most 1 % per interval
 
 /**
  * Smooths the shown state of charge without ever showing more than the voltage based value.
  *
- * Under load the pack voltage sags, so the voltage based value drops and jumps back up when the
+ * Under load the pack voltage sags (restVoltage() removes only part of it), so the voltage based
+ * value drops and jumps back up when the
  * throttle is released (rides showed 96 -> 83 -> 90 % within minutes). The shown level follows
  * every drop immediately (low battery warnings never come later), but rises only at rest and by
  * at most 1 % per kRiseIntervalMs.

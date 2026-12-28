@@ -124,7 +124,34 @@ void test_battery_history_empty_until_valid_voltage() {
   TEST_ASSERT_FALSE(history.empty());
 }
 
+void test_battery_rest_voltage_removes_sag() {
+  TEST_ASSERT_FLOAT_WITHIN(0.001, 51.2, battery::restVoltage(51.2, 0.0));
+  TEST_ASSERT_FLOAT_WITHIN(0.001, 41.83 + 24.0 * battery::kLoadResistanceOhm,
+                           battery::restVoltage(41.83, 24.0));
+  // Regeneration lowers the estimate (safe side), implausible currents are ignored
+  TEST_ASSERT_TRUE(battery::restVoltage(50.0, -5.0) < 50.0);
+  TEST_ASSERT_FLOAT_WITHIN(0.001, 50.0, battery::restVoltage(50.0, 500.0));
+}
+
+void test_battery_sag_does_not_trigger_10_percent_alert() {
+  // Session 0014: 24 A at 41.83 V showed 8 % and beeped the 10 % alert, rest voltage was 44.2 V
+  TEST_ASSERT_TRUE(battery::stateOfCharge(41.83, 13) < 10);
+  int corrected = battery::stateOfCharge(battery::restVoltage(41.83, 24.0), 13);
+  TEST_ASSERT_TRUE(corrected > 10);
+  // Still below the real rest value, never shown too high
+  TEST_ASSERT_TRUE(corrected < battery::stateOfCharge(44.2, 13));
+}
+
+void test_battery_rest_voltage_under_corrects_measured_sag() {
+  // Measured sag: 3.7 V at 46 A (session 0027), 2.6 V at 27 A (session 0014)
+  TEST_ASSERT_TRUE(battery::restVoltage(50.0, 46.0) - 50.0 < 3.7f);
+  TEST_ASSERT_TRUE(battery::restVoltage(42.0, 27.0) - 42.0 < 2.6f);
+}
+
 void runBatteryTests() {
+  RUN_TEST(test_battery_rest_voltage_removes_sag);
+  RUN_TEST(test_battery_sag_does_not_trigger_10_percent_alert);
+  RUN_TEST(test_battery_rest_voltage_under_corrects_measured_sag);
   RUN_TEST(test_battery_history_empty_until_valid_voltage);
   RUN_TEST(test_battery_level_starts_with_raw_value);
   RUN_TEST(test_battery_level_follows_drops_immediately);
