@@ -12,6 +12,7 @@ on:
       - 'upload/**'
       - 'embed_webfiles.py'
       - 'extra_script.py'
+      - '.github/workflows/build_release.yml'
       - '!upload/version.txt'
       - '!src/**/*.md'
       - '!**/*.png'
