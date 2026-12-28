@@ -1205,34 +1205,6 @@ void dataloggerTask(void *pvParameters) {
   initializeTripLog();
   log("Persisted data loaded");
   
-  // Create simple test datapoint immediately
-  log("Creating simple test datapoint...");
-  
-  LogdataRow testData;
-  testData.timestamp = millis();
-  testData.tempMotor = 25.0;
-  testData.tempMosfet = 30.0;
-  testData.batteryVoltage = 12.5;
-  testData.current = 1.0;
-  testData.avgMotorCurrent = 0.8;
-  testData.erpm = 500.0;
-  testData.dutyCycle = 10.0;
-  testData.temperature = 22.0;
-  testData.humidity = 45.0;
-  testData.batteryLevel = 75;
-  testData.leakSensorFront = 0;
-  testData.leakSensorBack = 0;
-  testData.leakAlarmPersistent = 0;
-  testData.ledBrightness = 0;
-  testData.totalUptime = 123; // Simple fixed value
-  
-  log("Test datapoint struct filled");
-  
-  // Add to buffer AND save to trip log
-  addToRecentData(testData);
-  
-  log("Test datapoint added to buffer and saved to trip log");
-  
   String statusMsg = "Buffer status - Index: " + String(recentIndex) + ", Total: " + String(totalRecentPoints);
   log(statusMsg.c_str());
   
