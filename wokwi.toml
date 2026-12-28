@@ -19,5 +19,9 @@ name = 'both-levers'
 binary = 'sim/chips/both-levers.chip.wasm'
 
 [[chip]]
+name = 'mode-button'
+binary = 'sim/chips/mode-button.chip.wasm'
+
+[[chip]]
 name = 'lamp-meter'
 binary = 'sim/chips/lamp-meter.chip.wasm'

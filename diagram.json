@@ -102,7 +102,24 @@
     { "type": "wokwi-neopixel", "id": "px16", "top": 610, "left": 450, "attrs": {} },
     { "type": "wokwi-neopixel", "id": "px17", "top": 610, "left": 420, "attrs": {} },
     { "type": "wokwi-neopixel", "id": "px18", "top": 610, "left": 390, "attrs": {} },
-    { "type": "wokwi-neopixel", "id": "px19", "top": 610, "left": 360, "attrs": {} }
+    { "type": "wokwi-neopixel", "id": "px19", "top": 610, "left": 360, "attrs": {} },
+
+    { "type": "wokwi-pushbutton", "id": "btnWake", "top": 780, "left": 20, "attrs": { "color": "white", "label": "Wake up", "bounce": "0" } },
+    { "type": "chip-mode-button", "id": "modeWake", "top": 785, "left": 150, "attrs": { "mode": "0" } },
+    { "type": "wokwi-pushbutton", "id": "btnLamp", "top": 780, "left": 300, "attrs": { "color": "yellow", "label": "Lamp", "bounce": "0" } },
+    { "type": "chip-mode-button", "id": "modeLamp", "top": 785, "left": 430, "attrs": { "mode": "1" } },
+    { "type": "wokwi-pushbutton", "id": "btnReverse", "top": 780, "left": 580, "attrs": { "color": "black", "label": "Reverse", "bounce": "0" } },
+    { "type": "chip-mode-button", "id": "modeReverse", "top": 785, "left": 710, "attrs": { "mode": "6" } },
+    { "type": "wokwi-pushbutton", "id": "btnTurbo", "top": 780, "left": 860, "attrs": { "color": "green", "label": "Turbo (hold)", "bounce": "0" } },
+    { "type": "chip-mode-button", "id": "modeTurbo", "top": 785, "left": 990, "attrs": { "mode": "7" } },
+    { "type": "wokwi-pushbutton", "id": "btnSpeedUp", "top": 920, "left": 20, "attrs": { "color": "green", "label": "Speed +", "bounce": "0" } },
+    { "type": "chip-mode-button", "id": "modeSpeedUp", "top": 925, "left": 150, "attrs": { "mode": "2" } },
+    { "type": "wokwi-pushbutton", "id": "btnSpeedDown", "top": 920, "left": 300, "attrs": { "color": "green", "label": "Speed -", "bounce": "0" } },
+    { "type": "chip-mode-button", "id": "modeSpeedDown", "top": 925, "left": 430, "attrs": { "mode": "3" } },
+    { "type": "wokwi-pushbutton", "id": "btnFlash", "top": 920, "left": 580, "attrs": { "color": "yellow", "label": "Flash", "bounce": "0" } },
+    { "type": "chip-mode-button", "id": "modeFlash", "top": 925, "left": 710, "attrs": { "mode": "4" } },
+    { "type": "wokwi-pushbutton", "id": "btnBattery", "top": 920, "left": 860, "attrs": { "color": "white", "label": "Battery info", "bounce": "0" } },
+    { "type": "chip-mode-button", "id": "modeBattery", "top": 925, "left": 990, "attrs": { "mode": "5" } }
   ],
   "connections": [
     [ "esp:TX", "$serialMonitor:RX", "", [] ],
@@ -228,7 +245,55 @@
     [ "logic:D3", "esp:18", "orange", [] ],
     [ "logic:D4", "vesc:STEP", "purple", [] ],
     [ "logic:D5", "vesc:DIR", "purple", [] ],
-    [ "logic:GND", "esp:GND.3", "black", [] ]
+    [ "logic:GND", "esp:GND.3", "black", [] ],
+
+    [ "btnWake:1.r", "modeWake:IN", "green", [] ],
+    [ "btnWake:2.l", "esp:GND.1", "black", [] ],
+    [ "modeWake:GND", "esp:GND.1", "black", [] ],
+    [ "modeWake:OUT1", "esp:26", "blue", [] ],
+    [ "modeWake:OUT2", "esp:27", "blue", [] ],
+
+    [ "btnLamp:1.r", "modeLamp:IN", "green", [] ],
+    [ "btnLamp:2.l", "esp:GND.1", "black", [] ],
+    [ "modeLamp:GND", "esp:GND.1", "black", [] ],
+    [ "modeLamp:OUT1", "esp:26", "blue", [] ],
+    [ "modeLamp:OUT2", "esp:27", "blue", [] ],
+
+    [ "btnReverse:1.r", "modeReverse:IN", "green", [] ],
+    [ "btnReverse:2.l", "esp:GND.1", "black", [] ],
+    [ "modeReverse:GND", "esp:GND.1", "black", [] ],
+    [ "modeReverse:OUT1", "esp:26", "blue", [] ],
+    [ "modeReverse:OUT2", "esp:27", "blue", [] ],
+
+    [ "btnTurbo:1.r", "modeTurbo:IN", "green", [] ],
+    [ "btnTurbo:2.l", "esp:GND.1", "black", [] ],
+    [ "modeTurbo:GND", "esp:GND.1", "black", [] ],
+    [ "modeTurbo:OUT1", "esp:26", "blue", [] ],
+    [ "modeTurbo:OUT2", "esp:27", "blue", [] ],
+
+    [ "btnSpeedUp:1.r", "modeSpeedUp:IN", "green", [] ],
+    [ "btnSpeedUp:2.l", "esp:GND.1", "black", [] ],
+    [ "modeSpeedUp:GND", "esp:GND.1", "black", [] ],
+    [ "modeSpeedUp:OUT1", "esp:26", "blue", [] ],
+    [ "modeSpeedUp:OUT2", "esp:27", "blue", [] ],
+
+    [ "btnSpeedDown:1.r", "modeSpeedDown:IN", "green", [] ],
+    [ "btnSpeedDown:2.l", "esp:GND.1", "black", [] ],
+    [ "modeSpeedDown:GND", "esp:GND.1", "black", [] ],
+    [ "modeSpeedDown:OUT1", "esp:26", "blue", [] ],
+    [ "modeSpeedDown:OUT2", "esp:27", "blue", [] ],
+
+    [ "btnFlash:1.r", "modeFlash:IN", "green", [] ],
+    [ "btnFlash:2.l", "esp:GND.1", "black", [] ],
+    [ "modeFlash:GND", "esp:GND.1", "black", [] ],
+    [ "modeFlash:OUT1", "esp:26", "blue", [] ],
+    [ "modeFlash:OUT2", "esp:27", "blue", [] ],
+
+    [ "btnBattery:1.r", "modeBattery:IN", "green", [] ],
+    [ "btnBattery:2.l", "esp:GND.1", "black", [] ],
+    [ "modeBattery:GND", "esp:GND.1", "black", [] ],
+    [ "modeBattery:OUT1", "esp:26", "blue", [] ],
+    [ "modeBattery:OUT2", "esp:27", "blue", [] ]
   ],
   "dependencies": {}
 }

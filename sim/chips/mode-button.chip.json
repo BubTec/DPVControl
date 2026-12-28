@@ -1,0 +1,5 @@
+{
+  "name": "Mode button (simulation helper)",
+  "author": "DPVControl",
+  "pins": ["IN", "GND", "OUT1", "OUT2"]
+}

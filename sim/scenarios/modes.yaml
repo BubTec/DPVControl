@@ -1,0 +1,69 @@
+name: Mode buttons (wake, lamp, speed, flash, battery, reverse, turbo)
+version: 1
+author: DPVControl
+
+steps:
+  - wait-serial: 'Booting finished!'
+  - wait-serial: 'HTTP server started'
+  - delay: 500ms
+
+  # Wake up: right 2 clicks.
+  - set-control: { part-id: btnWake, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnWake, control: pressed, value: 0 }
+  - wait-serial: 'leaving standby'
+  - delay: 500ms
+
+  # Lamp: right 3 clicks -> level 1.
+  - set-control: { part-id: btnLamp, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnLamp, control: pressed, value: 0 }
+  - wait-serial: 'LED_State: 1'
+  - delay: 500ms
+
+  # Speed +: right 2 clicks.
+  - set-control: { part-id: btnSpeedUp, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnSpeedUp, control: pressed, value: 0 }
+  - wait-serial: 'speed up'
+  - delay: 500ms
+
+  # Speed -: left 2 clicks.
+  - set-control: { part-id: btnSpeedDown, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnSpeedDown, control: pressed, value: 0 }
+  - wait-serial: 'speed down'
+  - delay: 500ms
+
+  # Flash: left 3 clicks.
+  - set-control: { part-id: btnFlash, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnFlash, control: pressed, value: 0 }
+  - wait-serial: 'flash called at'
+  - delay: 500ms
+
+  # Battery info: left 4 clicks.
+  - set-control: { part-id: btnBattery, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnBattery, control: pressed, value: 0 }
+  - wait-serial: 'battery info'
+  - delay: 500ms
+
+  # Reverse: both levers 4 clicks -> on, then again -> off.
+  - set-control: { part-id: btnReverse, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnReverse, control: pressed, value: 0 }
+  - wait-serial: 'Reverse mode enabled'
+  - delay: 500ms
+  - set-control: { part-id: btnReverse, control: pressed, value: 1 }
+  - delay: 100ms
+  - set-control: { part-id: btnReverse, control: pressed, value: 0 }
+  - wait-serial: 'Reverse mode disabled'
+  - delay: 500ms
+
+  # Turbo: both levers 2 clicks, then held until release -> enter and leave.
+  - set-control: { part-id: btnTurbo, control: pressed, value: 1 }
+  - wait-serial: 'enter turbo mode'
+  - delay: 200ms
+  - set-control: { part-id: btnTurbo, control: pressed, value: 0 }
+  - wait-serial: 'leaving turbo mode'
