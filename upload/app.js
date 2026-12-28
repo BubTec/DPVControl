@@ -551,46 +551,57 @@ function loadData() {
             if (dataPointCount) dataPointCount.textContent = data.dataPoints || 0;
             
             // Update leak sensor status with individual persistent alarm logic
-            const waterSensorFront = document.getElementById('waterSensorFront');
-            const resetFrontBtn = document.getElementById('resetFrontAlarmBtn');
-            if (waterSensorFront) {
-                let frontStatus = 'OK';
-                let showResetBtn = false;
-                
-                if (data.waterSensorFront === true) {
-                    frontStatus = 'WET';  // Currently detecting water
-                } else if (data.leakAlarmFrontPersistent === true) {
-                    frontStatus = 'LEAK'; // Front sensor has persistent alarm
-                    showResetBtn = true;
+            // Current wet state and stored (persistent) alarm are shown separately
+            [['Front', data.waterSensorFront, data.leakAlarmFrontPersistent],
+             ['Back', data.waterSensorBack, data.leakAlarmBackPersistent]].forEach(([side, wet, stored]) => {
+                const nowEl = document.getElementById('waterSensor' + side);
+                if (nowEl) {
+                    nowEl.textContent = wet === true ? 'WET' : 'OK';
+                    nowEl.className = 'status-value ' + (wet === true ? 'status-alarm' : 'status-ok');
                 }
-                
-                waterSensorFront.textContent = frontStatus;
-                waterSensorFront.className = 'status-value ' + (frontStatus === 'OK' ? 'status-ok' : 'status-alarm');
-                
-                if (resetFrontBtn) {
-                    resetFrontBtn.style.display = showResetBtn ? 'inline-block' : 'none';
+                const storedEl = document.getElementById('leakStored' + side);
+                if (storedEl) {
+                    storedEl.textContent = stored === true ? 'LEAK' : 'OK';
+                    storedEl.className = 'status-value ' + (stored === true ? 'status-alarm' : 'status-ok');
+                }
+                const resetBtn = document.getElementById('reset' + side + 'AlarmBtn');
+                if (resetBtn) {
+                    resetBtn.style.display = stored === true ? 'inline-block' : 'none';
+                }
+            });
+            
+            // Logging paused warning (only when firmware reports it explicitly)
+            const loggingWarning = document.getElementById('loggingWarning');
+            if (loggingWarning) loggingWarning.style.display = data.loggingActive === false ? 'block' : 'none';
+            
+            // Storage usage
+            const storageRow = document.getElementById('storageRow');
+            if (storageRow) {
+                const total = Number(data.storageTotalBytes);
+                if (total > 0) {
+                    const used = Math.min(Math.max(Number(data.storageUsedBytes) || 0, 0), total);
+                    const pct = Math.round(used / total * 100);
+                    const bar = document.getElementById('storageBar');
+                    if (bar) bar.style.width = pct + '%';
+                    const text = document.getElementById('storageText');
+                    if (text) text.textContent = Math.round(used / 1024) + ' KB von ' + Math.round(total / 1024) + ' KB belegt (' + pct + ' %)';
+                    storageRow.style.display = '';
+                } else {
+                    storageRow.style.display = 'none';
                 }
             }
             
-            const waterSensorBack = document.getElementById('waterSensorBack');
-            const resetBackBtn = document.getElementById('resetBackAlarmBtn');
-            if (waterSensorBack) {
-                let backStatus = 'OK';
-                let showResetBtn = false;
-                
-                if (data.waterSensorBack === true) {
-                    backStatus = 'WET';   // Currently detecting water
-                } else if (data.leakAlarmBackPersistent === true) {
-                    backStatus = 'LEAK';  // Back sensor has persistent alarm
-                    showResetBtn = true;
-                }
-                
-                waterSensorBack.textContent = backStatus;
-                waterSensorBack.className = 'status-value ' + (backStatus === 'OK' ? 'status-ok' : 'status-alarm');
-                
-                if (resetBackBtn) {
-                    resetBackBtn.style.display = showResetBtn ? 'inline-block' : 'none';
-                }
+            // WiFi status (info tab)
+            const dash = v => (v === undefined || v === null || v === '') ? '–' : v;
+            const wifiMode = document.getElementById('wifiMode');
+            if (wifiMode) wifiMode.textContent = dash(data.wifiMode);
+            const wifiAp = document.getElementById('wifiAp');
+            if (wifiAp) wifiAp.textContent = dash(data.apStatus) + ' (' + dash(data.apIP) + ')';
+            const wifiSta = document.getElementById('wifiSta');
+            if (wifiSta) {
+                wifiSta.textContent = data.staSSID
+                    ? data.staSSID + ' – ' + dash(data.staStatus) + ' (' + dash(data.staIP) + ')'
+                    : 'Heimnetz nicht konfiguriert';
             }
             
             const humidityWarning = document.getElementById('humidityWarning');

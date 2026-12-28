@@ -23,6 +23,7 @@
         <div id="status-tab" class="tab-content active">
             <div class="section">
                 <h2>System Status</h2>
+                <div id="loggingWarning" class="status-value status-alarm" style="display: none; margin-bottom: 15px;">Aufzeichnung pausiert – Gerätespeicher voll oder nicht verfügbar. Alte Sessions löschen.</div>
                 <table>
                     <tr>
                         <td>Uptime:</td>
@@ -76,17 +77,34 @@
                         <td>Battery Level:</td>
                         <td class="status-value" id="batteryLevel">Loading...</td>
                     </tr>
-                    <tr>
-                        <td>Water Sensor Front:</td>
+                    <tr id="storageRow" style="display: none;">
+                        <td>Storage:</td>
                         <td>
-                            <span class="status-value" id="waterSensorFront">Loading...</span>
+                            <div style="background-color: #4a4a4a; border-radius: 4px; height: 10px; overflow: hidden; margin-bottom: 4px;">
+                                <div id="storageBar" style="background-color: #4fc3f7; height: 100%; width: 0%;"></div>
+                            </div>
+                            <span class="status-value" id="storageText">–</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Water Sensor Front (now):</td>
+                        <td class="status-value" id="waterSensorFront">Loading...</td>
+                    </tr>
+                    <tr>
+                        <td>Water Sensor Back (now):</td>
+                        <td class="status-value" id="waterSensorBack">Loading...</td>
+                    </tr>
+                    <tr>
+                        <td>Stored Leak Alarm Front:</td>
+                        <td>
+                            <span class="status-value" id="leakStoredFront">Loading...</span>
                             <button id="resetFrontAlarmBtn" class="reset-button-inline" onclick="resetFrontLeakAlarm()" style="display: none;">Reset</button>
                         </td>
                     </tr>
                     <tr>
-                        <td>Water Sensor Back:</td>
+                        <td>Stored Leak Alarm Back:</td>
                         <td>
-                            <span class="status-value" id="waterSensorBack">Loading...</span>
+                            <span class="status-value" id="leakStoredBack">Loading...</span>
                             <button id="resetBackAlarmBtn" class="reset-button-inline" onclick="resetBackLeakAlarm()" style="display: none;">Reset</button>
                         </td>
                     </tr>
