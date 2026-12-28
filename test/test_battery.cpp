@@ -57,7 +57,70 @@ void test_battery_soc_table_points_and_interpolation() {
   TEST_ASSERT_TRUE(soc >= 45 && soc <= 46);
 }
 
+void test_battery_level_starts_with_raw_value() {
+  battery::LevelFilter filter;
+  TEST_ASSERT_EQUAL_INT(96, filter.update(96, 0.0, 1000));
+}
+
+void test_battery_level_follows_drops_immediately() {
+  battery::LevelFilter filter;
+  filter.update(96, 0.0, 0);
+  TEST_ASSERT_EQUAL_INT(83, filter.update(83, 9.0, 1000));  // Sag under load (session 0008)
+  TEST_ASSERT_EQUAL_INT(10, filter.update(10, 30.0, 2000));
+}
+
+void test_battery_level_does_not_jump_up_after_release() {
+  // Session 0008: 96 -> 83 under load, 90 a minute after releasing the throttle
+  battery::LevelFilter filter;
+  filter.update(96, 0.0, 0);
+  filter.update(83, 9.0, 1000);
+  TEST_ASSERT_EQUAL_INT(83, filter.update(90, 0.0, 2000));
+  TEST_ASSERT_EQUAL_INT(83, filter.update(90, 0.0, 1000 + battery::kRiseIntervalMs - 1));
+  TEST_ASSERT_EQUAL_INT(84, filter.update(90, 0.0, 1000 + battery::kRiseIntervalMs));
+  TEST_ASSERT_EQUAL_INT(84, filter.update(90, 0.0, 1000 + battery::kRiseIntervalMs + 1000));
+  TEST_ASSERT_EQUAL_INT(85, filter.update(90, 0.0, 1000 + 2 * battery::kRiseIntervalMs));
+}
+
+void test_battery_level_never_rises_under_load() {
+  battery::LevelFilter filter;
+  filter.update(50, 0.0, 0);
+  filter.update(40, 10.0, 1000);
+  for (uint32_t t = 2000; t < 600000; t += 1000) {
+    TEST_ASSERT_EQUAL_INT(40, filter.update(60, 10.0, t));
+  }
+  // Rest must last a full interval after the load
+  TEST_ASSERT_EQUAL_INT(40, filter.update(60, 0.5, 600000 + battery::kRiseIntervalMs - 1001));
+  TEST_ASSERT_EQUAL_INT(41, filter.update(60, 0.5, 600000 + battery::kRiseIntervalMs));
+}
+
+void test_battery_level_never_above_raw() {
+  battery::LevelFilter filter;
+  int raw[] = {70, 72, 68, 75, 60, 61, 90, 30, 31, 32};
+  float current[] = {0, 0, 12, 0, 25, 0, 0, 40, 0, 0};
+  uint32_t t = 0;
+  for (int i = 0; i < 10; i++) {
+    for (int k = 0; k < 40; k++) {
+      t += 1000;
+      int shown = filter.update(raw[i], current[i], t);
+      TEST_ASSERT_TRUE(shown <= raw[i]);
+    }
+  }
+}
+
+void test_battery_level_regen_counts_as_load() {
+  battery::LevelFilter filter;
+  filter.update(50, 0.0, 0);
+  filter.update(45, 0.0, 1000);
+  TEST_ASSERT_EQUAL_INT(45, filter.update(60, -3.0, 1000 + battery::kRiseIntervalMs));
+}
+
 void runBatteryTests() {
+  RUN_TEST(test_battery_level_starts_with_raw_value);
+  RUN_TEST(test_battery_level_follows_drops_immediately);
+  RUN_TEST(test_battery_level_does_not_jump_up_after_release);
+  RUN_TEST(test_battery_level_never_rises_under_load);
+  RUN_TEST(test_battery_level_never_above_raw);
+  RUN_TEST(test_battery_level_regen_counts_as_load);
   RUN_TEST(test_battery_history_empty_average_is_zero);
   RUN_TEST(test_battery_history_ignores_empty_slots);
   RUN_TEST(test_battery_history_wraps_without_overflow);

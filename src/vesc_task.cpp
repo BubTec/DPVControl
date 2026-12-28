@@ -83,7 +83,7 @@ void vescTask(void* pvParameters) {
 
       if (success) {
         // Update battery level logic
-        updateBatteryLevel(UART.data.inpVoltage);
+        updateBatteryLevel(UART.data.inpVoltage, UART.data.avgInputCurrent);
 
         // Update protected data structure
         updateProtectedData();

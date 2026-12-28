@@ -1,6 +1,8 @@
 #ifndef batteryLogic_h
 #define batteryLogic_h
 
+#include <stdint.h>
+
 /**
  * Hardware independent parts of the battery handling: voltage averaging and state of charge.
  * Header only so the native unit tests can use it without Arduino or FreeRTOS.
@@ -80,6 +82,48 @@ public:
 private:
   float values_[N];
   int index_;
+};
+
+const float kRestCurrentA = 1.5f;          // Below this input current the voltage is a rest voltage
+const uint32_t kRiseIntervalMs = 30000;    // The shown level rises at most 1 % per interval
+
+/**
+ * Smooths the shown state of charge without ever showing more than the voltage based value.
+ *
+ * Under load the pack voltage sags, so the voltage based value drops and jumps back up when the
+ * throttle is released (rides showed 96 -> 83 -> 90 % within minutes). The shown level follows
+ * every drop immediately (low battery warnings never come later), but rises only at rest and by
+ * at most 1 % per kRiseIntervalMs.
+ */
+class LevelFilter {
+public:
+  int update(int rawLevel, float inputCurrentA, uint32_t nowMs) {
+    bool atRest = inputCurrentA > -kRestCurrentA && inputCurrentA < kRestCurrentA;
+    if (!initialized_) {
+      initialized_ = true;
+      level_ = rawLevel;
+      lastChangeMs_ = nowMs;
+      return level_;
+    }
+    if (rawLevel <= level_) {
+      if (rawLevel < level_)
+        lastChangeMs_ = nowMs;
+      level_ = rawLevel;
+    } else if (!atRest) {
+      lastChangeMs_ = nowMs;  // Rising needs a full interval at rest
+    } else if (nowMs - lastChangeMs_ >= kRiseIntervalMs) {
+      level_++;
+      lastChangeMs_ = nowMs;
+    }
+    return level_;
+  }
+
+  int level() const { return level_; }
+
+private:
+  bool initialized_ = false;
+  int level_ = 0;
+  uint32_t lastChangeMs_ = 0;
 };
 
 }  // namespace battery

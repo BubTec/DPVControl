@@ -25,6 +25,7 @@ const int MEASUREMENT_INTERVAL = 1000;  // Time between measurements in ms
  * GLOBAL VARIABLES
  */
 battery::VoltageHistory<MEASUREMENTS> voltageHistory;
+battery::LevelFilter levelFilter;
 unsigned long lastMeasurement = 0;  // ms timestamp of last measurement
 int batteryAlerted = 0;
 
@@ -103,9 +104,10 @@ float getBatteryVoltage() {
   return voltage;
 }
 
-void updateBatteryLevel(float voltage) {
+void updateBatteryLevel(float voltage, float inputCurrent) {
   recordVoltage(voltage);
-  batteryLevel = calculateStateOfCharge(getAvergageVoltage());
+  batteryLevel = levelFilter.update(calculateStateOfCharge(getAvergageVoltage()), inputCurrent,
+                                    millis());
   // NO LED update here! This function is called from VESC task (Core 0).
   // LED updates must happen on Core 1 to prevent conflicts.
 }
