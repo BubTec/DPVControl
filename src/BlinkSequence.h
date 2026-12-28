@@ -9,21 +9,18 @@
 */
 class BlinkSequence {
 public:
-    BlinkSequence(
-      Blinker &blinker, 
-      long (*durationFunction)(char),
-      long pauseDuration);
-    void loop();
-    void blink(String sequence);
-    bool isBlinking();
+  BlinkSequence(Blinker& blinker, long (*durationFunction)(char), long pauseDuration);
+  void loop();
+  void blink(String newSequence);
+  bool isBlinking();
 
 private:
-    Blinker &blinker;
-    String sequence;
-    long startNextBeepAt;
-    long pauseDuration;
-    unsigned int sequenceIndex;
-    long (*durationFunction)(char);
+  Blinker& blinker;
+  String sequence;
+  long startNextBeepAt;
+  long pauseDuration;
+  unsigned int sequenceIndex;
+  long (*durationFunction)(char);
 };
 
 #endif

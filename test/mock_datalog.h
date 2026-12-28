@@ -33,4 +33,4 @@ unsigned long getTotalUptime();
 LogdataRow createOptimizedDatapoint(unsigned long currentTime);
 bool isValidRuntime(unsigned long runtime);
 
-#endif 
+#endif

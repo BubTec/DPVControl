@@ -5,4 +5,4 @@
 
 // SPIFFS-Funktionen werden durch die SPIFFSClass in mock_spiffs.h bereitgestellt
 
-#endif // SPIFFS_H 
+#endif  // SPIFFS_H

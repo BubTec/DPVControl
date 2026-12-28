@@ -14,11 +14,6 @@ static bool shouldLogDebug() {
   return getLogLevel() >= 2;
 }
 
-static bool shouldLogError() {
-  return getLogLevel() >= 0;
-}
-
-
 void log(const char* label, int value, bool doLog) {
   if (doLog) {
     Serial.print(" ");
@@ -57,23 +52,20 @@ void logDebug(const String& message) {
   }
 }
 
+// Errors are logged at every log level
 void logError(const char* label) {
-  if (shouldLogError()) {
-    Serial.println(label);
-  }
+  Serial.println(label);
 }
 
 void logError(const String& message) {
-  if (shouldLogError()) {
-    Serial.println(message);
-  }
+  Serial.println(message);
 }
 
 void logVehicleState() {
   if (shouldLogDebug() && loopCount % NormalLogOutputIntervall == 0) {
     // Get VESC data safely
     VescData vescData = getVescData();
-    
+
     Serial.println("---");
     Serial.print("bat lvl: ");
     Serial.println(batteryLevel);  // test battery level

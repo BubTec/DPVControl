@@ -8,15 +8,15 @@ extern String mockResponse;
 extern bool mockRebootCalled;
 
 extern "C" {
-    void handleApiStatus();
-    void handleApiMotor();
-    void handleApiLamp();
-    void handleApiBeeper();
-    void handleApiSettings();
-    void handleApiVersion();
-    void handleApiLeakAlarmResetAll();
-    void handleApiLeakAlarmResetFront();
-    void handleApiLeakAlarmResetBack();
+void handleApiStatus();
+void handleApiMotor();
+void handleApiLamp();
+void handleApiBeeper();
+void handleApiSettings();
+void handleApiVersion();
+void handleApiLeakAlarmResetAll();
+void handleApiLeakAlarmResetFront();
+void handleApiLeakAlarmResetBack();
 }
 
 // Mock session data generation functions for testing
@@ -26,4 +26,4 @@ String generateSessionCsvData(String sessionFile);
 // Mock helper functions
 void sendHttpResponse(const char* response);
 
-#endif 
+#endif

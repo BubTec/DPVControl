@@ -52,6 +52,8 @@ inline Command parse(const char* body) {
     return cmd;  // action present but not a string
   }
 
+  // ArduinoJson: '|' returns the default value if the key is missing or not a number
+  // cppcheck-suppress badBitmaskCheck
   int speed = doc["speed"] | 0;
   if (cmd.enabled && speed > 0) {
     cmd.kind = kSetSpeed;
@@ -65,8 +67,10 @@ inline Command parse(const char* body) {
 // Percentage (1..100) to motor step (1..maxSteps).
 inline int percentToStep(int percent, int maxSteps) {
   int step = (percent * maxSteps) / 100;
-  if (step > maxSteps) step = maxSteps;
-  if (step < 1) step = 1;
+  if (step > maxSteps)
+    step = maxSteps;
+  if (step < 1)
+    step = 1;
   return step;
 }
 

@@ -34,7 +34,8 @@ void test_motor_command_enabled_without_speed_stops() {
 }
 
 void test_motor_command_stop_actions() {
-  TEST_ASSERT_EQUAL(motorcmd::kStop, motorcmd::parse("{\"enabled\":true,\"action\":\"stop\"}").kind);
+  TEST_ASSERT_EQUAL(motorcmd::kStop,
+                    motorcmd::parse("{\"enabled\":true,\"action\":\"stop\"}").kind);
   TEST_ASSERT_EQUAL(motorcmd::kStop,
                     motorcmd::parse("{\"enabled\":false,\"action\":\"emergency_stop\"}").kind);
   // emergency_stop wins even if the client claims enabled

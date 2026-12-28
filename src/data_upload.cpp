@@ -4,36 +4,36 @@
 
 // Initialize file system and store HTML files
 bool initializeFileSystem() {
-    // Initialize LittleFS
-    if (!LittleFS.begin(true)) {
-        log("An error occurred while mounting LittleFS");
-        return false;
-    }
-    
-    log("LittleFS mounted successfully");
-    
-    // Check available space
-    size_t totalBytes = LittleFS.totalBytes();
-    size_t usedBytes = LittleFS.usedBytes();
-    String totalMsg = "LittleFS Total: " + String(totalBytes);
-    log(totalMsg.c_str());
-    String usedMsg = "LittleFS Used: " + String(usedBytes);
-    log(usedMsg.c_str());
-    
-    // Longer delay for hardware operations
-    delay(200);
-    
-    // Store index.html in LittleFS if it doesn't exist
-    if (!LittleFS.exists("/index.html")) {
-        log("index.html not found, creating new one");
-        
-        // Check if enough space is available for the file
-        size_t freeBytes = totalBytes - usedBytes;
-        String freeMsg = "LittleFS Free: " + String(freeBytes);
-        log(freeMsg.c_str());
-        
-        // Content of index.html - this should be updated with the actual content
-        const char* indexHTML = R"rawliteral(
+  // Initialize LittleFS
+  if (!LittleFS.begin(true)) {
+    log("An error occurred while mounting LittleFS");
+    return false;
+  }
+
+  log("LittleFS mounted successfully");
+
+  // Check available space
+  size_t totalBytes = LittleFS.totalBytes();
+  size_t usedBytes = LittleFS.usedBytes();
+  String totalMsg = "LittleFS Total: " + String(totalBytes);
+  log(totalMsg.c_str());
+  String usedMsg = "LittleFS Used: " + String(usedBytes);
+  log(usedMsg.c_str());
+
+  // Longer delay for hardware operations
+  delay(200);
+
+  // Store index.html in LittleFS if it doesn't exist
+  if (!LittleFS.exists("/index.html")) {
+    log("index.html not found, creating new one");
+
+    // Check if enough space is available for the file
+    size_t freeBytes = totalBytes - usedBytes;
+    String freeMsg = "LittleFS Free: " + String(freeBytes);
+    log(freeMsg.c_str());
+
+    // Content of index.html - this should be updated with the actual content
+    const char* indexHTML = R"rawliteral(
 <!DOCTYPE html>
 <html>
 <head>
@@ -605,100 +605,102 @@ bool initializeFileSystem() {
 </html>
 )rawliteral";
 
-        // Check if enough space is available for the file
-        size_t htmlSize = strlen(indexHTML);
-        if (freeBytes < htmlSize + 1024) { // 1KB buffer for safe estimation
-            log("Not enough space in filesystem for index.html");
-            String neededMsg = "Required: " + String(htmlSize + 1024);
-            log(neededMsg.c_str());
-            String availableMsg = "Available: " + String(freeBytes);
-            log(availableMsg.c_str());
-            return false;
-        }
+    // Check if enough space is available for the file
+    size_t htmlSize = strlen(indexHTML);
+    if (freeBytes < htmlSize + 1024) {  // 1KB buffer for safe estimation
+      log("Not enough space in filesystem for index.html");
+      String neededMsg = "Required: " + String(htmlSize + 1024);
+      log(neededMsg.c_str());
+      String availableMsg = "Available: " + String(freeBytes);
+      log(availableMsg.c_str());
+      return false;
+    }
 
-        String startMsg = "Starting to write index.html (Size: " + String(htmlSize) + " bytes)";
-        log(startMsg.c_str());
-        
-        // Try to delete possible old file first
-        if (LittleFS.exists("/index.html")) {
-            LittleFS.remove("/index.html");
-            delay(100);
-        }
-        
-        // Write file in smaller blocks
-        File file = LittleFS.open("/index.html", "w");
-        if (!file) {
-            log("Failed to open file for writing");
-            return false;
-        }
-        
-        // Write file in 512-byte blocks (smaller blocks)
-        const size_t chunkSize = 512;
-        size_t remaining = htmlSize;
-        size_t position = 0;
-        
-        while (remaining > 0) {
-            size_t toWrite = remaining > chunkSize ? chunkSize : remaining;
-            
-            if (!file.write((const uint8_t*)(indexHTML + position), toWrite)) {
-                String failMsg = "Failed to write to file at position " + String(position);
-                log(failMsg.c_str());
-                file.close();
-                return false;
-            }
-            
-            position += toWrite;
-            remaining -= toWrite;
-            
-            // Longer pause after each block
-            delay(20);
-        }
-        
-        file.flush();
-        delay(20);
+    String startMsg = "Starting to write index.html (Size: " + String(htmlSize) + " bytes)";
+    log(startMsg.c_str());
+
+    // Try to delete possible old file first
+    if (LittleFS.exists("/index.html")) {
+      LittleFS.remove("/index.html");
+      delay(100);
+    }
+
+    // Write file in smaller blocks
+    File file = LittleFS.open("/index.html", "w");
+    if (!file) {
+      log("Failed to open file for writing");
+      return false;
+    }
+
+    // Write file in 512-byte blocks (smaller blocks)
+    const size_t chunkSize = 512;
+    size_t remaining = htmlSize;
+    size_t position = 0;
+
+    while (remaining > 0) {
+      size_t toWrite = remaining > chunkSize ? chunkSize : remaining;
+
+      if (!file.write(reinterpret_cast<const uint8_t*>(indexHTML + position), toWrite)) {
+        String failMsg = "Failed to write to file at position " + String(position);
+        log(failMsg.c_str());
         file.close();
-        delay(20);
-        
-        // Check if file was written successfully
-        if (LittleFS.exists("/index.html")) {
-            File checkFile = LittleFS.open("/index.html", "r");
-            if (checkFile && checkFile.size() > 0) {
-                String successMsg = "index.html successfully saved (" + String(checkFile.size()) + " bytes)";
-                log(successMsg.c_str());
-                checkFile.close();
-            } else {
-                log("index.html exists but might be empty");
-                if (checkFile) checkFile.close();
-                return false;
-            }
-        } else {
-            log("index.html could not be saved");
-            return false;
-        }
-    } else {
-        log("index.html already exists, skipping");
+        return false;
+      }
+
+      position += toWrite;
+      remaining -= toWrite;
+
+      // Longer pause after each block
+      delay(20);
     }
-    
-    // Store version.txt in LittleFS if it doesn't exist
-    if (!LittleFS.exists("/version.txt")) {
-        log("Creating version.txt file...");
-        
-        const char* versionContent = "2.0.0";
-        
-        if (!storeFile("/version.txt", versionContent)) {
-            log("Failed to store version.txt, but continuing anyway");
-        } else {
-            log("version.txt stored successfully");
-        }
+
+    file.flush();
+    delay(20);
+    file.close();
+    delay(20);
+
+    // Check if file was written successfully
+    if (LittleFS.exists("/index.html")) {
+      File checkFile = LittleFS.open("/index.html", "r");
+      if (checkFile && checkFile.size() > 0) {
+        String successMsg =
+            "index.html successfully saved (" + String(checkFile.size()) + " bytes)";
+        log(successMsg.c_str());
+        checkFile.close();
+      } else {
+        log("index.html exists but might be empty");
+        if (checkFile)
+          checkFile.close();
+        return false;
+      }
     } else {
-        log("version.txt already exists, skipping");
+      log("index.html could not be saved");
+      return false;
     }
-    
-    // Store info.html in LittleFS if it doesn't exist
-    if (!LittleFS.exists("/info.html")) {
-        log("Creating info.html file...");
-        
-        const char* infoHTML = R"rawliteral(
+  } else {
+    log("index.html already exists, skipping");
+  }
+
+  // Store version.txt in LittleFS if it doesn't exist
+  if (!LittleFS.exists("/version.txt")) {
+    log("Creating version.txt file...");
+
+    const char* versionContent = "2.0.0";
+
+    if (!storeFile("/version.txt", versionContent)) {
+      log("Failed to store version.txt, but continuing anyway");
+    } else {
+      log("version.txt stored successfully");
+    }
+  } else {
+    log("version.txt already exists, skipping");
+  }
+
+  // Store info.html in LittleFS if it doesn't exist
+  if (!LittleFS.exists("/info.html")) {
+    log("Creating info.html file...");
+
+    const char* infoHTML = R"rawliteral(
 <!DOCTYPE html>
 <html>
 <head>
@@ -1006,88 +1008,91 @@ bool initializeFileSystem() {
 </body>
 </html>
 )rawliteral";
-        
-        if (!storeFile("/info.html", infoHTML)) {
-            log("Failed to store info.html, but continuing anyway");
-        } else {
-            log("info.html stored successfully");
-        }
+
+    if (!storeFile("/info.html", infoHTML)) {
+      log("Failed to store info.html, but continuing anyway");
     } else {
-        log("info.html already exists, skipping");
+      log("info.html stored successfully");
     }
-    
-    return true;
+  } else {
+    log("info.html already exists, skipping");
+  }
+
+  return true;
 }
 
 // Store a file in LittleFS
 bool storeFile(const char* path, const char* content) {
-    String logMsg = "Storing file: " + String(path);
-    log(logMsg.c_str());
-    
-    // Longer delay for hardware operations
+  String logMsg = "Storing file: " + String(path);
+  log(logMsg.c_str());
+
+  // Longer delay for hardware operations
+  delay(100);
+
+  // Try to delete possible old file first
+  if (LittleFS.exists(path)) {
+    LittleFS.remove(path);
     delay(100);
-    
-    // Try to delete possible old file first
-    if (LittleFS.exists(path)) {
-        LittleFS.remove(path);
-        delay(100);
+  }
+
+  File file = LittleFS.open(path, "w");
+  if (!file) {
+    String errorMsg = "Failed to open file for writing: " + String(path);
+    log(errorMsg.c_str());
+    return false;
+  }
+
+  // Write file in blocks
+  const size_t chunkSize = 512;  // Reduced block size
+  size_t contentSize = strlen(content);
+  size_t remaining = contentSize;
+  size_t position = 0;
+
+  String sizeMsg =
+      "Writing " + String(contentSize) + " bytes in blocks of " + String(chunkSize) + " bytes";
+  log(sizeMsg.c_str());
+
+  while (remaining > 0) {
+    size_t toWrite = remaining > chunkSize ? chunkSize : remaining;
+
+    if (!file.write(reinterpret_cast<const uint8_t*>(content + position), toWrite)) {
+      String failMsg = "Failed to write to file at position " + String(position);
+      log(failMsg.c_str());
+      file.close();
+      return false;
     }
-    
-    File file = LittleFS.open(path, "w");
-    if (!file) {
-        String errorMsg = "Failed to open file for writing: " + String(path);
-        log(errorMsg.c_str());
-        return false;
-    }
-    
-    // Write file in blocks
-    const size_t chunkSize = 512; // Reduced block size
-    size_t contentSize = strlen(content);
-    size_t remaining = contentSize;
-    size_t position = 0;
-    
-    String sizeMsg = "Writing " + String(contentSize) + " bytes in blocks of " + String(chunkSize) + " bytes";
-    log(sizeMsg.c_str());
-    
-    while (remaining > 0) {
-        size_t toWrite = remaining > chunkSize ? chunkSize : remaining;
-        
-        if (!file.write((const uint8_t*)(content + position), toWrite)) {
-            String failMsg = "Failed to write to file at position " + String(position);
-            log(failMsg.c_str());
-            file.close();
-            return false;
-        }
-        
-        position += toWrite;
-        remaining -= toWrite;
-        
-        // Longer pause after each block
-        delay(20);
-    }
-    
-    file.flush();
+
+    position += toWrite;
+    remaining -= toWrite;
+
+    // Longer pause after each block
     delay(20);
-    file.close();
-    delay(20);
-    
-    // Check if file was written successfully
-    if (LittleFS.exists(path)) {
-        File checkFile = LittleFS.open(path, "r");
-        if (checkFile && checkFile.size() > 0) {
-            String successMsg = "File successfully saved: " + String(path) + " (" + String(checkFile.size()) + " bytes)";
-            log(successMsg.c_str());
-            checkFile.close();
-            return true;
-        } else {
-            String emptyMsg = "File exists but might be empty: " + String(path);
-            log(emptyMsg.c_str());
-            if (checkFile) checkFile.close();
-            return false;
-        }
+  }
+
+  file.flush();
+  delay(20);
+  file.close();
+  delay(20);
+
+  // Check if file was written successfully
+  if (LittleFS.exists(path)) {
+    File checkFile = LittleFS.open(path, "r");
+    if (checkFile && checkFile.size() > 0) {
+      String successMsg =
+          "File successfully saved: " + String(path) + " (" + String(checkFile.size()) + " bytes)";
+      log(successMsg.c_str());
+      checkFile.close();
+      return true;
     } else {
-        String failMsg = "File could not be saved: " + String(path);
-        log(failMsg.c_str());
-        return false;
+      String emptyMsg = "File exists but might be empty: " + String(path);
+      log(emptyMsg.c_str());
+      if (checkFile)
+        checkFile.close();
+      return false;
     }
-} 
+  } else {
+    String failMsg = "File could not be saved: " + String(path);
+    log(failMsg.c_str());
+    return false;
+  }
+}

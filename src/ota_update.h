@@ -16,7 +16,7 @@ static constexpr size_t kDefaultChunkSize = 4096;
 static constexpr size_t kMinFirmwareSizeBytes = 100 * 1024;
 
 class IUpdateWriter {
- public:
+public:
   virtual ~IUpdateWriter() = default;
   virtual bool begin(size_t size) = 0;
   virtual size_t write(const uint8_t* data, size_t len) = 0;
@@ -34,27 +34,30 @@ struct MultipartUploadResult {
 
 inline bool filenameLooksLikeBin(const String& filename) {
   const char* s = filename.c_str();
-  if (!s) return false;
+  if (!s)
+    return false;
   size_t n = strlen(s);
-  if (n < 4) return false;
+  if (n < 4)
+    return false;
   const char* suffix = s + (n - 4);
   return (suffix[0] == '.' && (suffix[1] == 'b' || suffix[1] == 'B') &&
           (suffix[2] == 'i' || suffix[2] == 'I') && (suffix[3] == 'n' || suffix[3] == 'N'));
 }
 
 inline int indexOfSubstring(const String& haystack, const char* needle) {
-  if (!needle) return -1;
+  if (!needle)
+    return -1;
   const std::string hs(haystack.c_str());
   const std::string nd(needle);
   size_t pos = hs.find(nd);
-  return pos == std::string::npos ? -1 : (int)pos;
+  return pos == std::string::npos ? -1 : static_cast<int>(pos);
 }
 
 inline int indexOfSubstring(const String& haystack, const String& needle) {
   const std::string hs(haystack.c_str());
   const std::string nd(needle.c_str());
   size_t pos = hs.find(nd);
-  return pos == std::string::npos ? -1 : (int)pos;
+  return pos == std::string::npos ? -1 : static_cast<int>(pos);
 }
 
 inline void trimInPlace(String& s) {
@@ -70,12 +73,15 @@ inline void trimInPlace(String& s) {
 
 inline bool startsWithIgnoreCase(const String& s, const char* prefixLowercase) {
   const char* c = s.c_str();
-  if (!c || !prefixLowercase) return false;
+  if (!c || !prefixLowercase)
+    return false;
   while (*prefixLowercase) {
     char a = *c++;
     char b = *prefixLowercase++;
-    if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
-    if (a != b) return false;
+    if (a >= 'A' && a <= 'Z')
+      a = static_cast<char>(a - 'A' + 'a');
+    if (a != b)
+      return false;
   }
   return true;
 }
@@ -106,7 +112,7 @@ inline bool readLineCRLF(Client& client, String& outLine, uint32_t timeoutMs = 5
   uint32_t deadline = millis() + timeoutMs;
   while (millis() < deadline) {
     while (client.available()) {
-      char c = (char)client.read();
+      char c = static_cast<char>(client.read());
       if (c == '\n') {
         const char* s = outLine.c_str();
         if (s && outLine.length() > 0 && s[outLine.length() - 1] == '\r') {
@@ -125,11 +131,10 @@ inline bool readLineCRLF(Client& client, String& outLine, uint32_t timeoutMs = 5
 }
 
 template <typename Client>
-inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client,
-                                                            size_t contentLength,
-                                                            const String& boundary,
-                                                            IUpdateWriter& updateWriter,
-                                                            size_t chunkSize = kDefaultChunkSize) {
+inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client, size_t contentLength,
+                                                             const String& boundary,
+                                                             IUpdateWriter& updateWriter,
+                                                             size_t chunkSize = kDefaultChunkSize) {
   MultipartUploadResult result;
   (void)contentLength;
   if (boundary.length() == 0) {
@@ -167,8 +172,8 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client,
       int filenamePos = indexOfSubstring(line, "filename=");
       if (filenamePos >= 0) {
         const std::string ls(line.c_str());
-        size_t quoteStart = ls.find('"', (size_t)filenamePos);
-        if (quoteStart >= 0) {
+        size_t quoteStart = ls.find('"', static_cast<size_t>(filenamePos));
+        if (quoteStart != std::string::npos) {
           size_t quoteEnd = ls.find('"', quoteStart + 1);
           if (quoteEnd > quoteStart) {
             result.filename = ls.substr(quoteStart + 1, quoteEnd - quoteStart - 1).c_str();
@@ -207,7 +212,7 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client,
       continue;
     }
 
-    size_t toRead = (size_t)avail;
+    size_t toRead = static_cast<size_t>(avail);
     if (toRead > chunkSize) {
       toRead = chunkSize;
     }
@@ -221,7 +226,7 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client,
     // Combine overlap + new bytes into a working String for boundary search.
     String chunk = overlap;
     for (int i = 0; i < readBytes; i++) {
-      appendChar(chunk, (char)buffer[i]);
+      appendChar(chunk, static_cast<char>(buffer[i]));
     }
 
     int finalPos = indexOfSubstring(chunk, finalBoundaryNeedle);
@@ -238,8 +243,9 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client,
     if (boundaryPos >= 0) {
       // Everything before boundaryPos is firmware bytes.
       if (boundaryPos > 0) {
-        size_t firmwareLen = (size_t)boundaryPos;
-        size_t written = updateWriter.write((const uint8_t*)chunk.c_str(), firmwareLen);
+        size_t firmwareLen = static_cast<size_t>(boundaryPos);
+        size_t written =
+            updateWriter.write(reinterpret_cast<const uint8_t*>(chunk.c_str()), firmwareLen);
         result.bytesWritten += written;
         if (written != firmwareLen || updateWriter.hasError()) {
           updateWriter.abort();
@@ -252,13 +258,14 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client,
 
     // No boundary in this chunk. Keep a small tail as overlap.
     size_t keep = finalBoundaryNeedle.length();
-    if (keep > (size_t)chunk.length()) {
-      keep = (size_t)chunk.length();
+    if (keep > static_cast<size_t>(chunk.length())) {
+      keep = static_cast<size_t>(chunk.length());
     }
 
-    size_t firmwareLen = (size_t)chunk.length() - keep;
+    size_t firmwareLen = static_cast<size_t>(chunk.length()) - keep;
     if (firmwareLen > 0) {
-      size_t written = updateWriter.write((const uint8_t*)chunk.c_str(), firmwareLen);
+      size_t written =
+          updateWriter.write(reinterpret_cast<const uint8_t*>(chunk.c_str()), firmwareLen);
       result.bytesWritten += written;
       if (written != firmwareLen || updateWriter.hasError()) {
         updateWriter.abort();
@@ -266,12 +273,12 @@ inline MultipartUploadResult streamMultipartFirmwareToUpdate(Client& client,
         return result;
       }
     }
-    overlap = chunk.substring((int)firmwareLen);
+    overlap = chunk.substring(static_cast<int>(firmwareLen));
 
-    #ifndef UNITTEST
+#ifndef UNITTEST
     yield();
     vTaskDelay(0);
-    #endif
+#endif
   }
 
   if (!foundEnd) {

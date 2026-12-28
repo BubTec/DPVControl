@@ -115,7 +115,7 @@ static bool pumpNetToUart() {
   if (room <= 0) {
     return false;
   }
-  size_t n = min((size_t)avail, min((size_t)room, kNetBufSize));
+  size_t n = min(static_cast<size_t>(avail), min(static_cast<size_t>(room), kNetBufSize));
   int got = s_client->read(s_netBuf, n);
   if (got <= 0) {
     return false;
@@ -191,7 +191,7 @@ void vescBridgeSetup() {
   WiFi.setSleep(false);  // Modem sleep adds 100+ ms latency to every packet
   s_server->begin();
   s_server->setNoDelay(true);
-  log("VESC bridge: TCP port", vescbridge::kTcpPort);
+  log("VESC bridge: TCP port " + String(vescbridge::kTcpPort));
 }
 
 void vescBridgeLoop() {

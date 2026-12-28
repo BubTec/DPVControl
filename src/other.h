@@ -20,6 +20,6 @@ void FromTimeToTimeExecution();
 void savePersistentLeakAlarm();
 void loadPersistentLeakAlarm();
 void clearPersistentLeakAlarm();
-void debugLeakAlarmStates(); 
+void debugLeakAlarmStates();
 
 #endif

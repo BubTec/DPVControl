@@ -1,7 +1,7 @@
 #include "vesc_task.h"
 #include "constants.h"
 #include "log.h"
-#include "battery.h" // For updateBatteryLevel
+#include "battery.h"  // For updateBatteryLevel
 #include "vescCommand.h"
 
 // Global VESC instance (only accessed by this task).
@@ -20,25 +20,25 @@ TaskHandle_t vescTaskHandle = NULL;
 
 // Helper to copy data from VescUart::dataPackage to VescData
 void updateProtectedData() {
-    if (xSemaphoreTake(vescDataMutex, 10 / portTICK_PERIOD_MS) == pdTRUE) {
-        protectedVescData.avgMotorCurrent = UART.data.avgMotorCurrent;
-        protectedVescData.avgInputCurrent = UART.data.avgInputCurrent;
-        protectedVescData.dutyCycleNow = UART.data.dutyCycleNow;
-        protectedVescData.rpm = UART.data.rpm;
-        protectedVescData.inpVoltage = UART.data.inpVoltage;
-        protectedVescData.ampHours = UART.data.ampHours;
-        protectedVescData.ampHoursCharged = UART.data.ampHoursCharged;
-        protectedVescData.wattHours = UART.data.wattHours;
-        protectedVescData.wattHoursCharged = UART.data.wattHoursCharged;
-        protectedVescData.tachometer = UART.data.tachometer;
-        protectedVescData.tachometerAbs = UART.data.tachometerAbs;
-        protectedVescData.tempMosfet = UART.data.tempMosfet;
-        protectedVescData.tempMotor = UART.data.tempMotor;
-        protectedVescData.pidPos = UART.data.pidPos;
-        protectedVescData.id = UART.data.id;
-        protectedVescData.error = UART.data.error;
-        xSemaphoreGive(vescDataMutex);
-    }
+  if (xSemaphoreTake(vescDataMutex, 10 / portTICK_PERIOD_MS) == pdTRUE) {
+    protectedVescData.avgMotorCurrent = UART.data.avgMotorCurrent;
+    protectedVescData.avgInputCurrent = UART.data.avgInputCurrent;
+    protectedVescData.dutyCycleNow = UART.data.dutyCycleNow;
+    protectedVescData.rpm = UART.data.rpm;
+    protectedVescData.inpVoltage = UART.data.inpVoltage;
+    protectedVescData.ampHours = UART.data.ampHours;
+    protectedVescData.ampHoursCharged = UART.data.ampHoursCharged;
+    protectedVescData.wattHours = UART.data.wattHours;
+    protectedVescData.wattHoursCharged = UART.data.wattHoursCharged;
+    protectedVescData.tachometer = UART.data.tachometer;
+    protectedVescData.tachometerAbs = UART.data.tachometerAbs;
+    protectedVescData.tempMosfet = UART.data.tempMosfet;
+    protectedVescData.tempMotor = UART.data.tempMotor;
+    protectedVescData.pidPos = UART.data.pidPos;
+    protectedVescData.id = UART.data.id;
+    protectedVescData.error = UART.data.error;
+    xSemaphoreGive(vescDataMutex);
+  }
 }
 
 // Standstill: current 0 releases the motor and stops the output stage switching (see vescCommand.h)
@@ -51,21 +51,23 @@ static void sendControlCommand() {
   }
 }
 
-void vescTask(void *pvParameters) {
+void vescTask(void* pvParameters) {
   log("VESC Task started on Core 0");
 
   // Initialize Serial1 for VESC
   // Note: We assume Serial1 pins are defined in constants.h as VESCRX and VESCTX
   Serial1.begin(115200, SERIAL_8N1, VESCRX, VESCTX);
-  while (!Serial1) { vTaskDelay(10 / portTICK_PERIOD_MS); }
-  
+  while (!Serial1) {
+    vTaskDelay(10 / portTICK_PERIOD_MS);
+  }
+
   UART.setSerialPort(&Serial1);
-  
+
   // Create mutex
   vescDataMutex = xSemaphoreCreateMutex();
 
   unsigned long lastReadTime = 0;
-  const unsigned long READ_INTERVAL = 100; // Read every 100ms
+  const unsigned long READ_INTERVAL = 100;  // Read every 100ms
   const TickType_t CONTROL_PERIOD = pdMS_TO_TICKS(10);
   TickType_t lastWake = xTaskGetTickCount();
 
@@ -78,7 +80,7 @@ void vescTask(void *pvParameters) {
     unsigned long now = millis();
     if (now - lastReadTime >= READ_INTERVAL) {
       bool success = UART.getVescValues();
-      
+
       if (success) {
         // Update battery level logic
         updateBatteryLevel(UART.data.inpVoltage);
@@ -91,7 +93,7 @@ void vescTask(void *pvParameters) {
       // The read blocked while the main loop kept ramping the setpoint: send it right away,
       // otherwise the motor gets one larger speed step every read (felt as a 10 Hz stutter).
       sendControlCommand();
-      lastWake = xTaskGetTickCount(); // Next command 10 ms after this one, no catch-up burst
+      lastWake = xTaskGetTickCount();  // Next command 10 ms after this one, no catch-up burst
     }
 
     // 3. Fixed 10 ms cycle (~100 Hz) independent of the time spent above; lets the other
@@ -102,21 +104,16 @@ void vescTask(void *pvParameters) {
 
 void startVescTask() {
   // Create task on Core 0
-  xTaskCreatePinnedToCore(
-    vescTask,
-    "VescTask",
-    8192, // Increased stack size to prevent overflow
-    NULL,
-    1, // Priority 1
-    &vescTaskHandle,
-    0 // Core 0
-  );
+  xTaskCreatePinnedToCore(vescTask, "VescTask",
+                          8192,  // Increased stack size to prevent overflow
+                          NULL,
+                          1,  // Priority 1
+                          &vescTaskHandle,
+                          0);  // Core 0
 }
 
 VescData getVescData() {
-  VescData dataCopy;
-  // Initialize with zero/default if mutex not ready
-  memset(&dataCopy, 0, sizeof(VescData));
+  VescData dataCopy;  // All fields zero if the mutex is not ready
 
   if (vescDataMutex != NULL) {
     if (xSemaphoreTake(vescDataMutex, 5 / portTICK_PERIOD_MS) == pdTRUE) {

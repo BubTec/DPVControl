@@ -13,12 +13,14 @@ void flashGuardInit() {
 }
 
 bool flashGuardTryTake() {
-  if (flashGuardMutex == nullptr) return true;
+  if (flashGuardMutex == nullptr)
+    return true;
   return xSemaphoreTakeRecursive(flashGuardMutex, 0) == pdTRUE;
 }
 
 bool flashGuardTake(uint32_t timeoutMs) {
-  if (flashGuardMutex == nullptr) return false;
+  if (flashGuardMutex == nullptr)
+    return false;
   return xSemaphoreTakeRecursive(flashGuardMutex, pdMS_TO_TICKS(timeoutMs)) == pdTRUE;
 }
 

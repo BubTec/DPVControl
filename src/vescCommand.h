@@ -13,7 +13,9 @@ namespace vesccmd {
 
 enum Kind { kRpm, kReleaseCurrent };
 
-inline Kind forTargetRpm(float rpm) { return rpm != 0.0f ? kRpm : kReleaseCurrent; }
+inline Kind forTargetRpm(float rpm) {
+  return rpm != 0.0f ? kRpm : kReleaseCurrent;
+}
 
 }  // namespace vesccmd
 

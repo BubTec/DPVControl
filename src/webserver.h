@@ -10,15 +10,15 @@
 
 // HTTP Request structure for cleaner request handling
 struct HttpRequest {
-    String method;
-    String path;
-    String host;
-    String contentLength;
-    String contentType;
-    bool isCaptivePortalRequest;
-    
-    // Constructor
-    HttpRequest() : isCaptivePortalRequest(false) {}
+  String method;
+  String path;
+  String host;
+  String contentLength;
+  String contentType;
+  bool isCaptivePortalRequest;
+
+  // Constructor
+  HttpRequest() : isCaptivePortalRequest(false) {}
 };
 
 // Task handle for the webserver task
@@ -34,10 +34,11 @@ extern WiFiServer server;
 
 // Function declarations
 void setupWebserver();
-void webserverTask(void *pvParameters);
+void webserverTask(void* pvParameters);
 void handleClient(WiFiClient client);
 bool loadFromSPIFFS(WiFiClient client, String path);
-void sendHttpResponse(WiFiClient client, int statusCode, const char* contentType, const char* content);
+void sendHttpResponse(WiFiClient client, int statusCode, const char* contentType,
+                      const char* content);
 HttpRequest parseHttpRequest(WiFiClient& client);
 
 // API handler functions
@@ -48,4 +49,4 @@ void handleApiBeeper(void* client);
 void handleApiSettings(void* client);
 void handleApiVersion(void* client);
 
-#endif // WEBSERVER_H 
+#endif  // WEBSERVER_H

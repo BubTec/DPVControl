@@ -5,26 +5,26 @@
 
 // Include embedded files registry if available
 #ifdef __has_include
-  #if __has_include("generated/embedded_files_registry.h")
-    #include "generated/embedded_files_registry.h"
-    #define HAS_EMBEDDED_FILES
-  #endif
+#if __has_include("generated/embedded_files_registry.h")
+#include "generated/embedded_files_registry.h"
+#define HAS_EMBEDDED_FILES
+#endif
 #endif
 
 // If embedded files registry is not available, define fallback types
 #ifndef HAS_EMBEDDED_FILES
 struct EmbeddedFile {
-    const char* filename;
-    const char* content_type;
-    const uint8_t* data;
-    size_t size;
-    const char* checksum;
-    bool is_binary;
+  const char* filename;
+  const char* content_type;
+  const uint8_t* data;
+  size_t size;
+  const char* checksum;
+  bool is_binary;
 };
 
 // Fallback function that always returns nullptr
 inline const EmbeddedFile* findEmbeddedFile(const char* path) {
-    return nullptr;
+  return nullptr;
 }
 #endif
 
@@ -32,7 +32,7 @@ inline const EmbeddedFile* findEmbeddedFile(const char* path) {
 bool serveEmbeddedFile(WiFiClient client, const char* path);
 
 // Helper function to send HTTP response with embedded content
-void sendEmbeddedResponse(WiFiClient client, int statusCode, const char* contentType, 
-                         const uint8_t* data, size_t dataSize, bool isProgmem = true);
+void sendEmbeddedResponse(WiFiClient client, int statusCode, const char* contentType,
+                          const uint8_t* data, size_t dataSize, bool isProgmem = true);
 
-#endif // EMBEDDED_WEBSERVER_H 
+#endif  // EMBEDDED_WEBSERVER_H

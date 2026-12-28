@@ -7,7 +7,7 @@
 *
 * Code that mostly just logs information to serial.
 *
-*/ 
+*/
 
 // Log levels: 0 = Error, 1 = Info, 2 = Debug
 // Backward compatibility: EnableDebugLog == (logLevel >= Debug)

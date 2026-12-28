@@ -1,3 +1,5 @@
+#include "beep.h"
+
 #include "constants.h"
 #include "Blinker.h"
 #include "BlinkSequence.h"
@@ -20,24 +22,26 @@ const long PAUSE_MS = 400;
 unsigned long lastBeepTime = 0;
 unsigned long lastLeakBeepTime = 0;
 
-void turnOnFunction(){digitalWrite(PIN_BEEP, HIGH);}
+void turnOnFunction() {
+  digitalWrite(PIN_BEEP, HIGH);
+}
 
-void turnOffFunction(){digitalWrite(PIN_BEEP, LOW);}
+void turnOffFunction() {
+  digitalWrite(PIN_BEEP, LOW);
+}
 
 Blinker beepBlinker = Blinker(turnOnFunction, turnOffFunction);
 
-
-long beepDuration(char c){
-   return (c == '1') ? SHORT_BEEP_MS : LONG_BEEP_MS;
+long beepDuration(char c) {
+  return (c == '1') ? SHORT_BEEP_MS : LONG_BEEP_MS;
 }
 
 BlinkSequence beepSequence = BlinkSequence(beepBlinker, beepDuration, PAUSE_MS);
 
-
 /**
 * Perform a beep for the given time. Works asynchronously. 
 */
-void beep(long length_ms){
+void beep(long length_ms) {
   if (!getBeeperEnabled()) {
     log("Beeper disabled, ignoring beep request");
     return;
@@ -56,33 +60,32 @@ void beep(const String& sequence) {
     log("Beeper disabled, ignoring beep sequence request");
     return;
   }
-  log("beepSequence:"+sequence);
+  log("beepSequence:" + sequence);
   beepSequence.blink(sequence);
 }
 
-void beepLoop(){
+void beepLoop() {
   beepSequence.loop();
   beepBlinker.loop();
 }
-
 
 void BeepForLeak() {
   if (!getBeeperEnabled()) {
     // log("Beeper disabled, ignoring leak beep request");  // Commented out to reduce log spam
     return;
   }
-  
+
   // Enhanced leak beeping: Check both current sensors AND persistent alarm
   bool hasActiveLeak = (leakSensorFront == 1 || leakSensorBack == 1 || leakAlarmPersistent == 1);
-  
+
   if (hasActiveLeak && micros() - lastLeakBeepTime >= (10 * 1000 * 1000)) {  // Every 10 seconds
     beep("12121212");  // Always use the same pattern
-    
-    String leakMsg = "WARNING LEAK - Front: " + String(leakSensorFront) + 
-                    ", Back: " + String(leakSensorBack) + 
-                    ", Persistent: " + String(leakAlarmPersistent);
+
+    String leakMsg = "WARNING LEAK - Front: " + String(leakSensorFront) +
+                     ", Back: " + String(leakSensorBack) +
+                     ", Persistent: " + String(leakAlarmPersistent);
     log(leakMsg.c_str());
-    
+
     lastLeakBeepTime = micros();  // update the time of the last call
   }
 }
@@ -93,4 +96,3 @@ void BeepForLeak() {
 bool isBeeperActive() {
   return beepSequence.isBlinking() || beepBlinker.isBlinking();
 }
-

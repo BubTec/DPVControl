@@ -17,7 +17,7 @@ namespace flashpolicy {
 const uint32_t kMaxDeferMs = 10000;
 
 class RampDeferral {
- public:
+public:
   bool allowed(bool motorRamping, uint32_t nowMs) {
     if (!motorRamping) {
       deferring_ = false;
@@ -30,7 +30,7 @@ class RampDeferral {
     return nowMs - sinceMs_ >= kMaxDeferMs;  // Unsigned arithmetic handles millis() overflow
   }
 
- private:
+private:
   bool deferring_ = false;
   uint32_t sinceMs_ = 0;
 };

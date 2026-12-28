@@ -5,55 +5,55 @@
 
 // Settings structure for all DPV configurations
 struct DPVSettings {
-    // Motor and speed settings
-    int speedSteps;
-    int standbyDelaySeconds;
-    int batteryPowerMax;
-    float minSpeedPercent;
-    float maxSpeedRpm;
-    int speedUpTimeMs;
-    int speedDownTimeMs;
-    long maxTimeOverloadedMs;
-    
-    // Jam detection
-    float jamMin;
-    float jamDetectionThreshold;
-    
-    // Battery settings
-    int cellsInSeries;
-    
-    // LED Bar settings
-    int ledBarNum;
-    int ledBarBrightness;
-    int ledBarBrightnessSecond;
-    int ledFrequency;
-    
-    // Lamp settings (front light)
-    int lampMaxLevels;
-    int lampBrightness[10]; // Support up to 10 brightness levels
-    
-    // WiFi settings
-    char wifiSSID[32];
-    char wifiPassword[32];
+  // Motor and speed settings
+  int speedSteps;
+  int standbyDelaySeconds;
+  int batteryPowerMax;
+  float minSpeedPercent;
+  float maxSpeedRpm;
+  int speedUpTimeMs;
+  int speedDownTimeMs;
+  long maxTimeOverloadedMs;
 
-    // Home network (STA) settings
-    char staSSID[32];
-    char staPassword[64];
-    uint16_t apAutoOffMinutes;
-    bool apManualOverride;
-    
-    // Beeper setting
-    bool beeperEnabled;
-    
-    // Logging settings
-    // 0 = Error, 1 = Info, 2 = Debug
-    uint8_t logLevel;
-    // Backward compatibility flag (derived from logLevel)
-    bool debugLoggingEnabled;
-    
-    // Standby blink settings
-    int standbyBlinkStartMinutes;
-    int standbyBlinkDurationSeconds;
+  // Jam detection
+  float jamMin;
+  float jamDetectionThreshold;
+
+  // Battery settings
+  int cellsInSeries;
+
+  // LED Bar settings
+  int ledBarNum;
+  int ledBarBrightness;
+  int ledBarBrightnessSecond;
+  int ledFrequency;
+
+  // Lamp settings (front light)
+  int lampMaxLevels;
+  int lampBrightness[10];  // Support up to 10 brightness levels
+
+  // WiFi settings
+  char wifiSSID[32];
+  char wifiPassword[32];
+
+  // Home network (STA) settings
+  char staSSID[32];
+  char staPassword[64];
+  uint16_t apAutoOffMinutes;
+  bool apManualOverride;
+
+  // Beeper setting
+  bool beeperEnabled;
+
+  // Logging settings
+  // 0 = Error, 1 = Info, 2 = Debug
+  uint8_t logLevel;
+  // Backward compatibility flag (derived from logLevel)
+  bool debugLoggingEnabled;
+
+  // Standby blink settings
+  int standbyBlinkStartMinutes;
+  int standbyBlinkDurationSeconds;
 };
 
 // Default values based on your constants
@@ -97,4 +97,4 @@ uint8_t getLogLevel();
 int getStandbyBlinkStart();
 int getStandbyBlinkDuration();
 
-#endif // SETTINGS_H 
+#endif  // SETTINGS_H

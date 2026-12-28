@@ -94,4 +94,5 @@ PenaltyReturnTypeOnItsOwnLine: 200
 DerivePointerAlignment: false
 AccessModifierOffset: -2
 MaxEmptyLinesToKeep: 1
+InsertNewlineAtEOF: true
 KeepEmptyLinesAtTheStartOfBlocks: false 

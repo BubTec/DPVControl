@@ -1,3 +1,5 @@
+#include "other.h"
+
 #include "main.h"
 #include "constants.h"
 #include "beep.h"
@@ -12,7 +14,6 @@
 * For code that I did not find a better place for.
 */
 
-
 int FromTimeToTimeIntervall = 50;
 
 /**
@@ -25,10 +26,10 @@ void savePersistentLeakAlarm() {
     file.println(leakAlarmFrontPersistent);
     file.println(leakAlarmBackPersistent);
     file.close();
-    
-    String saveMsg = "Saved persistent leak alarm - Global: " + String(leakAlarmPersistent) + 
-                    ", Front: " + String(leakAlarmFrontPersistent) + 
-                    ", Back: " + String(leakAlarmBackPersistent);
+
+    String saveMsg = "Saved persistent leak alarm - Global: " + String(leakAlarmPersistent) +
+                     ", Front: " + String(leakAlarmFrontPersistent) +
+                     ", Back: " + String(leakAlarmBackPersistent);
     log(saveMsg.c_str());
   } else {
     log("ERROR: Failed to save persistent leak alarm");
@@ -59,12 +60,12 @@ void loadPersistentLeakAlarm() {
         leakAlarmBackPersistent = line3.toInt();
       }
       file.close();
-      
-      String loadMsg = "Loaded persistent leak alarm - Global: " + String(leakAlarmPersistent) + 
-                      ", Front: " + String(leakAlarmFrontPersistent) + 
-                      ", Back: " + String(leakAlarmBackPersistent);
+
+      String loadMsg = "Loaded persistent leak alarm - Global: " + String(leakAlarmPersistent) +
+                       ", Front: " + String(leakAlarmFrontPersistent) +
+                       ", Back: " + String(leakAlarmBackPersistent);
       log(loadMsg.c_str());
-      
+
       if (leakAlarmPersistent == 1) {
         log("PERSISTENT LEAK ALARM restored from file - WATER INTRUSION DETECTED!");
       }
@@ -72,7 +73,7 @@ void loadPersistentLeakAlarm() {
       log("Failed to open persistent leak alarm file");
     }
   } else {
-    leakAlarmPersistent = 0; // Default to no alarm
+    leakAlarmPersistent = 0;  // Default to no alarm
     leakAlarmFrontPersistent = 0;
     leakAlarmBackPersistent = 0;
     log("No persistent leak alarm file found - starting with clean state");
@@ -94,12 +95,13 @@ void clearPersistentLeakAlarm() {
  * Debug function to print current leak alarm states
  */
 void debugLeakAlarmStates() {
-  String debugMsg = "=== LEAK ALARM DEBUG === Current: Front=" + String(leakSensorFront) + ", Back=" + String(leakSensorBack) + 
-                   " | Persistent: Front=" + String(leakAlarmFrontPersistent) + ", Back=" + String(leakAlarmBackPersistent) + 
-                   ", Global=" + String(leakAlarmPersistent);
+  String debugMsg = "=== LEAK ALARM DEBUG === Current: Front=" + String(leakSensorFront) +
+                    ", Back=" + String(leakSensorBack) +
+                    " | Persistent: Front=" + String(leakAlarmFrontPersistent) +
+                    ", Back=" + String(leakAlarmBackPersistent) +
+                    ", Global=" + String(leakAlarmPersistent);
   log(debugMsg.c_str());
 }
-
 
 void checkForLeak() {
   // Read current sensor states
@@ -113,38 +115,41 @@ void checkForLeak() {
   // Trigger persistent alarm for specific sensors
   if (leakSensorFront && leakAlarmFrontPersistent == 0) {
     leakAlarmFrontPersistent = 1;
-    leakAlarmPersistent = 1; // Keep global for compatibility
-    savePersistentLeakAlarm(); // Save to file for persistence across reboots
-    
+    leakAlarmPersistent = 1;    // Keep global for compatibility
+    savePersistentLeakAlarm();  // Save to file for persistence across reboots
+
     String alarmMsg = "PERSISTENT FRONT LEAK ALARM TRIGGERED";
     log(alarmMsg.c_str());
   }
-  
+
   if (leakSensorBack && leakAlarmBackPersistent == 0) {
     leakAlarmBackPersistent = 1;
-    leakAlarmPersistent = 1; // Keep global for compatibility
-    savePersistentLeakAlarm(); // Save to file for persistence across reboots
-    
+    leakAlarmPersistent = 1;    // Keep global for compatibility
+    savePersistentLeakAlarm();  // Save to file for persistence across reboots
+
     String alarmMsg = "PERSISTENT BACK LEAK ALARM TRIGGERED";
     log(alarmMsg.c_str());
   }
-  
+
   // Set LED bar if any leak detected
   if ((leakSensorFront || leakSensorBack) && !isLampSequenceActive()) {
     setBarLeak();
   }
-  
+
   // Debug logging for sensor states (only when changed)
   static int lastFrontState = -1;
   static int lastBackState = -1;
   static int lastFrontPersistent = -1;
   static int lastBackPersistent = -1;
-  
-  if (leakSensorFront != lastFrontState || leakSensorBack != lastBackState || 
-      leakAlarmFrontPersistent != lastFrontPersistent || leakAlarmBackPersistent != lastBackPersistent) {
-    String sensorMsg = "Leak sensors - Front: " + String(leakSensorFront) + " (persistent: " + String(leakAlarmFrontPersistent) + "), " +
-                      "Back: " + String(leakSensorBack) + " (persistent: " + String(leakAlarmBackPersistent) + "), " +
-                      "Global persistent: " + String(leakAlarmPersistent);
+
+  if (leakSensorFront != lastFrontState || leakSensorBack != lastBackState ||
+      leakAlarmFrontPersistent != lastFrontPersistent ||
+      leakAlarmBackPersistent != lastBackPersistent) {
+    String sensorMsg = "Leak sensors - Front: " + String(leakSensorFront) +
+                       " (persistent: " + String(leakAlarmFrontPersistent) + "), " +
+                       "Back: " + String(leakSensorBack) +
+                       " (persistent: " + String(leakAlarmBackPersistent) + "), " +
+                       "Global persistent: " + String(leakAlarmPersistent);
     log(sensorMsg.c_str());
     lastFrontState = leakSensorFront;
     lastBackState = leakSensorBack;
@@ -157,7 +162,7 @@ void FromTimeToTimeExecution() {
   if (loopCount % FromTimeToTimeIntervall == 0) {
     // Enhanced leak beep that considers persistent alarm
     if (leakAlarmPersistent == 1) {
-      BeepForLeak(); // Keep beeping as long as persistent alarm is active
+      BeepForLeak();  // Keep beeping as long as persistent alarm is active
     }
     BlinkForLongStandby();
     BatteryLevelAlert();

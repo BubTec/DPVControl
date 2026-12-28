@@ -15,7 +15,7 @@
 
 // Mock client for testing
 class MockClient {
- public:
+public:
   String response;
   String method;
   String url;
@@ -26,9 +26,13 @@ class MockClient {
   void println(const char* str) { response = response + String(str) + "\n"; }
 };
 
-void setUp(void) { mockResponse = ""; }
+void setUp(void) {
+  mockResponse = "";
+}
 
-void tearDown(void) { mockResponse = ""; }
+void tearDown(void) {
+  mockResponse = "";
+}
 
 void test_api_status() {
   handleApiStatus();
@@ -49,7 +53,8 @@ void test_api_status() {
 
   // Check new uptime fields
   TEST_ASSERT_TRUE_MESSAGE(doc.containsKey("uptime"), "Missing uptime field in status API");
-  TEST_ASSERT_TRUE_MESSAGE(doc.containsKey("totalUptime"), "Missing totalUptime field in status API");
+  TEST_ASSERT_TRUE_MESSAGE(doc.containsKey("totalUptime"),
+                           "Missing totalUptime field in status API");
   TEST_ASSERT_TRUE(doc["uptime"].is<unsigned long>());
   TEST_ASSERT_TRUE(doc["totalUptime"].is<unsigned long>());
 }
@@ -157,10 +162,12 @@ void test_status_api_all_required_fields() {
   TEST_ASSERT_FALSE(error);
 
   // Required fields that frontend expects
-  const char* requiredFields[] = {"status", "uptime", "totalUptime", "motor", "lamp", "beeper", "erpm", "leftButton", "rightButton"};
+  const char* requiredFields[] = {"status", "uptime", "totalUptime", "motor",      "lamp",
+                                  "beeper", "erpm",   "leftButton",  "rightButton"};
 
   for (int i = 0; i < 9; i++) {
-    TEST_ASSERT_TRUE_MESSAGE(doc.containsKey(requiredFields[i]), ("Missing required field: " + String(requiredFields[i])).c_str());
+    TEST_ASSERT_TRUE_MESSAGE(doc.containsKey(requiredFields[i]),
+                             ("Missing required field: " + String(requiredFields[i])).c_str());
   }
 }
 
@@ -196,19 +203,21 @@ void test_api_responses_are_valid_json() {
 }
 
 class BufferClient {
- public:
+public:
   explicit BufferClient(std::vector<uint8_t> data) : data_(std::move(data)) {}
 
   bool connected() { return pos_ < data_.size(); }
   int available() { return (int)(data_.size() - pos_); }
 
   int read() {
-    if (pos_ >= data_.size()) return -1;
+    if (pos_ >= data_.size())
+      return -1;
     return data_[pos_++];
   }
 
   int read(uint8_t* buf, size_t size) {
-    if (pos_ >= data_.size()) return 0;
+    if (pos_ >= data_.size())
+      return 0;
     size_t remaining = data_.size() - pos_;
     size_t toCopy = size < remaining ? size : remaining;
     memcpy(buf, data_.data() + pos_, toCopy);
@@ -216,13 +225,13 @@ class BufferClient {
     return (int)toCopy;
   }
 
- private:
+private:
   std::vector<uint8_t> data_;
   size_t pos_ = 0;
 };
 
 class MockUpdateWriter : public ota::IUpdateWriter {
- public:
+public:
   bool begin(size_t size) override {
     (void)size;
     begun = true;
@@ -249,8 +258,7 @@ class MockUpdateWriter : public ota::IUpdateWriter {
   std::vector<uint8_t> written;
 };
 
-static std::vector<uint8_t> buildMultipart(const std::string& boundary,
-                                           const std::string& filename,
+static std::vector<uint8_t> buildMultipart(const std::string& boundary, const std::string& filename,
                                            size_t payloadBytes) {
   std::string body;
   body += "--" + boundary + "\r\n";
@@ -269,7 +277,8 @@ void test_ota_multipart_success() {
   BufferClient client(data);
   MockUpdateWriter writer;
 
-  ota::MultipartUploadResult res = ota::streamMultipartFirmwareToUpdate(client, data.size(), boundary.c_str(), writer);
+  ota::MultipartUploadResult res =
+      ota::streamMultipartFirmwareToUpdate(client, data.size(), boundary.c_str(), writer);
   TEST_ASSERT_TRUE(res.success);
   TEST_ASSERT_TRUE(writer.begun);
   TEST_ASSERT_TRUE(writer.ended);
@@ -283,7 +292,8 @@ void test_ota_reject_small_file() {
   BufferClient client(data);
   MockUpdateWriter writer;
 
-  ota::MultipartUploadResult res = ota::streamMultipartFirmwareToUpdate(client, data.size(), boundary.c_str(), writer);
+  ota::MultipartUploadResult res =
+      ota::streamMultipartFirmwareToUpdate(client, data.size(), boundary.c_str(), writer);
   TEST_ASSERT_FALSE(res.success);
   TEST_ASSERT_TRUE(writer.aborted);
 }
@@ -294,13 +304,14 @@ void test_ota_reject_wrong_extension() {
   BufferClient client(data);
   MockUpdateWriter writer;
 
-  ota::MultipartUploadResult res = ota::streamMultipartFirmwareToUpdate(client, data.size(), boundary.c_str(), writer);
+  ota::MultipartUploadResult res =
+      ota::streamMultipartFirmwareToUpdate(client, data.size(), boundary.c_str(), writer);
   TEST_ASSERT_FALSE(res.success);
   TEST_ASSERT_FALSE(writer.begun);
 }
 
-void runLedBarTests();       // test_ledbar.cpp
-void runFlashPolicyTests();  // test_flash_policy.cpp
+void runLedBarTests();        // test_ledbar.cpp
+void runFlashPolicyTests();   // test_flash_policy.cpp
 void runMotorCommandTests();  // test_motor_command.cpp
 void runVescCommandTests();   // test_vesc_command.cpp
 void runVescBridgeTests();    // test_vesc_bridge.cpp

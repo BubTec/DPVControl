@@ -12,5 +12,15 @@
     <paths>
         <dir name="src"/>
     </paths>
+    <defines>
+        <define name="PROGMEM="/>
+    </defines>
+    <exclude>
+        <path name="src/generated/"/>
+    </exclude>
+    <suppressions>
+        <!-- cppcheck mistakes our log() helper for the math function log() -->
+        <suppression symbolName="log">ignoredReturnValue</suppression>
+    </suppressions>
     <project-name>check</project-name>
 </project>

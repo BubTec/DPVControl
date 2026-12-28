@@ -23,19 +23,9 @@ int batteryLevel = 0;  // 0 to 100% state of charge.
  */
 
 // Mapping of voltage of one of our battery cells to its approximate soc.
-const VoltToSoc VOLT_TO_SOC[] = {
-  {4.18, 100},
-  {4.1, 96},
-  {3.99, 82},
-  {3.85, 68},
-  {3.77, 58},
-  {3.58, 34},
-  {3.42, 20},
-  {3.33, 14},
-  {3.21, 8},
-  {3.00, 2},
-  {2.87, 0}
-};
+const VoltToSoc VOLT_TO_SOC[] = {{4.18, 100}, {4.1, 96},  {3.99, 82}, {3.85, 68},
+                                 {3.77, 58},  {3.58, 34}, {3.42, 20}, {3.33, 14},
+                                 {3.21, 8},   {3.00, 2},  {2.87, 0}};
 const int VOLT_TO_SOC_length = sizeof(VOLT_TO_SOC) / sizeof(VOLT_TO_SOC[0]);
 
 const int MEASUREMENTS = 60;
@@ -50,12 +40,11 @@ int voltageHistoryIndex = 0;
 unsigned long lastMeasurement = 0;  // ms timestamp of last measurement
 int batteryAlerted = 0;
 
-
 void batterySetup() {
   // Clear measurement table
-  for (int i = 0; i < MEASUREMENTS; i++) voltageHistory[i] = EMPTY;
+  for (int i = 0; i < MEASUREMENTS; i++)
+    voltageHistory[i] = EMPTY;
 }
-
 
 /**
  * Read the state of the main-battery
@@ -105,16 +94,17 @@ int calculateStateOfCharge(float voltage) {
   float voltagePerCell = voltage / cellsInSeries;
   // Move along the table until we find the row where we have a lower voltage
   int i = 0;
-  while (i < VOLT_TO_SOC_length &&
-         voltagePerCell < VOLT_TO_SOC[i].volt) {
+  while (i < VOLT_TO_SOC_length && voltagePerCell < VOLT_TO_SOC[i].volt) {
     i++;
   }
 
   // We did not move along the table at all. So our voltage is above the maximum.
-  if (i == 0) return 100;
+  if (i == 0)
+    return 100;
 
   // We made it to the end without finding our voltage. So we are below the minimum.
-  if (i == VOLT_TO_SOC_length) return 0;
+  if (i == VOLT_TO_SOC_length)
+    return 0;
 
   VoltToSoc higher = VOLT_TO_SOC[i - 1];
   VoltToSoc lower = VOLT_TO_SOC[i];
@@ -125,32 +115,31 @@ int calculateStateOfCharge(float voltage) {
   return lower.soc + interpolationFactor * percentageRange;
 }
 
-
 void recordVoltage(float voltage) {
   if (millis() > lastMeasurement + MEASUREMENT_INTERVAL) {
     // log("recordVoltage(mV)", (int)(voltage*1000));
     lastMeasurement = millis();
     voltageHistory[voltageHistoryIndex] = voltage;
     // Move Index
-    voltageHistoryIndex =
-        voltageHistoryIndex == MEASUREMENTS ? 0 : voltageHistoryIndex + 1;
+    voltageHistoryIndex = voltageHistoryIndex == MEASUREMENTS ? 0 : voltageHistoryIndex + 1;
   }
 }
 
 float getAvergageVoltage() {
   float sum = 0.0;
   int count = 0;
-  
+
   // Iterate through all measurements and only sum valid ones
   for (int i = 0; i < MEASUREMENTS; i++) {
     // Check for exact match with EMPTY or close enough due to float precision
-    if (voltageHistory[i] > 0.0) { // Assume valid voltage is positive
+    if (voltageHistory[i] > 0.0) {  // Assume valid voltage is positive
       sum += voltageHistory[i];
       count++;
     }
   }
-  
-  if (count == 0) return 0.0;
+
+  if (count == 0)
+    return 0.0;
   return sum / count;
 }
 
@@ -177,7 +166,7 @@ void updateBatteryLevel(float voltage) {
 void updateBatteryDisplay(bool forceRefresh) {
   static unsigned long lastDisplayUpdateMs = 0;
   static int lastDisplayedSteps = -1;
-  const unsigned long BATTERY_DISPLAY_INTERVAL_MS = 30000; // 30 seconds
+  const unsigned long BATTERY_DISPLAY_INTERVAL_MS = 30000;  // 30 seconds
 
   // This function should be called from the main loop (Core 1)
   int steps = (batteryLevel + 5) / LedBar2_Num;

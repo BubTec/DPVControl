@@ -12,4 +12,4 @@ typedef uint32_t TickType_t;
 void vTaskDelay(TickType_t xTicksToDelay);
 void vTaskDelayUntil(TickType_t* pxPreviousWakeTime, TickType_t xTimeIncrement);
 
-#endif // FREERTOS_TASK_H 
+#endif  // FREERTOS_TASK_H

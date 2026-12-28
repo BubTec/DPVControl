@@ -8,18 +8,18 @@
 */
 class Blinker {
 public:
-    Blinker(void (*onFunction)(), void (*offFunction)());
-    void blink(long ms);
-    void loop();
-    bool isBlinking();
+  Blinker(void (*onFunction)(), void (*offFunction)());
+  void blink(long ms);
+  void loop();
+  bool isBlinking();
 
 private:
-    void (*turnOnFunction)();
-    void (*turnOffFunction)();
-    /**
+  void (*turnOnFunction)();
+  void (*turnOffFunction)();
+  /**
     * Time in ms at which we stop blinking.
     */
-    long stopAt; 
+  long stopAt;
 };
 
 #endif
