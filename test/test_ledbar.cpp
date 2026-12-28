@@ -1,5 +1,6 @@
 #include <unity.h>
 #include "../src/ledBarLogic.h"
+#include "../src/ledBarWire.h"
 
 using ledbar::ShowScheduler;
 
@@ -71,6 +72,31 @@ void test_ledbar_color_codes() {
   TEST_ASSERT_EQUAL_CHAR('C', ledbar::colorCode(0x00A0A0));
 }
 
+void test_ledbar_wire_encodes_grb_msb_first() {
+  const uint8_t grb[] = {0xFF, 0x80, 0x00};
+  uint8_t frame[ledbar::wireFrameSize(sizeof(grb))];
+  ledbar::encodeWireFrame(grb, sizeof(grb), frame);
+  const uint8_t expected[] = {0xDB, 0x6D, 0xB6, 0xD2, 0x49, 0x24, 0x92, 0x49, 0x24};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, frame + ledbar::kWireResetBytes, sizeof(expected));
+}
+
+void test_ledbar_wire_resets_at_both_ends_after_resizing() {
+  const uint8_t grb[] = {0xFF, 0xFF, 0xFF};
+  uint8_t frame[ledbar::wireFrameSize(180)];
+  memset(frame, 0xFF, sizeof(frame));  // Leftover data from a longer frame
+  ledbar::encodeWireFrame(grb, sizeof(grb), frame);
+  size_t endOfData = ledbar::kWireResetBytes + 3 * sizeof(grb);
+  size_t frameSize = ledbar::wireFrameSize(sizeof(grb));
+  TEST_ASSERT_EQUAL_UINT(0, frameSize % 4);
+  TEST_ASSERT_TRUE(frameSize - endOfData >= ledbar::kWireResetBytes);
+  for (size_t i = 0; i < ledbar::kWireResetBytes; ++i) {
+    TEST_ASSERT_EQUAL_HEX8(0, frame[i]);
+  }
+  for (size_t i = endOfData; i < frameSize; ++i) {
+    TEST_ASSERT_EQUAL_HEX8(0, frame[i]);
+  }
+}
+
 void runLedBarTests() {
   RUN_TEST(test_ledbar_first_frame_is_sent_immediately);
   RUN_TEST(test_ledbar_unchanged_frame_is_resent_periodically);
@@ -80,4 +106,6 @@ void runLedBarTests() {
   RUN_TEST(test_ledbar_refresh_survives_millis_overflow);
   RUN_TEST(test_ledbar_strip_length_matches_setting);
   RUN_TEST(test_ledbar_color_codes);
+  RUN_TEST(test_ledbar_wire_encodes_grb_msb_first);
+  RUN_TEST(test_ledbar_wire_resets_at_both_ends_after_resizing);
 }

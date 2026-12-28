@@ -6,10 +6,9 @@
 /**
  * Keeps LittleFS writes and the LED strip output apart.
  *
- * While the SPI flash is written, the cache of both cores is disabled and the RMT interrupt
- * that refills the WS2812 data stream cannot run. A strip.show() at that moment sends
- * garbage bits (wrong LED colors). Flash writers hold the guard, the LED output only sends
- * when it can take the guard without waiting and otherwise retries in the next loop.
+ * Flash writers hold the guard. The LED output starts a transfer only when it can take
+ * the guard without waiting and otherwise retries in the next loop. Once started, the
+ * LED signal is sent in one DMA transfer without depending on an interrupt to refill it.
  */
 void flashGuardInit();                    // Call once in setup() before any task is started
 bool flashGuardTryTake();                 // Non-blocking, for the LED output
