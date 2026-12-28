@@ -192,8 +192,14 @@ void setSoftMotorSpeed() {
     effectiveSpeed = -effectiveSpeed;
   }
 
-  // Use the thread-safe function to set target RPM in the VESC task
-  setVescTargetRpm(effectiveSpeed);
+  if (!setVescTargetRpm(effectiveSpeed)) {
+    currentMotorSpeed = 0.0;
+    targetMotorSpeed = 0.0;
+    remoteControlActive = false;
+    motorRamping = false;
+    standBy();
+    log("Motor target timeout; motor released");
+  }
   motorRamping = (currentMotorSpeed != targetMotorSpeed);
 
   currentMotorTime = micros();

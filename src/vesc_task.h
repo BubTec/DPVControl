@@ -32,7 +32,7 @@ void startVescTask();
 // Thread-safe access to VESC data
 VescData getVescData();
 
-// Set target RPM (thread-safe)
-void setVescTargetRpm(float rpm);
+// Motor loop only. False means the previous target expired; return to standby.
+bool setVescTargetRpm(float rpm);
 
 #endif

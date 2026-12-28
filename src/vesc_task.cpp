@@ -13,7 +13,8 @@ VescUart UART(VESC_REPLY_TIMEOUT_MS);
 // Thread-safe data storage
 SemaphoreHandle_t vescDataMutex = NULL;
 VescData protectedVescData;
-float targetRpm = 0.0;
+static portMUX_TYPE targetMux = portMUX_INITIALIZER_UNLOCKED;
+static vesccmd::TargetWatchdog target;
 
 // Task handle
 TaskHandle_t vescTaskHandle = NULL;
@@ -43,7 +44,9 @@ void updateProtectedData() {
 
 // Standstill: current 0 releases the motor and stops the output stage switching (see vescCommand.h)
 static void sendControlCommand() {
-  float rpm = targetRpm;
+  portENTER_CRITICAL(&targetMux);
+  float rpm = target.read(millis());
+  portEXIT_CRITICAL(&targetMux);
   if (vesccmd::forTargetRpm(rpm) == vesccmd::kRpm) {
     UART.setRPM(rpm);
   } else {
@@ -124,6 +127,9 @@ VescData getVescData() {
   return dataCopy;
 }
 
-void setVescTargetRpm(float rpm) {
-  targetRpm = rpm;
+bool setVescTargetRpm(float rpm) {
+  portENTER_CRITICAL(&targetMux);
+  bool accepted = target.publish(rpm, millis());
+  portEXIT_CRITICAL(&targetMux);
+  return accepted;
 }

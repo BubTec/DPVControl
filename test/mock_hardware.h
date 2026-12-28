@@ -89,7 +89,7 @@ bool mockIsInputValid(const std::string& input);
 
 // VESC Task Mocks
 VescData getVescData();
-void setVescTargetRpm(float rpm);
+bool setVescTargetRpm(float rpm);
 void startVescTask();
 
 // Helper to set mock VESC data for tests

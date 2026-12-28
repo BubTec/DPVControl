@@ -572,9 +572,10 @@ VescData getVescData() {
   return mockVescData;
 }
 
-void setVescTargetRpm(float rpm) {
+bool setVescTargetRpm(float rpm) {
   std::lock_guard<std::mutex> lock(mockMutex);
   mockVescTargetRpm = rpm;
+  return true;
 }
 
 void startVescTask() {
