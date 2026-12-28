@@ -49,7 +49,7 @@ jobs:
           key: ${{ runner.os }}-pio
 
       - name: Install PlatformIO Core
-        run: pip install --upgrade platformio
+        run: pip install platformio==6.1.19
 
       - name: Prepare Web Files
         run: |
