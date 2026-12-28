@@ -56,7 +56,6 @@ extern void setBarSpeed(int speed);                                   // From le
 extern void setLEDState(int state);                                   // From ledLamp.cpp
 extern void setBarLED(int level);                                     // From ledBar.cpp
 extern int getTotalDataPoints(String timeRange);                      // From datalog.cpp
-extern LogdataRow* getLatestDataPoints(int count, String timeRange);  // From datalog.cpp
 extern String* listSessionFiles(int* count);                          // From datalog.cpp
 extern String getCurrentSessionFile();                                // From datalog.cpp
 extern unsigned long getTotalUptime();                                // From datalog.cpp
@@ -438,7 +437,8 @@ String generateDataLoggerJson(int count, String timeRange = "recent") {
                     ", available: " + String(getTotalDataPoints(timeRange));
   log(countMsg.c_str());
 
-  LogdataRow* dataPoints = getLatestDataPoints(count, timeRange);
+  int returnedCount = count;
+  const auto dataPoints = getLatestDataPoints(returnedCount);
 
   // If no data available, return empty array
   if (!dataPoints || getTotalDataPoints(timeRange) == 0) {
@@ -448,7 +448,7 @@ String generateDataLoggerJson(int count, String timeRange = "recent") {
 
   log("Building JSON from real data");
   String json = "[";
-  int actualCount = count < getTotalDataPoints(timeRange) ? count : getTotalDataPoints(timeRange);
+  int actualCount = min(returnedCount, getTotalDataPoints(timeRange));
 
   String actualCountMsg =
       "Building JSON with " + String(actualCount) + " data points from " + timeRange + " range";

@@ -3,6 +3,7 @@
 
 #include <FS.h>
 #include <atomic>
+#include <memory>
 // Note: Using LittleFS instead of SPIFFS
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -88,10 +89,7 @@ String getNewestLogFile();
 String getLogFileContent(String filename);
 
 // Multi-level data access functions
-LogdataRow* getLatestDataPoints(int count, String timeRange = "recent");
-LogdataRow* getRecentData(int count);
-LogdataRow* getHourlyData(int count);
-LogdataRow* getHistoricalData(int count);
+std::unique_ptr<LogdataRow[]> getLatestDataPoints(int& count);
 int getTotalDataPoints(String timeRange = "recent");
 
 // Delta compression functions (simplified)

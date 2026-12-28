@@ -1155,7 +1155,9 @@ void loadCompressedData() {
 /**
  * Returns the last n data points - reads from Trip-Log if more than RAM buffer
  */
-LogdataRow* getLatestDataPoints(int count, String timeRange) {
+static std::unique_ptr<LogdataRow[]> getRecentData(int& count);
+
+std::unique_ptr<LogdataRow[]> getLatestDataPoints(int& count) {
   if (count <= totalRecentPoints) {
     // If we have enough data in RAM buffer, use it
     return getRecentData(count);
@@ -1180,14 +1182,13 @@ LogdataRow* getLatestDataPoints(int count, String timeRange) {
   }
 
   // Limit to available data
-  int actualCount = count > totalDatapoints ? totalDatapoints : count;
-
-  // Reduced from 500 to 450 to free ~4 KB of static DRAM. The device-side HTTPS
-  // firmware download (auto_update.cpp) pulls in the TLS stack, which needs the headroom;
-  // the 450-point cap is still far more than the web UI charts can meaningfully show.
-  static LogdataRow extendedResult[450];
-  if (actualCount > 450)
-    actualCount = 450;  // Safety limit
+  const int actualCount = min(500, min(count, totalDatapoints));
+  // Keep the scratch buffer only for the request so HTTPS has room for its handshake.
+  std::unique_ptr<LogdataRow[]> extendedResult(new (std::nothrow) LogdataRow[actualCount]);
+  if (!extendedResult) {
+    tripFile.close();
+    return getRecentData(count);
+  }
 
   // Read last actualCount datapoints from file
   size_t startPos = (totalDatapoints - actualCount) * sizeof(LogdataRow);
@@ -1208,13 +1209,14 @@ LogdataRow* getLatestDataPoints(int count, String timeRange) {
                        " datapoints from trip log (total: " + String(totalDatapoints) + ")";
   log(extendedMsg.c_str());
 
+  count = actualCount;
   return extendedResult;
 }
 
 /**
  * Returns Recent data (1s resolution)
  */
-LogdataRow* getRecentData(int count) {
+static std::unique_ptr<LogdataRow[]> getRecentData(int& count) {
   String requestMsg = "getRecentData called - Requested: " + String(count) +
                       ", Available: " + String(totalRecentPoints);
   log(requestMsg.c_str());
@@ -1223,10 +1225,12 @@ LogdataRow* getRecentData(int count) {
     count = totalRecentPoints;
   if (count <= 0) {
     log("No recent data points available, returning NULL");
-    return NULL;
+    return nullptr;
   }
 
-  static LogdataRow result[MAX_RECENT_POINTS];
+  std::unique_ptr<LogdataRow[]> result(new (std::nothrow) LogdataRow[count]);
+  if (!result)
+    return nullptr;
 
   int start = (recentIndex - count + MAX_RECENT_POINTS) % MAX_RECENT_POINTS;
   String startMsg =
@@ -1250,24 +1254,6 @@ LogdataRow* getRecentData(int count) {
   }
 
   return result;
-}
-
-/**
- * Legacy function - returns recent data instead
- */
-LogdataRow* getHourlyData(int count) {
-  // In the simplified system, return recent data
-  log("getHourlyData called - returning recent data instead");
-  return getRecentData(count);
-}
-
-/**
- * Legacy function - returns recent data instead
- */
-LogdataRow* getHistoricalData(int count) {
-  // In the simplified system, return recent data
-  log("getHistoricalData called - returning recent data instead");
-  return getRecentData(count);
 }
 
 /**
