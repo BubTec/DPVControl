@@ -8,6 +8,7 @@
 #include "battery.h"
 #include "settings.h"
 #include "vesc_task.h"  // Include VESC task interface
+#include "turboLogic.h"
 
 /**
 *
@@ -53,6 +54,7 @@ int currentMotorStep =
 // Goes from 1(very slow) to SPEED_STEPS(max)
 int overloadSpeedThrottle =
     NEVER;  // Either NEVER or the maximum speed setting before we would overload the battery.
+int turboReduction = 0;  // Steps the turbo is limited by after overload, reset when leaving turbo
 unsigned long currentMotorTime =
     micros();                   // Time in microseconds when we last changed the currentMotorSpeed
 double targetMotorSpeed = 0.0;  // The desired motor speed. In Percent of max-power.
@@ -204,7 +206,7 @@ void controlMotor() {
       // In reverse mode we always run with the first forward speed step
       targetMotorSpeed = minSpeedPercent;
     } else if (motorState == turbo) {
-      targetMotorSpeed = 1.0;
+      targetMotorSpeed = turbolimit::targetSpeed(turboReduction, speedSteps, minSpeedPercent);
     } else {
       targetMotorSpeed = minSpeedPercent + (static_cast<double>(currentMotorStep) - 1) /
                                                (speedSteps - 1) * (1 - minSpeedPercent);
@@ -242,10 +244,19 @@ void preventOverload() {
       }
       overLoadedSince = millis();
     } else if (millis() > overLoadedSince + getMaxTimeOverloaded()) {
-      log("Overloaded for too long. Lowering speed.");
       beep("12");
-      speedDown();
-      overloadSpeedThrottle = currentMotorStep;
+      if (motorState == turbo) {
+        // Turbo ignores the selected step, so limit the turbo itself
+        int speedSteps = getSpeedSteps();
+        turboReduction = turbolimit::reduce(turboReduction, speedSteps);
+        int step = turbolimit::limitStep(turboReduction, speedSteps);
+        log("Overloaded for too long in turbo. Turbo limited to step", step);
+        setBarSpeed(step);
+      } else {
+        log("Overloaded for too long. Lowering speed.");
+        speedDown();
+        overloadSpeedThrottle = currentMotorStep;
+      }
       overLoadedSince = millis();  // causes us to wait again
       // and if necessary, reduce speed again.
     }
@@ -273,6 +284,7 @@ void leaveCruiseMode() {
 void enterTurboMode() {
   log("enter turbo mode", 0);
   motorState = turbo;
+  turboReduction = 0;
   forceRefreshLedBar();
   setBarSpeed(getSpeedSteps());
   updateBatteryDisplay(true);
@@ -281,6 +293,7 @@ void enterTurboMode() {
 void leaveTurboMode() {
   log("leaving turbo mode", 0);
   motorState = off;
+  turboReduction = 0;
   forceRefreshLedBar();
   setBarSpeed(currentMotorStep);
   updateBatteryDisplay(true);

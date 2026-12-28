@@ -353,6 +353,7 @@ void runBatteryTests();       // test_battery.cpp
 void runStorageTests();       // test_storage.cpp
 void runWebApiTests();        // test_web_api.cpp
 void runHumidityTests();      // test_humidity.cpp
+void runTurboTests();         // test_turbo.cpp
 
 int main(int argc, char** argv) {
   UNITY_BEGIN();
@@ -383,6 +384,7 @@ int main(int argc, char** argv) {
   runStorageTests();
   runWebApiTests();
   runHumidityTests();
+  runTurboTests();
   UNITY_END();
   return 0;
 }
