@@ -130,8 +130,8 @@ function exportToCSV(data, filename) {
             (item.avgMotorCurrent || 0).toFixed(2),
             item.erpm || 0,
             ((item.dutyCycle || 0) * 100).toFixed(1),
-            (item.temperature || 0).toFixed(1),
-            (item.humidity || 0).toFixed(1),
+            item.temperature == null ? '' : item.temperature.toFixed(1),
+            item.humidity == null ? '' : item.humidity.toFixed(1),
             item.batteryLevel || 0,
             leakSensorFront,
             leakSensorBack,
@@ -640,10 +640,10 @@ function loadData() {
                 if (mosfetTemp) mosfetTemp.textContent = (latest.tempMosfet || 0).toFixed(1) + ' °C';
                 
                 const temperature = document.getElementById('temperature');
-                if (temperature) temperature.textContent = (latest.temperature || 0).toFixed(1) + ' °C';
+                if (temperature) temperature.textContent = latest.temperature == null ? '–' : latest.temperature.toFixed(1) + ' °C';
                 
                 const humidity = document.getElementById('humidity');
-                if (humidity) humidity.textContent = (latest.humidity || 0).toFixed(1) + ' %';
+                if (humidity) humidity.textContent = latest.humidity == null ? '–' : latest.humidity.toFixed(1) + ' %';
                 
                 const current = document.getElementById('current');
                 if (current) current.textContent = (latest.current || 0).toFixed(2) + ' A';

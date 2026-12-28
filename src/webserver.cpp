@@ -26,6 +26,8 @@
 #include "vesc_bridge.h"
 #include "vescBridgeLogic.h"
 #include "storage.h"
+#include "webApiLogic.h"
+#include "envLogic.h"
 
 #ifndef UNITTEST
 #include <Update.h>
@@ -70,6 +72,15 @@ WiFiServer server(80);
 
 // Flag to check if SPIFFS is mounted
 bool spiffsInitialized = false;
+
+// Ambient temperature/humidity without a valid DHT reading: empty CSV field, JSON null
+static String envCsv(float value, bool valid) {
+  return valid ? String(value, 1) : String("");
+}
+
+static String envJson(float value, bool valid) {
+  return valid ? String(value) : String("null");
+}
 
 /**
  * Generate JSON list of all available sessions sorted with newest first
@@ -275,8 +286,13 @@ String generateSessionDataJson(String sessionFile) {
         point["avgMotorCurrent"] = row.avgMotorCurrent;
         point["erpm"] = row.erpm;
         point["dutyCycle"] = row.dutyCycle;
-        point["temperature"] = row.temperature;
-        point["humidity"] = row.humidity;
+        if (env::isValidReading(row.temperature, row.humidity)) {
+          point["temperature"] = row.temperature;
+          point["humidity"] = row.humidity;
+        } else {
+          point["temperature"] = nullptr;
+          point["humidity"] = nullptr;
+        }
         point["batteryLevel"] = row.batteryLevel;
         point["leakSensorFront"] = row.leakSensorFront;          // Front sensor
         point["leakSensorBack"] = row.leakSensorBack;            // Back sensor
@@ -448,8 +464,9 @@ String generateDataLoggerJson(int count, String timeRange = "recent") {
     json += "\"avgMotorCurrent\":" + String(dataPoints[i].avgMotorCurrent) + ",";
     json += "\"erpm\":" + String(dataPoints[i].erpm) + ",";
     json += "\"dutyCycle\":" + String(dataPoints[i].dutyCycle) + ",";
-    json += "\"temperature\":" + String(dataPoints[i].temperature) + ",";
-    json += "\"humidity\":" + String(dataPoints[i].humidity) + ",";
+    bool envValid = env::isValidReading(dataPoints[i].temperature, dataPoints[i].humidity);
+    json += "\"temperature\":" + envJson(dataPoints[i].temperature, envValid) + ",";
+    json += "\"humidity\":" + envJson(dataPoints[i].humidity, envValid) + ",";
     json += "\"batteryLevel\":" + String(dataPoints[i].batteryLevel) + ",";
     json += "\"leakSensorFront\":" + String(dataPoints[i].leakSensorFront) + ",";
     json += "\"leakSensorBack\":" + String(dataPoints[i].leakSensorBack) + ",";
@@ -544,8 +561,9 @@ String generateFullTripLogJson() {
     csv += String(dataPoint.avgMotorCurrent) + ",";
     csv += String(dataPoint.erpm) + ",";
     csv += String(dataPoint.dutyCycle) + ",";
-    csv += String(dataPoint.temperature) + ",";
-    csv += String(dataPoint.humidity) + ",";
+    bool envValid = env::isValidReading(dataPoint.temperature, dataPoint.humidity);
+    csv += envCsv(dataPoint.temperature, envValid) + ",";
+    csv += envCsv(dataPoint.humidity, envValid) + ",";
     csv += String(dataPoint.batteryLevel) + ",";
     csv += String(dataPoint.leakSensorFront) + ",";
     csv += String(dataPoint.leakSensorBack) + ",";
@@ -986,8 +1004,9 @@ String generateSessionCsvData(String sessionFile) {
       csv += String(dataPoint.avgMotorCurrent, 2) + ",";
       csv += String(dataPoint.erpm) + ",";
       csv += String(dataPoint.dutyCycle * 100, 1) + ",";
-      csv += String(dataPoint.temperature, 1) + ",";
-      csv += String(dataPoint.humidity, 1) + ",";
+      bool envValid = env::isValidReading(dataPoint.temperature, dataPoint.humidity);
+      csv += envCsv(dataPoint.temperature, envValid) + ",";
+      csv += envCsv(dataPoint.humidity, envValid) + ",";
       csv += String(dataPoint.batteryLevel) + ",";
       csv += String(dataPoint.leakSensorFront) + ",";
       csv += String(dataPoint.leakSensorBack) + ",";
@@ -1089,6 +1108,7 @@ void streamSessionCsvData(WiFiClient client, String sessionFile) {
 
   LogdataRow dataPoint;
   int exportedPoints = 0;
+  int skippedPoints = 0;
   int maxPoints = 10000;  // Much higher limit since we're streaming
 
   // Stream each data point directly to client
@@ -1120,8 +1140,9 @@ void streamSessionCsvData(WiFiClient client, String sessionFile) {
       csvRow += String(dataPoint.avgMotorCurrent, 2) + ",";
       csvRow += String(dataPoint.erpm) + ",";
       csvRow += String(dataPoint.dutyCycle * 100, 1) + ",";
-      csvRow += String(dataPoint.temperature, 1) + ",";
-      csvRow += String(dataPoint.humidity, 1) + ",";
+      bool envValid = env::isValidReading(dataPoint.temperature, dataPoint.humidity);
+      csvRow += envCsv(dataPoint.temperature, envValid) + ",";
+      csvRow += envCsv(dataPoint.humidity, envValid) + ",";
       csvRow += String(dataPoint.batteryLevel) + ",";
       csvRow += String(dataPoint.leakSensorFront) + ",";
       csvRow += String(dataPoint.leakSensorBack) + ",";
@@ -1136,6 +1157,8 @@ void streamSessionCsvData(WiFiClient client, String sessionFile) {
       client.print(csvRow);
 
       exportedPoints++;
+    } else {
+      skippedPoints++;
     }
 
     // Give other tasks time and check client connection
@@ -1157,13 +1180,11 @@ void streamSessionCsvData(WiFiClient client, String sessionFile) {
 
   file.close();
 
-  // Send summary footer if truncated
-  if (exportedPoints < dataPointCount) {
-    client.print("\r\n# Note: Session truncated due to data limits\r\n");
-    client.print("# Exported " + String(exportedPoints) + " of " + String(dataPointCount) +
-                 " total points (" +
-                 String(static_cast<float>(exportedPoints) / dataPointCount * 100, 1) + "%)\r\n");
-  }
+  // Summary footer: corrupted rows and the export limit are reported separately
+  char footer[160];
+  webapi::csvFooter(footer, sizeof(footer), exportedPoints, skippedPoints,
+                    static_cast<int>(dataPointCount), maxPoints);
+  client.print(footer);
 
   String resultMsg = "Completed streaming CSV for " + sessionFile + " with " +
                      String(exportedPoints) + "/" + String(dataPointCount) + " points";
@@ -1469,13 +1490,9 @@ void handleClient(WiFiClient client) {
 
     // Add environmental sensor data
     TempAndHumidity envData = dhtSensor.getTempAndHumidity();
-    if (!isnan(envData.temperature) && !isnan(envData.humidity)) {
-      json += ",\"temperature\":" + String(envData.temperature);
-      json += ",\"humidity\":" + String(envData.humidity);
-    } else {
-      json += ",\"temperature\":22.0";
-      json += ",\"humidity\":50.0";
-    }
+    bool envValid = env::isValidReading(envData.temperature, envData.humidity);
+    json += ",\"temperature\":" + envJson(envData.temperature, envValid);
+    json += ",\"humidity\":" + envJson(envData.humidity, envValid);
 
     // Add battery level
     json += ",\"batteryLevel\":" + String(batteryLevel);
@@ -2120,6 +2137,12 @@ void handleClient(WiFiClient client) {
     String beeperMsg =
         "Beeper setting updated: " + String(getBeeperEnabled() ? "enabled" : "disabled");
     log(beeperMsg.c_str());
+
+  } else if (webapi::isApiPath(path.c_str())) {
+    // Unknown API endpoint or wrong method
+    log(("Unknown API request: " + method + " " + path).c_str());
+    webapi::Reply reply = webapi::notFoundReply();
+    sendHttpResponse(client, reply.status, "application/json", reply.body);
 
   } else if (path == "/generate_204" || path == "/ncsi.txt" || path == "/connecttest.txt" ||
              path == "/redirect" || path == "/hotspot-detect.html" ||

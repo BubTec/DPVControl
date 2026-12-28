@@ -1,8 +1,12 @@
 openapi: 3.0.0
 info:
   title: DPVControl API
-  description: API for controlling and monitoring the Diver Propulsion Vehicle (DPV)
-  version: 1.6.0
+  description: |
+    API for controlling and monitoring the Diver Propulsion Vehicle (DPV).
+    Every unknown /api/ path (or a path with an unsupported method) answers
+    404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
+    captive portal at http://4.3.2.1/.
+  version: 1.7.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -25,8 +29,6 @@ tags:
     description: Device configuration
   - name: Control
     description: Motor and lamp control
-  - name: Trip Log
-    description: Historical trip data
   - name: Update
     description: Firmware update endpoints
 
@@ -127,11 +129,15 @@ paths:
                     example: 0.75
                   temperature:
                     type: number
-                    description: Ambient temperature in Celsius from DHT sensor
+                    nullable: true
+                    description: Ambient temperature in Celsius from DHT sensor, null if the reading failed
                     example: 22.5
                   humidity:
                     type: number
-                    description: Ambient humidity percentage from DHT sensor
+                    nullable: true
+                    minimum: 0
+                    maximum: 100
+                    description: Ambient relative humidity in percent from DHT sensor, null if the reading failed
                     example: 65.2
                   beeperActive:
                     type: boolean
@@ -254,24 +260,6 @@ paths:
                   rightButton: 0
                   beeperEnabled: 1
                   totalUptime: 5649
-
-  /api/trip-log:
-    get:
-      tags:
-        - Trip Log
-      summary: Download complete trip log
-      description: |
-        Download the complete trip log as JSON containing all recorded data points.
-        This can be a large file depending on the logging duration.
-      responses:
-        '200':
-          description: Complete trip log data
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DataPoint'
 
   /api/settings:
     get:
@@ -461,68 +449,87 @@ paths:
                   splitInfo: "02"
                   isCurrent: false
 
-  /api/session-data:
+  /api/sessions/{filename}/data:
     get:
       tags:
         - Data
-      summary: Get data from specific session
+      summary: Get chart data of a session
       description: |
-        Retrieve sensor data from a specific session file.
-        Limited to 500 data points to prevent memory issues.
+        Returns the data points of one session file as JSON, thinned out to at most 500 points
+        (about one point per 3 seconds) for charts. Corrupted rows are skipped.
+        Ambient temperature and humidity are null while the DHT sensor had no valid reading.
       parameters:
-        - name: session
-          in: query
-          description: Session filename to retrieve data from
-          required: true
-          schema:
-            type: string
-          example: "session_0003.bin"
+        - $ref: '#/components/parameters/SessionFilename'
       responses:
         '200':
-          description: Array of sensor data points from the session
+          description: |
+            Session data. For a missing file the status is also 200 and meta.error is set.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DataPoint'
-        '400':
-          description: Missing session parameter
-          content:
-            text/plain:
-              schema:
-                type: string
-                example: "Missing session parameter"
+                type: object
+                properties:
+                  meta:
+                    type: object
+                    properties:
+                      realStartTimestamp:
+                        type: integer
+                        description: millis() of the first row
+                      realEndTimestamp:
+                        type: integer
+                        description: millis() of the last row
+                      realDurationSeconds:
+                        type: integer
+                      totalDatapoints:
+                        type: integer
+                        minimum: 0
+                      chartDatapoints:
+                        type: integer
+                        minimum: 0
+                      skipInterval:
+                        type: integer
+                        minimum: 1
+                      error:
+                        type: string
+                        enum: ["File not found", "Cannot open file"]
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DataPoint'
+              examples:
+                found:
+                  value:
+                    meta:
+                      realStartTimestamp: 12000
+                      realEndTimestamp: 1800000
+                      realDurationSeconds: 1788
+                      totalDatapoints: 229
+                      chartDatapoints: 500
+                      skipInterval: 1
+                    data: []
+                missing:
+                  value:
+                    data: []
+                    meta:
+                      error: "File not found"
 
-  /api/session-csv:
+  /api/sessions/{filename}/csv:
     get:
       tags:
         - Data
-      summary: Get CSV data from specific session (streaming)
+      summary: Download a session as CSV (streaming)
       description: |
-        Retrieve sensor data from a specific session file in CSV format 
-        with Windows line endings (CRLF) for better Excel compatibility.
-        Uses streaming technology to handle sessions of any size without ESP32 memory limitations.
-        Total Uptime (s) is used as the primary time reference instead of absolute timestamps.
-        
-        For large sessions (>100 data points), data is streamed directly to prevent memory overflow.
-        Maximum export limit: 10,000 data points per session.
+        Streams all rows of one session file as CSV with CRLF line endings (max. 10,000 rows).
+        "Total Uptime (s)" is the time reference. Corrupted rows are skipped; the number of
+        skipped rows is reported in a trailing comment line. Ambient temperature and humidity
+        are empty fields while the DHT sensor had no valid reading.
+        The current session can be downloaded as soon as its first row has been written.
       parameters:
-        - name: session
-          in: query
-          description: Session filename to retrieve CSV data from
-          required: true
-          schema:
-            type: string
-          example: "session_0003.bin"
+        - $ref: '#/components/parameters/SessionFilename'
       responses:
         '200':
-          description: CSV data from the session with streaming download headers
+          description: CSV data
           headers:
-            Content-Type:
-              schema:
-                type: string
-                example: "text/csv"
             Content-Disposition:
               schema:
                 type: string
@@ -531,20 +538,12 @@ paths:
             text/csv:
               schema:
                 type: string
-                description: |
-                  CSV format with columns:
-                  Total Uptime (s), Motor Temperature (degC), MOSFET Temperature (degC), 
-                  Battery Voltage (V), Input Current (A), Motor Current (A), RPM, 
-                  Duty Cycle (%), Ambient Temperature (degC), Humidity (%), 
-                  Battery Level (%), Leak Sensor State, LED State
-                  
-                  Data is streamed row by row to handle large sessions efficiently.
               example: |
-                Total Uptime (s),Motor Temperature (degC),MOSFET Temperature (degC),Battery Voltage (V),Input Current (A),Motor Current (A),RPM,Duty Cycle (%),Ambient Temperature (degC),Humidity (%),Battery Level (%),Leak Sensor State,LED State
-                12.7,25.5,25.3,49.995,0.00,0.00,0,0.000,16.7,40.8,65,0,0
-                27.8,25.4,29.1,50.573,11.03,19.67,1250,0.673,16.7,40.8,65,0,0
+                Total Uptime (s),Motor Temperature (degC),MOSFET Temperature (degC),Battery Voltage (V),Input Current (A),Motor Current (A),eRPM,Duty Cycle (%),Ambient Temperature (degC),Humidity (%),Battery Level (%),Leak Sensor Front,Leak Sensor Back,Leak Alarm Persistent,LED Brightness (%),Left Button,Right Button,Beeper Enabled,Beeper Active
+                71187.0,21.7,16.3,49.38334,0.00,0.00,0.00,0.0,,,61,0,0,0,0,0,0,1,0
+                71207.0,21.2,18.0,49.38002,1.52,6.22,4087.00,32.0,15.6,49.0,61,0,0,0,0,0,1,1,0
         '404':
-          description: Session file not found
+          description: Session file not found (not yet written or deleted)
           content:
             text/plain:
               schema:
@@ -864,6 +863,26 @@ paths:
                 message: "Back sensor leak alarm cleared"
 
 components:
+  parameters:
+    SessionFilename:
+      name: filename
+      in: path
+      required: true
+      description: Session file name as returned by /api/sessions
+      schema:
+        type: string
+        pattern: '^session_[0-9]{4}(-[0-9]{2})?\.bin$'
+      example: "session_0003.bin"
+  responses:
+    UnknownApiEndpoint:
+      description: Unknown /api/ path or unsupported method
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponse'
+          example:
+            success: false
+            error: "Unknown API endpoint"
   schemas:
     SystemStatus:
       type: object
@@ -960,12 +979,16 @@ components:
         temperature:
           type: number
           format: float
-          description: Ambient temperature in Celsius
+          nullable: true
+          description: Ambient temperature in Celsius, null without a valid DHT reading
           example: 22.5
         humidity:
           type: number
           format: float
-          description: Ambient humidity as percentage
+          nullable: true
+          minimum: 0
+          maximum: 100
+          description: Ambient relative humidity in percent, null without a valid DHT reading
           example: 65.2
         batteryLevel:
           type: integer
@@ -1222,6 +1245,9 @@ components:
         message:
           type: string
           description: Optional message with additional information
+        error:
+          type: string
+          description: Error description if success is false
       required:
         - success
 

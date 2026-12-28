@@ -13,6 +13,7 @@
 #include "flash_guard.h"
 #include "flashWritePolicy.h"
 #include "storage.h"
+#include "envLogic.h"
 
 // External variables
 extern int LED_State;         // From ledLamp.cpp
@@ -206,6 +207,7 @@ File tripLogFile;
 unsigned long lastFastLog = 0;  // Last time fast sensors were logged
 unsigned long lastSlowLog = 0;  // Last time slow sensors were logged
 LogdataRow lastSlowData;        // Cache for slow-changing data
+bool slowDataValid = false;     // lastSlowData holds a valid DHT reading
 
 bool isDataloggerRunning = false;
 volatile bool sessionLogWriteOk = true;  // Last session write succeeded (read by the webserver)
@@ -604,12 +606,16 @@ LogdataRow createOptimizedDatapoint(unsigned long currentTime) {
   // Check if we need to update slow-changing data (30s interval)
   bool updateSlowData = (currentTime - lastSlowLog >= DATALOG_INTERVAL_SLOW);
 
-  if (updateSlowData) {
-    // Update truly slow-changing environmental data only
+  if (updateSlowData || !slowDataValid) {
+    // Update truly slow-changing environmental data only. A failed reading is stored as NaN
+    // (exported as empty/null) and retried at the next fast interval.
     TempAndHumidity dhtData = dhtSensor.getTempAndHumidity();
-    lastSlowData.temperature = isnan(dhtData.temperature) ? 0.0 : dhtData.temperature;
-    lastSlowData.humidity = isnan(dhtData.humidity) ? 0.0 : dhtData.humidity;
-    lastSlowLog = currentTime;
+    slowDataValid = env::isValidReading(dhtData.temperature, dhtData.humidity);
+    lastSlowData.temperature = slowDataValid ? dhtData.temperature : NAN;
+    lastSlowData.humidity = slowDataValid ? dhtData.humidity : NAN;
+    if (slowDataValid) {
+      lastSlowLog = currentTime;
+    }
   }
 
   // Use cached slow data for truly slow-changing environmental data
@@ -1413,9 +1419,9 @@ bool shouldSaveDatapoint(const LogdataRow& newData, const LogdataRow& lastData) 
     return true;
   if (abs(newData.dutyCycle - lastData.dutyCycle) > DUTY_THRESHOLD)
     return true;
-  if (abs(newData.temperature - lastData.temperature) > TEMP_THRESHOLD)
+  if (env::changed(newData.temperature, lastData.temperature, TEMP_THRESHOLD))
     return true;
-  if (abs(newData.humidity - lastData.humidity) > HUMIDITY_THRESHOLD)
+  if (env::changed(newData.humidity, lastData.humidity, HUMIDITY_THRESHOLD))
     return true;
 
   // Check discrete values
