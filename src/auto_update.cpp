@@ -1,12 +1,10 @@
 // Copyright 2025 BubTec
 #include "auto_update.h"
+#include "ota_trust_roots.h"
 
 #include <WiFi.h>
 #include <esp_http_client.h>
 #include <time.h>
-
-// Arduino also ships a header named esp_crt_bundle.h; use the ESP-IDF SDK bundle.
-extern "C" esp_err_t esp_crt_bundle_attach(void* config);
 
 namespace autoupdate {
 namespace {
@@ -98,7 +96,7 @@ bool downloadFirmwareToUpdate(const String& url, ota::IUpdateWriter& writer, Str
   config.url = url.c_str();
   config.timeout_ms = 12000;
   config.disable_auto_redirect = true;
-  config.crt_bundle_attach = esp_crt_bundle_attach;
+  config.cert_pem = kReleaseTrustRoots;
   config.event_handler = captureLocation;
   config.user_data = &location;
   esp_http_client_handle_t http = esp_http_client_init(&config);
