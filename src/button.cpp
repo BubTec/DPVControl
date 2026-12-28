@@ -110,6 +110,10 @@ void performActions() {
     if (leftButton.clicks == 2 || rightButton.clicks == 2) {
       wakeUp();
     }
+    // Any single press restarts the standby blink (SOS) timer without waking the motor.
+    if (leftButtonState == PRESSED || rightButtonState == PRESSED) {
+      lastActionTime = micros();
+    }
   } else if (motorState == cruise) {
     if (leftButton.changed || rightButton.changed) {
       leaveCruiseMode();
