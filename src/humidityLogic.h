@@ -14,16 +14,16 @@
  */
 namespace humidity {
 
-const int kDefaultWarnPercent = 70;           // 15 points above the highest value seen in use
-const int kDefaultDelaySeconds = 300;         // About 10 readings at the 30 s DHT interval
-const int kMinWarnPercent = 50;               // 0 disables the warning
+const int kDefaultWarnPercent = 70;    // 15 points above the highest value seen in use
+const int kDefaultDelaySeconds = 300;  // About 10 readings at the 30 s DHT interval
+const int kMinWarnPercent = 50;        // 0 disables the warning
 const int kMaxWarnPercent = 95;
 const int kMinDelaySeconds = 60;
 const int kMaxDelaySeconds = 1800;
 const float kHysteresisPercent = 8.0f;
-const uint32_t kStartupIgnoreMs = 180000;     // The DHT22 settles after power-on
-const float kMaxJumpPercent = 20.0f;          // Larger single-step jumps need confirmation
-const uint32_t kBlinkHalfPeriodMs = 500;      // 1 Hz blinking on the LED bar
+const uint32_t kStartupIgnoreMs = 180000;  // The DHT22 settles after power-on
+const float kMaxJumpPercent = 20.0f;       // Larger single-step jumps need confirmation
+const uint32_t kBlinkHalfPeriodMs = 500;   // 1 Hz blinking on the LED bar
 
 inline bool isValidWarnPercent(int percent) {
   return percent == 0 || (percent >= kMinWarnPercent && percent <= kMaxWarnPercent);
@@ -51,8 +51,11 @@ public:
       return;
     if (!acceptReading(humidityPercent))
       return;
-    if (nowMs < kStartupIgnoreMs)
-      return;
+    if (!startupDone_) {
+      if (nowMs < kStartupIgnoreMs)
+        return;
+      startupDone_ = true;  // Only after boot, not again after the millis() overflow
+    }
 
     float warnLevel = static_cast<float>(warnPercent);
     if (!active_) {
@@ -114,6 +117,7 @@ private:
     return false;
   }
 
+  bool startupDone_ = false;
   bool active_ = false;
   Since aboveSince_ = {false, 0};
   Since belowSince_ = {false, 0};

@@ -74,12 +74,13 @@ void handleApiBeeper() {
 }
 
 void handleApiSettings() {
-  mockResponse = "{\"motorEnabled\":true,\"lampEnabled\":true,\"beeperEnabled\":true," +
-                 String("\"motorDuration\":30,\"lampDuration\":15,\"beeperDuration\":5,") +
-                 String(
-                     "\"staSSID\":\"\",\"staPassword\":\"\",\"apAutoOffMinutes\":0,"
-                     "\"apManualOverride\":false,") +
-                 String("\"logLevel\":1,\"humidityWarnPercent\":70,\"humidityWarnDelaySeconds\":300}");
+  mockResponse =
+      "{\"motorEnabled\":true,\"lampEnabled\":true,\"beeperEnabled\":true," +
+      String("\"motorDuration\":30,\"lampDuration\":15,\"beeperDuration\":5,") +
+      String(
+          "\"staSSID\":\"\",\"staPassword\":\"\",\"apAutoOffMinutes\":0,"
+          "\"apManualOverride\":false,") +
+      String("\"logLevel\":1,\"humidityWarnPercent\":70,\"humidityWarnDelaySeconds\":300}");
 }
 
 void handleApiVersion() {

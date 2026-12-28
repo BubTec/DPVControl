@@ -60,6 +60,26 @@ void storageRemoveLegacyWebFiles() {
   }
 }
 
+static storage::SessionScan scanSessions(const char* currentSession) {
+  storage::SessionScan scan(currentSession);
+  File root = LittleFS.open("/datalog");
+  if (!root || !root.isDirectory())
+    return scan;
+  File file = root.openNextFile();
+  while (file) {
+    if (!file.isDirectory())
+      scan.add(file.name());
+    file.close();
+    file = root.openNextFile();
+  }
+  root.close();
+  return scan;
+}
+
+String storageNewestSession() {
+  return String(scanSessions(nullptr).newest());
+}
+
 bool storageEnsureFree(const String& currentSession, size_t minBytes) {
   size_t totalBytes = storageTotalBytes();
   if (totalBytes == 0)
@@ -69,17 +89,11 @@ bool storageEnsureFree(const String& currentSession, size_t minBytes) {
     if (storage::bytesToFree(totalBytes, storageUsedBytes(), storage::kReserveBytes) == 0)
       return true;
 
-    int count = 0;
-    String* files = listSessionFiles(&count);
-    const char* names[100];
-    for (int i = 0; i < count && i < 100; i++) {
-      names[i] = files[i].c_str();
-    }
-    int oldest = storage::oldestDeletableSession(names, count, currentSession.c_str());
-    if (oldest < 0)
+    storage::SessionScan scan = scanSessions(currentSession.c_str());
+    if (scan.oldestDeletable()[0] == '\0')
       break;  // Only the current session is left
 
-    String path = "/datalog/" + String(storage::baseName(names[oldest]));
+    String path = "/datalog/" + String(scan.oldestDeletable());
     if (!LittleFS.remove(path)) {
       log(("Failed to delete old session: " + path).c_str());
       break;

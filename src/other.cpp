@@ -11,6 +11,7 @@
 #include "settings.h"
 #include "datalog.h"  // For getLatestEnvSample()
 #include "humidityLogic.h"
+#include <atomic>
 #include <LittleFS.h>  // For persistent leak alarm storage
 
 /**
@@ -162,16 +163,15 @@ void checkForLeak() {
 }
 
 static humidity::Warning humidityWarning;
-static volatile bool humidityWarningActive = false;
+static std::atomic<bool> humidityWarningActive(false);
 
 bool isHumidityWarningActive() {
-  return humidityWarningActive;
+  return humidityWarningActive.load();
 }
 
 void checkHumidity() {
   static uint32_t lastSequence = 0;
   static bool shown = false;
-  static bool lastPhase = false;
 
   EnvSample sample = getLatestEnvSample();
   if (sample.sequence != lastSequence) {
@@ -189,7 +189,8 @@ void checkHumidity() {
 
   // A real leak (steady blue) and the lamp level display have priority
   bool leakShown = leakSensorFront || leakSensorBack;
-  if (humidityWarningActive && !leakShown && !isLampSequenceActive()) {
+  if (humidityWarningActive.load() && !leakShown && !isLampSequenceActive()) {
+    static bool lastPhase = false;
     bool phase = humidity::blinkOn(millis());
     if (!shown || phase != lastPhase) {
       setBarHumidityWarning(phase);

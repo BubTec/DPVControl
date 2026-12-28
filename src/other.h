@@ -14,7 +14,7 @@
 */
 
 void checkForLeak();
-void checkHumidity();             // Tail humidity warning, main loop only (drives the LED bar)
+void checkHumidity();            // Tail humidity warning, main loop only (drives the LED bar)
 bool isHumidityWarningActive();  // Safe to call from any task
 void FromTimeToTimeExecution();
 

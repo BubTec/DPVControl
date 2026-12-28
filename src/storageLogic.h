@@ -60,35 +60,48 @@ inline long sessionOrderKey(const char* name) {
 }
 
 /**
- * Index of the oldest session file in names[] that is not the current session, -1 if none.
+ * Finds the oldest deletable and the newest session while iterating a directory once, so there is
+ * no limit on the number of files and no shared list buffer.
  */
-inline int oldestDeletableSession(const char* const names[], int count, const char* current) {
-  const char* currentBase = current ? baseName(current) : "";
-  int oldest = -1;
-  for (int i = 0; i < count; i++) {
-    if (!isSessionFile(names[i]))
-      continue;
-    if (strcmp(baseName(names[i]), currentBase) == 0)
-      continue;
-    if (oldest < 0 || sessionOrderKey(names[i]) < sessionOrderKey(names[oldest]))
-      oldest = i;
+class SessionScan {
+public:
+  explicit SessionScan(const char* current) {
+    copy(currentBase_, current ? baseName(current) : "");
   }
-  return oldest;
-}
 
-/**
- * Index of the newest session file in names[], -1 if none.
- */
-inline int newestSession(const char* const names[], int count) {
-  int newest = -1;
-  for (int i = 0; i < count; i++) {
-    if (!isSessionFile(names[i]))
-      continue;
-    if (newest < 0 || sessionOrderKey(names[i]) > sessionOrderKey(names[newest]))
-      newest = i;
+  void add(const char* name) {
+    if (!isSessionFile(name))
+      return;
+    const char* base = baseName(name);
+    if (strlen(base) >= kNameSize)
+      return;
+    long key = sessionOrderKey(base);
+    if (newest_[0] == '\0' || key > newestKey_) {
+      copy(newest_, base);
+      newestKey_ = key;
+    }
+    if (strcmp(base, currentBase_) != 0 && (oldest_[0] == '\0' || key < oldestKey_)) {
+      copy(oldest_, base);
+      oldestKey_ = key;
+    }
   }
-  return newest;
-}
+
+  // Base names, "" if none
+  const char* oldestDeletable() const { return oldest_; }
+  const char* newest() const { return newest_; }
+
+private:
+  static const size_t kNameSize = 40;
+  static void copy(char* dst, const char* src) {
+    strncpy(dst, src, kNameSize - 1);
+    dst[kNameSize - 1] = '\0';
+  }
+  char currentBase_[kNameSize] = {0};
+  char oldest_[kNameSize] = {0};
+  char newest_[kNameSize] = {0};
+  long oldestKey_ = 0;
+  long newestKey_ = 0;
+};
 
 const unsigned long kMaxPlausibleUptimeS = 315360000UL;  // 10 years
 

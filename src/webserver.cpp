@@ -111,7 +111,7 @@ String generateSessionListJson() {
   }
 
   // If current session is not in the list (file not yet created), add it
-  if (!currentSessionInList && currentSession.length() > 0) {
+  if (!currentSessionInList && currentSession.length() > 0 && count < 100) {
     // Shift all sessions down by one
     for (int i = count; i > 0; i--) {
       sessions[i] = sessions[i - 1];
@@ -1477,7 +1477,7 @@ void handleClient(WiFiClient client) {
     json +=
         "\"leakAlarmBackPersistent\":" + String(leakAlarmBackPersistent == 1 ? "true" : "false") +
         ",";
-    json += "\"loggingActive\":" + String(sessionLogWriteOk ? "true" : "false") + ",";
+    json += "\"loggingActive\":" + String(sessionLogWriteOk.load() ? "true" : "false") + ",";
     json += "\"storageTotalBytes\":" + String(storageTotalBytes()) + ",";
     json += "\"storageUsedBytes\":" + String(storageUsedBytes()) + ",";
 
@@ -1509,7 +1509,7 @@ void handleClient(WiFiClient client) {
     json += ",\"humidityWarning\":" + String(isHumidityWarningActive() ? "true" : "false");
 
     // Add battery level
-    json += ",\"batteryLevel\":" + String(batteryLevel);
+    json += ",\"batteryLevel\":" + String(batteryLevel.load());
 
     // WiFi status fields
     json += ",\"wifiMode\":\"" + getWifiModeString() + "\"";

@@ -43,6 +43,21 @@ void test_humidity_warns_after_delay() {
   TEST_ASSERT_TRUE(w.active());
 }
 
+void test_humidity_works_across_millis_overflow() {
+  // After 49.7 days millis() wraps to 0: no new 3 min startup pause
+  Warning w;
+  const uint32_t beforeWrap = 0xFFFFFFFFUL - 200000UL + 1;  // Wraps 200 s later
+  w.update(kStart, 55.0, true, kWarn, kDelay);
+  w.update(beforeWrap, 72.0, true, kWarn, kDelay);
+  uint32_t t = beforeWrap;
+  for (int i = 0; i < 11; i++) {
+    t += kStep;
+    w.update(t, 72.0, true, kWarn, kDelay);
+  }
+  TEST_ASSERT_TRUE(t < kStart);
+  TEST_ASSERT_TRUE(w.active());
+}
+
 void test_humidity_short_peak_does_not_warn() {
   Warning w;
   uint32_t t = feed(w, kStart, 0, 60.0);
@@ -137,6 +152,7 @@ void test_humidity_blink_phase() {
 void runHumidityTests() {
   RUN_TEST(test_humidity_normal_ride_never_warns);
   RUN_TEST(test_humidity_warns_after_delay);
+  RUN_TEST(test_humidity_works_across_millis_overflow);
   RUN_TEST(test_humidity_short_peak_does_not_warn);
   RUN_TEST(test_humidity_ignored_during_startup);
   RUN_TEST(test_humidity_hysteresis_and_clear_delay);

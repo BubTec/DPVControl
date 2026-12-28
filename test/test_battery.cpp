@@ -114,7 +114,18 @@ void test_battery_level_regen_counts_as_load() {
   TEST_ASSERT_EQUAL_INT(45, filter.update(60, -3.0, 1000 + battery::kRiseIntervalMs));
 }
 
+void test_battery_history_empty_until_valid_voltage() {
+  // updateBatteryLevel() skips the filter while empty, so it never starts at 0 %
+  battery::VoltageHistory<60> history;
+  TEST_ASSERT_TRUE(history.empty());
+  history.record(0.0);
+  TEST_ASSERT_TRUE(history.empty());
+  history.record(51.2);
+  TEST_ASSERT_FALSE(history.empty());
+}
+
 void runBatteryTests() {
+  RUN_TEST(test_battery_history_empty_until_valid_voltage);
   RUN_TEST(test_battery_level_starts_with_raw_value);
   RUN_TEST(test_battery_level_follows_drops_immediately);
   RUN_TEST(test_battery_level_does_not_jump_up_after_release);

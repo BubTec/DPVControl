@@ -77,6 +77,9 @@ public:
     return count == 0 ? 0.0 : sum / count;
   }
 
+  // True until the first valid (positive) value was recorded.
+  bool empty() const { return average() <= 0.0; }
+
   int index() const { return index_; }
 
 private:
@@ -84,8 +87,8 @@ private:
   int index_;
 };
 
-const float kRestCurrentA = 1.5f;          // Below this input current the voltage is a rest voltage
-const uint32_t kRiseIntervalMs = 30000;    // The shown level rises at most 1 % per interval
+const float kRestCurrentA = 1.5f;        // Below this input current the voltage is a rest voltage
+const uint32_t kRiseIntervalMs = 30000;  // The shown level rises at most 1 % per interval
 
 /**
  * Smooths the shown state of charge without ever showing more than the voltage based value.

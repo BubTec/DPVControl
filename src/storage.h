@@ -11,6 +11,9 @@ void storageRemoveLegacyWebFiles();
 // Returns true if there is room for at least minBytes afterwards.
 bool storageEnsureFree(const String& currentSession, size_t minBytes);
 
+// Base name of the newest session file in /datalog ("" if none), no limit on the file count.
+String storageNewestSession();
+
 size_t storageTotalBytes();
 size_t storageUsedBytes();
 

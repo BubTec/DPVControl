@@ -80,7 +80,7 @@ void logVehicleState() {
 
     Serial.println("---");
     Serial.print("bat lvl: ");
-    Serial.println(batteryLevel);  // test battery level
+    Serial.println(batteryLevel.load());  // test battery level
     Serial.println("up " + uptime_formatter::getUptime());
     Serial.print("eRPM: ");
     Serial.println(vescData.rpm);

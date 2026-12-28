@@ -178,7 +178,7 @@ static void showRegularState() {
   } else {
     setBarSpeed(currentMotorStep);
   }
-  int steps = (batteryLevel + 5) / LedBar2_Num;
+  int steps = (batteryLevel.load() + 5) / LedBar2_Num;
   steps = constrain(steps, 0, LedBar2_Num);
   setBarBattery(steps);
 }

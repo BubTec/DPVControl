@@ -12,7 +12,7 @@
  */
 
 // Battery
-int batteryLevel = 0;  // 0 to 100% state of charge.
+std::atomic<int> batteryLevel(0);  // 0 to 100% state of charge.
 
 /*
  * CONSTANTS
@@ -37,12 +37,13 @@ void batterySetup() {
  * Read the state of the main-battery
  */
 void outputBatteryInfo() {
-  log("battery info", batteryLevel);
-  if (batteryLevel < 10) {
+  int level = batteryLevel.load();
+  log("battery info", level);
+  if (level < 10) {
     beep("1");
   } else {
     // Determine how many full 10% steps have been reached
-    int steps = (batteryLevel + 5) / 10;
+    int steps = (level + 5) / 10;
     steps = constrain(steps, 0, 10);
 
     // Generate a string with '1' for each full 10% step
@@ -59,19 +60,20 @@ void outputBatteryInfo() {
 }
 
 void BatteryLevelAlert() {
-  if (batteryLevel <= 30 && batteryLevel >= 21 && batteryAlerted != 30) {
+  int level = batteryLevel.load();  // One snapshot, the VESC task updates it
+  if (level <= 30 && level >= 21 && batteryAlerted != 30) {
     beep("222");  // Three long beeps at 30%
-    log("BatteryAlert", batteryLevel, true);
+    log("BatteryAlert", level, true);
     batteryAlerted = 30;  // Sets the status to 30%
 
-  } else if (batteryLevel <= 20 && batteryLevel >= 11 && batteryAlerted != 20) {
+  } else if (level <= 20 && level >= 11 && batteryAlerted != 20) {
     beep("22");  // Beep twice at 20%
-    log("BatteryAlert", batteryLevel, true);
+    log("BatteryAlert", level, true);
     batteryAlerted = 20;  // Sets the status to 20%
 
-  } else if (batteryLevel <= 10 && batteryAlerted != 10) {
+  } else if (level <= 10 && batteryAlerted != 10) {
     beep("2");  // One beep at 10%
-    log("BatteryAlert", batteryLevel, true);
+    log("BatteryAlert", level, true);
     batteryAlerted = 10;  // Sets the status to 10%
   }
 }
@@ -81,7 +83,10 @@ int calculateStateOfCharge(float voltage) {
 }
 
 void recordVoltage(float voltage) {
-  if (millis() > lastMeasurement + MEASUREMENT_INTERVAL) {
+  if (voltage <= 0.0)
+    return;  // No valid reading
+  // The first reading is taken at once, so the level is known right after boot
+  if (voltageHistory.empty() || millis() - lastMeasurement >= MEASUREMENT_INTERVAL) {
     lastMeasurement = millis();
     voltageHistory.record(voltage);
   }
@@ -106,8 +111,10 @@ float getBatteryVoltage() {
 
 void updateBatteryLevel(float voltage, float inputCurrent) {
   recordVoltage(voltage);
-  batteryLevel = levelFilter.update(calculateStateOfCharge(getAvergageVoltage()), inputCurrent,
-                                    millis());
+  if (voltageHistory.empty())
+    return;  // Do not start the filter with 0 % before the first valid voltage
+  batteryLevel =
+      levelFilter.update(calculateStateOfCharge(getAvergageVoltage()), inputCurrent, millis());
   // NO LED update here! This function is called from VESC task (Core 0).
   // LED updates must happen on Core 1 to prevent conflicts.
 }
@@ -118,7 +125,7 @@ void updateBatteryDisplay(bool forceRefresh) {
   const unsigned long BATTERY_DISPLAY_INTERVAL_MS = 30000;  // 30 seconds
 
   // This function should be called from the main loop (Core 1)
-  int steps = (batteryLevel + 5) / LedBar2_Num;
+  int steps = (batteryLevel.load() + 5) / LedBar2_Num;
   steps = constrain(steps, 0, LedBar2_Num);
 
   unsigned long now = millis();

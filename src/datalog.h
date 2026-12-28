@@ -2,6 +2,7 @@
 #define datalog_h
 
 #include <FS.h>
+#include <atomic>
 // Note: Using LittleFS instead of SPIFFS
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -76,7 +77,7 @@ extern unsigned long lastHistoricalSave;
 // Simple runtime tracking (like HeatControl)
 extern unsigned long bootTimeSeconds;
 extern bool isDataloggerRunning;
-extern volatile bool sessionLogWriteOk;  // false while session data cannot be written
+extern std::atomic<bool> sessionLogWriteOk;  // false while session data cannot be written
 
 // Funktionsdeklarationen
 void datalogSetup();

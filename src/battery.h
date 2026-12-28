@@ -1,8 +1,10 @@
 #ifndef battery_h
 #define battery_h
 
+#include <atomic>
+
 // Battery
-extern int batteryLevel;  // 0 to 100% state of charge.
+extern std::atomic<int> batteryLevel;  // 0 to 100% state of charge. Written by the VESC task.
 
 void batterySetup();
 

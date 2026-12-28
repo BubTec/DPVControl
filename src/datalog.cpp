@@ -230,7 +230,7 @@ static void publishEnvSample(float temperature, float humidity, bool valid) {
 }
 
 bool isDataloggerRunning = false;
-volatile bool sessionLogWriteOk = true;  // Last session write succeeded (read by the webserver)
+std::atomic<bool> sessionLogWriteOk(true);  // Last session write succeeded (read by the webserver)
 
 unsigned long bootTimeSeconds = 0;  // Boot time when system started
 unsigned long lastSaveTime = 0;
@@ -320,17 +320,11 @@ void loadTotalUptime() {
  * totalUptime of the last row in the newest session file, 0 if there is none
  */
 unsigned long lastLoggedTotalUptime() {
-  int count = 0;
-  String* files = listSessionFiles(&count);
-  const char* names[100];
-  for (int i = 0; i < count && i < 100; i++) {
-    names[i] = files[i].c_str();
-  }
-  int newest = storage::newestSession(names, count);
-  if (newest < 0)
+  String newest = storageNewestSession();
+  if (newest.length() == 0)
     return 0;
 
-  File file = LittleFS.open(SESSION_DIR + "/" + String(storage::baseName(names[newest])), "r");
+  File file = LittleFS.open(SESSION_DIR + "/" + newest, "r");
   if (!file)
     return 0;
   unsigned long result = 0;
@@ -626,7 +620,7 @@ LogdataRow createOptimizedDatapoint(unsigned long currentTime) {
   dp.ledBrightness = getLedBrightnessPercent();   // User interaction: lamp brightness in percent
   dp.beeperEnabled = getBeeperEnabled() ? 1 : 0;  // User setting changes
   dp.beeperActive = isBeeperActive() ? 1 : 0;     // Current beeping state
-  dp.batteryLevel = batteryLevel;                 // Battery can change faster than 30s
+  dp.batteryLevel = batteryLevel.load();          // Battery can change faster than 30s
 
   // Debug logging for all fast-tracked states (every 20th cycle = ~100s)
   static int stateDebugCounter = 0;

@@ -44,7 +44,8 @@ void test_api_csv_footer_reports_limit() {
   char buf[160];
   webapi::csvFooter(buf, sizeof(buf), 10000, 2, 12000, 10000);
   TEST_ASSERT_EQUAL_STRING(
-      "# Skipped 2 invalid rows\r\n# Export limited to 10000 rows, 1998 rows not exported\r\n", buf);
+      "# Skipped 2 invalid rows\r\n# Export limited to 10000 rows, 1998 rows not exported\r\n",
+      buf);
 }
 
 void test_env_valid_reading() {
