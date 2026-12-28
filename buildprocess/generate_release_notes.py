@@ -192,8 +192,8 @@ If there are no significant changes, write: "Minor improvements and bug fixes.""
             return content if content else generate_basic_summary(commits, version)
         else:
             # OpenAI-compatible Chat Completions
-            if model.startswith('openai/'):
-                model_to_use = model[7:]
+            if model.startswith(('openai/', 'deepseek/')):
+                model_to_use = model.split('/', 1)[1]
             else:
                 model_to_use = model
             headers = {
@@ -211,7 +211,10 @@ If there are no significant changes, write: "Minor improvements and bug fixes.""
                 'max_tokens': 1000,
                 'temperature': 0.7
             }
-            resp = requests.post(f'{base_url}/v1/chat/completions', headers=headers, json=data, timeout=45)
+            if model_to_use == 'deepseek-flash':
+                data['thinking'] = {'type': 'disabled'}
+            endpoint = '/chat/completions' if base_url.endswith('/v1') or base_url == 'https://api.deepseek.com' else '/v1/chat/completions'
+            resp = requests.post(f'{base_url}{endpoint}', headers=headers, json=data, timeout=45)
             resp.raise_for_status()
             result = resp.json()
             content = result.get('choices', [{}])[0].get('message', {}).get('content', '')
