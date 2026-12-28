@@ -2,6 +2,7 @@
 #include "constants.h"
 #include "log.h"
 #include "battery.h" // For updateBatteryLevel
+#include "vescCommand.h"
 
 // Global VESC instance (only accessed by this task).
 // getVescValues() busy-waits for the reply (~80 bytes, < 15 ms at 115200 baud). The library
@@ -40,12 +41,13 @@ void updateProtectedData() {
     }
 }
 
-// At 0 eRPM nothing is sent: the VESC then releases the motor (freewheel, turnable by hand)
-// instead of holding it at 0 RPM.
-static void sendTargetRpm() {
+// Standstill: current 0 releases the motor and stops the output stage switching (see vescCommand.h)
+static void sendControlCommand() {
   float rpm = targetRpm;
-  if (rpm != 0.0f) {
+  if (vesccmd::forTargetRpm(rpm) == vesccmd::kRpm) {
     UART.setRPM(rpm);
+  } else {
+    UART.setCurrent(0.0f);
   }
 }
 
@@ -70,7 +72,7 @@ void vescTask(void *pvParameters) {
   while (true) {
     // 1. Send Control Command (High Priority)
     // We send this every cycle to keep VESC alive and responsive
-    UART.setRPM(targetRpm);
+    sendControlCommand();
 
     // 2. Read Data (Lower Priority, periodic)
     unsigned long now = millis();
@@ -88,7 +90,7 @@ void vescTask(void *pvParameters) {
 
       // The read blocked while the main loop kept ramping the setpoint: send it right away,
       // otherwise the motor gets one larger speed step every read (felt as a 10 Hz stutter).
-      UART.setRPM(targetRpm);
+      sendControlCommand();
       lastWake = xTaskGetTickCount(); // Next command 10 ms after this one, no catch-up burst
     }
 
