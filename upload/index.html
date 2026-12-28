@@ -1,29 +1,32 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1a1a1a">
+    <link rel="icon" href="data:,">
     <title>DPVControl</title>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
     <div class="container">
         <h1>DPVControl Web Interface</h1>
+        <div id="connectionState" class="connection-state">Connecting...</div>
+        <div id="alerts" aria-live="assertive"></div>
         
         <div class="section">
             <div class="tab-navigation">
-                <button class="nav-tab active" onclick="showTab('status', event)">Status</button>
-                <button class="nav-tab" onclick="showTab('charts', event)">Charts</button>
-                <button class="nav-tab" onclick="showTab('remote', event)">Remote Control</button>
-                <button class="nav-tab" onclick="showTab('settings', event)">Settings</button>
-                <button class="nav-tab" onclick="showTab('info', event)">Info</button>
+                <button class="nav-tab active" data-tab="status" onclick="showTab('status', event)">Status</button>
+                <button class="nav-tab" data-tab="charts" onclick="showTab('charts', event)">Charts</button>
+                <button class="nav-tab" data-tab="remote" onclick="showTab('remote', event)">Remote Control</button>
+                <button class="nav-tab" data-tab="settings" onclick="showTab('settings', event)">Settings</button>
+                <button class="nav-tab" data-tab="info" onclick="showTab('info', event)">Info</button>
             </div>
         </div>
         
         <div id="status-tab" class="tab-content active">
             <div class="section">
                 <h2>System Status</h2>
-                <div id="loggingWarning" class="status-value status-alarm" style="display: none; margin-bottom: 15px;">Aufzeichnung pausiert – Gerätespeicher voll oder nicht verfügbar. Alte Sessions löschen.</div>
                 <table>
                     <tr>
                         <td>Uptime:</td>
@@ -151,6 +154,7 @@
                         </div>
                         
                         <button class="button" onclick="refreshChart()">Refresh</button>
+                        <button class="button" onclick="resetChartZoom()" title="Undo zoom and pan (mouse wheel / pinch zooms, drag pans)">Reset Zoom</button>
                         
                         <button class="button" onclick="deleteAllSessions()" style="background-color: #f44336; margin-left: 20px;">Delete All Sessions</button>
                     </div>

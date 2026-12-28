@@ -1,128 +1,144 @@
 // Variables
-let updateInterval = 10000; // Fixed 10 seconds
+const UPDATE_INTERVAL_MS = 10000; // Status and live chart refresh
+const LIVE_DATA_POINTS = 500;     // RAM buffer points requested for the live session
 let charts = {};
 let allDataPoints = [];
-let sessionMetadata = null; // Store session metadata (real duration, total datapoints, etc.)
-let systemStartTime = null;
+let sessionMetadata = null; // Session metadata (real duration, total datapoints, ...)
 let availableSessions = [];
-let selectedSession = null; // No "all sessions" option
-let currentTimeRange = 'recent'; // Default time range
-const FIXED_TIME_RANGE_MINUTES = 5; // Fixed 5-minute window
-const FIXED_UPDATE_INTERVAL_MS = 10000; // Fixed 10-second updates
+let selectedSession = null;
 let autoZoomEnabled = true; // Auto-zoom to recent data for live sessions
+let chartUserZoomed = false; // User zoomed or panned; periodic updates keep the view
+let lastStatus = null;      // Latest /api/status reply
+let motorIsRunning = false; // Motor state as reported by the device
+let lampLevelNow = 0;       // Lamp level as reported by the device
 
 // Initialize the application
 document.addEventListener('DOMContentLoaded', function() {
-    // Wait for Chart.js and JSZip to load before initializing
-    function waitForLibraries() {
-        if (typeof Chart !== 'undefined' && typeof JSZip !== 'undefined') {
-            console.log('All libraries loaded, initializing application');
-            
-            // Initialize charts
-            initCharts();
-            
-            // First data load
-            loadData();
-            
-            // Set up periodic updates with enhanced live session support
-            setInterval(loadDataWithLiveSession, FIXED_UPDATE_INTERVAL_MS);
-            
-            // Initialize settings tab
-            updateLampBrightnessInputs();
-            loadDPVSettings();
-            
-            // Load available sessions
-            loadSessionList();
-            
-            // Enable remote control interface after initialization
-            setTimeout(enableRemoteControlInterface, 1000);
-            
-            // Load additional tab content
-            loadTabContent();
-        } else {
-            console.log('Waiting for libraries to load... Chart:', typeof Chart, 'JSZip:', typeof JSZip);
-            setTimeout(waitForLibraries, 200);
-        }
+    if (typeof Chart === 'undefined') {
+        console.error('Chart.js not loaded');
+    } else {
+        initCharts();
     }
-    
-    // Start waiting for libraries
-    setTimeout(waitForLibraries, 500); // Give initial load time
+
+    loadTabContent();
+    loadStatus();
+    loadSessionList();
+
+    setInterval(periodicUpdate, UPDATE_INTERVAL_MS);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) periodicUpdate();
+    });
+
+    const initialTab = (window.location.hash || '').replace('#', '');
+    if (initialTab && document.getElementById(initialTab + '-tab')) {
+        showTab(initialTab);
+    }
 });
 
-// Load additional tab content via AJAX
-function loadTabContent() {
-    // Load remote control tab
-    fetch('/remote.html')
-        .then(response => response.text())
-        .then(html => {
-            document.getElementById('remote-tab').innerHTML = html;
-            
-            // Generate lamp levels after loading remote page
-            setTimeout(generateLampLevels, 100);
-            
-            // Initialize remote control interface
-            setTimeout(enableRemoteControlInterface, 200);
-        })
-        .catch(error => {
-            console.error('Error loading remote control tab:', error);
-            document.getElementById('remote-tab').innerHTML = '<div class="section"><h2>Remote Control</h2><p>Error loading remote control interface.</p></div>';
-        });
-    
-    // Load settings tab
-    fetch('/settings.html')
-        .then(response => response.text())
-        .then(html => {
-            document.getElementById('settings-tab').innerHTML = html;
-            // Initialize settings after loading
-            setTimeout(() => {
-                updateLampBrightnessInputs();
-                loadDPVSettings();
-            }, 100);
-        })
-        .catch(error => {
-            console.error('Error loading settings tab:', error);
-            document.getElementById('settings-tab').innerHTML = '<div class="section"><h2>Settings</h2><p>Error loading settings interface.</p></div>';
-        });
-    
-    // Load info tab
-    fetch('/info.html')
-        .then(response => response.text())
-        .then(html => {
-            document.getElementById('info-tab').innerHTML = html;
-            // Load version info after loading
-            setTimeout(loadVersionInfo, 100);
-        })
-        .catch(error => {
-            console.error('Error loading info tab:', error);
-            document.getElementById('info-tab').innerHTML = '<div class="section"><h2>Info</h2><p>Error loading info interface.</p></div>';
-        });
+// Fetch JSON and turn HTTP errors into exceptions
+async function fetchJson(url, options) {
+    const response = await fetch(url, options);
+    let data = null;
+    try {
+        data = await response.json();
+    } catch (e) {
+        // Body is not JSON
+    }
+    if (!response.ok) {
+        throw new Error((data && data.error) || ('HTTP ' + response.status));
+    }
+    return data;
 }
 
-// Enhanced CSV export functionality
+function postJson(url, body) {
+    return fetchJson(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body)
+    });
+}
+
+function setText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+}
+
+function setStatusClass(id, text, alarm) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'status-value ' + (alarm ? 'status-alarm' : 'status-ok');
+}
+
+function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function isTabActive(tabName) {
+    const tab = document.getElementById(tabName + '-tab');
+    return !!tab && tab.classList.contains('active');
+}
+
+// Load additional tab content
+function loadTabContent() {
+    const tabs = [
+        ['remote', 'Remote Control', () => {
+            enableRemoteControlInterface();
+            generateLampLevels();
+        }],
+        ['settings', 'Settings', loadDPVSettings],
+        ['info', 'Info', loadVersionInfo]
+    ];
+    tabs.forEach(([name, title, init]) => {
+        fetch('/' + name + '.html')
+            .then(response => {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return response.text();
+            })
+            .then(html => {
+                document.getElementById(name + '-tab').innerHTML = html;
+                init();
+                if (lastStatus) renderStatus(lastStatus);
+            })
+            .catch(error => {
+                console.error('Error loading ' + name + ' tab:', error);
+                document.getElementById(name + '-tab').innerHTML =
+                    '<div class="section"><h2>' + title + '</h2><p>Error loading this page. Reload to retry.</p></div>';
+            });
+    });
+}
+
+function periodicUpdate() {
+    if (document.hidden) return;
+    loadStatus();
+    if (isTabActive('charts')) {
+        refreshSessionListQuietly();
+        if (isLiveSessionSelected()) loadChartData();
+    }
+}
+
+// Fallback CSV export (only used if the device CSV export fails)
 function exportToCSV(data, filename) {
     if (!data || data.length === 0) {
         alert('No data to export');
         return;
     }
-    
-    // Create proper CSV header matching backend format
-    let csv = "Total Uptime (s),Motor Temperature (degC),MOSFET Temperature (degC),Battery Voltage (V),Input Current (A),Motor Current (A),eRPM,Duty Cycle (%),Ambient Temperature (degC),Humidity (%),Battery Level (%),Leak Sensor State,LED Brightness (%),Left Button,Right Button,Beeper Enabled,Beeper Active\r\n";
-    
+
+    let csv = 'Total Uptime (s),Motor Temperature (degC),MOSFET Temperature (degC),Battery Voltage (V),' +
+        'Input Current (A),Motor Current (A),eRPM,Duty Cycle (%),Ambient Temperature (degC),Humidity (%),' +
+        'Battery Level (%),Leak Sensor Front,Leak Sensor Back,Leak Alarm Persistent,LED Brightness (%),' +
+        'Left Button,Right Button,Beeper Enabled,Beeper Active\r\n';
+
     data.forEach(item => {
-        // totalUptime is already in seconds from the API
-        const totalUptimeSeconds = (item.totalUptime || 0);
-        
-        // Ensure boolean values are properly converted to 0 or 1
-        const beeperActive = item.beeperActive ? 1 : 0;
-        const leftButton = item.leftButton ? 1 : 0;
-        const rightButton = item.rightButton ? 1 : 0;
-        const leakSensorFront = item.leakSensorFront ? 1 : 0;
-        const leakSensorBack = item.leakSensorBack ? 1 : 0;
-        const leakAlarmPersistent = item.leakAlarmPersistent ? 1 : 0;
-        const ledBrightness = item.ledBrightness || 0;
-        
         csv += [
-            totalUptimeSeconds.toFixed(1),
+            (item.totalUptime || 0).toFixed(1),
             (item.tempMotor || 0).toFixed(1),
             (item.tempMosfet || 0).toFixed(1),
             (item.batteryVoltage || 0).toFixed(5),
@@ -133,560 +149,294 @@ function exportToCSV(data, filename) {
             item.temperature == null ? '' : item.temperature.toFixed(1),
             item.humidity == null ? '' : item.humidity.toFixed(1),
             item.batteryLevel || 0,
-            leakSensorFront,
-            leakSensorBack,
-            leakAlarmPersistent,
-            ledBrightness,
-            leftButton,
-            rightButton,
+            item.leakSensorFront ? 1 : 0,
+            item.leakSensorBack ? 1 : 0,
+            item.leakAlarmPersistent ? 1 : 0,
+            item.ledBrightness || 0,
+            item.leftButton ? 1 : 0,
+            item.rightButton ? 1 : 0,
             item.beeperEnabled ? 1 : 0,
-            beeperActive
-        ].join(',') + "\r\n";
+            item.beeperActive ? 1 : 0
+        ].join(',') + '\r\n';
     });
-    
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
-    
-    console.log('CSV exported: ' + filename + ' with ' + data.length + ' data points');
+
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename);
+}
+
+// Chart datasets: label, color, axis, value accessor and line style
+const chartSeries = [
+    { label: 'Battery Voltage (V)', color: '0, 255, 255', axis: 'voltage', value: d => d.batteryVoltage },
+    { label: 'Current (A)', color: '255, 100, 100', axis: 'current', value: d => d.current },
+    { label: 'Motor Temp (°C)', color: '255, 165, 0', axis: 'temperature', value: d => d.tempMotor },
+    { label: 'Ambient Temp (°C)', color: '255, 215, 0', axis: 'temperature', value: d => d.temperature },
+    { label: 'Humidity (%)', color: '30, 144, 255', axis: 'percent', value: d => d.humidity },
+    { label: 'eRPM', color: '255, 20, 147', axis: 'rpm', value: d => d.erpm },
+    { label: 'Duty Cycle (%)', color: '150, 150, 150', axis: 'percent', value: d => (d.dutyCycle || 0) * 100 },
+    { label: 'MOSFET Temp (°C)', color: '255, 140, 0', axis: 'temperature', value: d => d.tempMosfet },
+    { label: 'Motor Current (A)', color: '220, 20, 60', axis: 'current', value: d => d.avgMotorCurrent },
+    { label: 'Battery Level (%)', color: '50, 205, 50', axis: 'percent', value: d => d.batteryLevel },
+    { label: 'Beeper Active', color: '255, 140, 0', axis: 'boolean', width: 3, value: d => d.beeperActive ? 1 : 0 },
+    { label: 'Left Button', color: '34, 139, 34', axis: 'boolean', width: 3, value: d => d.leftButton ? 1 : 0 },
+    { label: 'Right Button', color: '178, 34, 34', axis: 'boolean', width: 3, value: d => d.rightButton ? 1 : 0 },
+    { label: 'Leak Sensor Front', color: '255, 69, 0', axis: 'boolean', width: 4, value: d => d.leakSensorFront ? 1 : 0 },
+    { label: 'Leak Sensor Back', color: '255, 140, 0', axis: 'boolean', width: 4, value: d => d.leakSensorBack ? 1 : 0 },
+    { label: 'Leak Alarm Persistent', color: '178, 34, 34', axis: 'boolean', width: 5, value: d => d.leakAlarmPersistent ? 1 : 0 },
+    { label: 'LED Brightness (%)', color: '255, 255, 0', axis: 'percent', width: 3, stepped: true, value: d => d.ledBrightness || 0 }
+];
+
+function formatAxisTime(value) {
+    if (value < 1) return value.toFixed(3) + 's';
+    if (value < 10) return value.toFixed(2) + 's';
+    if (value < 60) return Math.floor(value) + 's';
+    return formatTime(value * 1000);
 }
 
 // Initialize Charts
 function initCharts() {
-    // Combined Chart with all data
-    const combinedCtx = document.getElementById('combinedChart').getContext('2d');
-    const chartConfig = {
+    const datasets = chartSeries.map(s => {
+        const stepped = s.stepped || s.axis === 'boolean';
+        return {
+            label: s.label,
+            borderColor: 'rgb(' + s.color + ')',
+            backgroundColor: 'rgba(' + s.color + ', ' + (stepped ? 0.2 : 0.1) + ')',
+            borderWidth: s.width || 2,
+            pointRadius: 0,
+            pointHitRadius: 6,
+            data: [],
+            tension: stepped ? 0 : 0.2,
+            stepped: stepped,
+            yAxisID: s.axis
+        };
+    });
+
+    const axis = (title, color, position, extra) => Object.assign({
+        type: 'linear',
+        display: true,
+        position: position,
+        title: { display: true, text: title, color: color },
+        grid: { display: false },
+        ticks: { color: '#aaa' }
+    }, extra || {});
+
+    const ctx = document.getElementById('combinedChart').getContext('2d');
+    charts.combinedChart = new Chart(ctx, {
         type: 'line',
-        data: {
-            labels: [],
-            datasets: [{
-                label: 'Battery Voltage (V)',
-                borderColor: 'rgb(0, 255, 255)', // Cyan for electrical
-                backgroundColor: 'rgba(0, 255, 255, 0.1)',
-                borderWidth: 2,
-                data: [],
-                tension: 0.2,
-                yAxisID: 'voltage'
-            }, {
-                label: 'Current (A)',
-                borderColor: 'rgb(255, 100, 100)', // Red for danger/high current
-                backgroundColor: 'rgba(255, 100, 100, 0.1)',
-                borderWidth: 2,
-                data: [],
-                tension: 0.2,
-                yAxisID: 'current'
-            }, {
-                label: 'Motor Temp (°C)',
-                borderColor: 'rgb(255, 165, 0)', // Orange for heat
-                backgroundColor: 'rgba(255, 165, 0, 0.1)',
-                borderWidth: 2,
-                data: [],
-                tension: 0.2,
-                yAxisID: 'temperature'
-            }, {
-                label: 'Ambient Temp (°C)',
-                borderColor: 'rgb(255, 215, 0)', // Gold for ambient heat
-                backgroundColor: 'rgba(255, 215, 0, 0.1)',
-                borderWidth: 2,
-                data: [],
-                tension: 0.2,
-                yAxisID: 'temperature'
-            }, {
-                label: 'Humidity (%)',
-                borderColor: 'rgb(30, 144, 255)', // Blue for water/humidity
-                backgroundColor: 'rgba(30, 144, 255, 0.1)',
-                borderWidth: 2,
-                data: [],
-                tension: 0.2,
-                yAxisID: 'percent'
-            }, {
-                label: 'eRPM',
-                borderColor: 'rgb(255, 20, 147)', // Deep pink for motor
-                backgroundColor: 'rgba(255, 20, 147, 0.1)',
-                borderWidth: 2,
-                data: [],
-                tension: 0.2,
-                yAxisID: 'rpm'
-            }, {
-                label: 'Duty Cycle (%)',
-                borderColor: 'rgb(150, 150, 150)', // Gray for duty cycle
-                backgroundColor: 'rgba(150, 150, 150, 0.1)',
-                borderWidth: 2,
-                data: [],
-                tension: 0.2,
-                yAxisID: 'percent'
-            }, {
-                label: 'MOSFET Temp (°C)',
-                borderColor: 'rgb(255, 140, 0)', // Dark orange for MOSFET heat
-                backgroundColor: 'rgba(255, 140, 0, 0.1)',
-                borderWidth: 2,
-                data: [],
-                tension: 0.2,
-                yAxisID: 'temperature'
-            }, {
-                label: 'Motor Current (A)',
-                borderColor: 'rgb(220, 20, 60)', // Crimson for motor current
-                backgroundColor: 'rgba(220, 20, 60, 0.1)',
-                borderWidth: 2,
-                data: [],
-                tension: 0.2,
-                yAxisID: 'current'
-            }, {
-                label: 'Battery Level (%)',
-                borderColor: 'rgb(50, 205, 50)', // Lime green for battery energy
-                backgroundColor: 'rgba(50, 205, 50, 0.1)',
-                borderWidth: 2,
-                data: [],
-                tension: 0.2,
-                yAxisID: 'percent'
-            }, {
-                label: 'Beeper Active',
-                borderColor: 'rgb(255, 140, 0)', // Orange for warning beeper
-                backgroundColor: 'rgba(255, 140, 0, 0.1)',
-                borderWidth: 3,
-                data: [],
-                tension: 0,
-                stepped: true,
-                yAxisID: 'boolean'
-            }, {
-                label: 'Left Button',
-                borderColor: 'rgb(34, 139, 34)', // Forest green for left
-                backgroundColor: 'rgba(34, 139, 34, 0.1)',
-                borderWidth: 3,
-                data: [],
-                tension: 0,
-                stepped: true,
-                yAxisID: 'boolean'
-            }, {
-                label: 'Right Button',
-                borderColor: 'rgb(178, 34, 34)', // Fire brick red for right
-                backgroundColor: 'rgba(178, 34, 34, 0.1)',
-                borderWidth: 3,
-                data: [],
-                tension: 0,
-                stepped: true,
-                yAxisID: 'boolean'
-            }, {
-                label: 'Leak Sensor Front',
-                borderColor: 'rgb(255, 69, 0)', // Red orange for front sensor
-                backgroundColor: 'rgba(255, 69, 0, 0.2)',
-                borderWidth: 4,
-                data: [],
-                tension: 0,
-                stepped: true,
-                yAxisID: 'boolean'
-            }, {
-                label: 'Leak Sensor Back',
-                borderColor: 'rgb(255, 140, 0)', // Dark orange for back sensor
-                backgroundColor: 'rgba(255, 140, 0, 0.2)',
-                borderWidth: 4,
-                data: [],
-                tension: 0,
-                stepped: true,
-                yAxisID: 'boolean'
-            }, {
-                label: 'Leak Alarm Persistent',
-                borderColor: 'rgb(178, 34, 34)', // Fire brick red for persistent alarm
-                backgroundColor: 'rgba(178, 34, 34, 0.3)',
-                borderWidth: 5,
-                data: [],
-                tension: 0,
-                stepped: true,
-                yAxisID: 'boolean'
-            }, {
-                label: 'LED Brightness (%)',
-                borderColor: 'rgb(255, 255, 0)', // Yellow for light/LED
-                backgroundColor: 'rgba(255, 255, 0, 0.2)',
-                borderWidth: 3,
-                data: [],
-                tension: 0,
-                stepped: true,
-                yAxisID: 'percent'
-            }]
-        },
+        data: { datasets: datasets },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            animation: {
-                duration: 500
-            },
-            interaction: {
-                mode: 'nearest',
-                intersect: true
-            },
+            animation: false,
+            normalized: true,
+            interaction: { mode: 'nearest', intersect: true },
             scales: {
                 x: {
-                    type: 'linear', // Use linear scale for proper time axis
-                    title: {
-                        display: true,
-                        text: 'Runtime (hh:mm:ss)',
-                        color: '#aaa'
-                    },
-                    grid: {
-                        color: 'rgba(255, 255, 255, 0.1)'
-                    },
-                    ticks: {
-                        color: '#aaa',
-                        callback: function(value) {
-                            // For very short sessions (< 1 second), show with 3 decimal places
-                            // For short sessions (< 10 seconds), show 2 decimal places
-                            // For longer sessions, use hh:mm:ss format
-                            if (value < 1) {
-                                return value.toFixed(3) + 's';
-                            } else if (value < 10) {
-                                return value.toFixed(2) + 's';
-                            } else if (value < 60) {
-                                return Math.floor(value) + 's';
-                            } else {
-                                // Convert seconds to hh:mm:ss format (same as system uptime)
-                                const totalSeconds = Math.floor(value);
-                                const hours = Math.floor(totalSeconds / 3600);
-                                const minutes = Math.floor((totalSeconds % 3600) / 60);
-                                const seconds = totalSeconds % 60;
-                                return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
-                            }
-                        }
-                    }
-                },
-                voltage: {
                     type: 'linear',
-                    display: true,
-                    position: 'left',
-                    title: {
-                        display: true,
-                        text: 'Voltage (V)',
-                        color: 'rgb(0, 255, 255)'
-                    },
-                    grid: {
-                        color: 'rgba(0, 255, 255, 0.2)'
-                    },
-                    ticks: {
-                        color: '#aaa'
-                    }
+                    title: { display: true, text: 'Runtime (hh:mm:ss)', color: '#aaa' },
+                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#aaa', callback: formatAxisTime }
                 },
-                current: {
-                    type: 'linear',
-                    display: true,
-                    position: 'right',
-                    title: {
-                        display: true,
-                        text: 'Current (A)',
-                        color: 'rgb(255, 100, 100)'
-                    },
-                    grid: {
-                        display: false
-                    },
-                    ticks: {
-                        color: '#aaa'
-                    }
-                },
-                temperature: {
-                    type: 'linear',
-                    display: true,
-                    position: 'left',
-                    title: {
-                        display: true,
-                        text: 'Temperature (°C)',
-                        color: 'rgb(255, 165, 0)'
-                    },
-                    grid: {
-                        display: false
-                    },
-                    ticks: {
-                        color: '#aaa'
-                    }
-                },
-                percent: {
-                    type: 'linear',
-                    display: true,
-                    position: 'right',
-                    title: {
-                        display: true,
-                        text: 'Percent (%)',
-                        color: 'rgb(50, 205, 50)'
-                    },
-                    min: 0,
-                    max: 100,
-                    grid: {
-                        display: false
-                    },
-                    ticks: {
-                        color: '#aaa'
-                    }
-                },
-                rpm: {
-                    type: 'linear',
-                    display: false,
-                    position: 'right',
-                    title: {
-                        display: true,
-                        text: 'eRPM',
-                        color: 'rgb(255, 20, 147)'
-                    },
-                    grid: {
-                        display: false
-                    },
-                    ticks: {
-                        color: '#aaa'
-                    }
-                },
-                boolean: {
-                    type: 'linear',
-                    display: true,
-                    position: 'right',
-                    title: {
-                        display: true,
-                        text: 'Boolean (0/1)',
-                        color: 'rgb(255, 255, 0)'
-                    },
+                voltage: axis('Voltage (V)', 'rgb(0, 255, 255)', 'left', { grid: { color: 'rgba(0, 255, 255, 0.2)' } }),
+                current: axis('Current (A)', 'rgb(255, 100, 100)', 'right'),
+                temperature: axis('Temperature (°C)', 'rgb(255, 165, 0)', 'left'),
+                percent: axis('Percent (%)', 'rgb(50, 205, 50)', 'right', { min: 0, max: 100 }),
+                rpm: axis('eRPM', 'rgb(255, 20, 147)', 'right', { display: false }),
+                boolean: axis('Boolean (0/1)', 'rgb(255, 255, 0)', 'right', {
                     min: -0.1,
                     max: 1.1,
-                    grid: {
-                        display: false
-                    },
                     ticks: {
                         color: '#aaa',
                         stepSize: 1,
-                        callback: function(value) {
-                            return value === 0 ? 'OFF' : value === 1 ? 'ON' : '';
-                        }
+                        callback: value => value === 0 ? 'OFF' : value === 1 ? 'ON' : ''
                     }
-                }
+                })
             },
             plugins: {
                 legend: {
                     position: 'top',
-                    labels: {
-                        usePointStyle: true,
-                        boxWidth: 10,
-                        color: '#ddd'
-                    }
+                    labels: { usePointStyle: true, boxWidth: 10, color: '#ddd' }
                 },
                 tooltip: {
                     backgroundColor: 'rgba(0, 0, 0, 0.8)',
                     titleColor: '#fff',
                     bodyColor: '#fff',
-                    titleFont: {
-                        size: 14
-                    },
-                    bodyFont: {
-                        size: 13
-                    },
+                    titleFont: { size: 14 },
+                    bodyFont: { size: 13 },
                     padding: 10,
                     caretSize: 8,
                     cornerRadius: 4,
-                    displayColors: true
+                    displayColors: true,
+                    callbacks: {
+                        title: items => items.length ? formatAxisTime(items[0].parsed.x) : ''
+                    }
                 },
                 zoom: {
                     pan: {
                         enabled: true,
                         mode: 'x',
-                        threshold: 5
+                        threshold: 5,
+                        onPanComplete: () => { chartUserZoomed = true; }
                     },
                     zoom: {
-                        wheel: {
-                            enabled: true,
-                        },
-                        pinch: {
-                            enabled: true
-                        },
-                        mode: 'x'
+                        wheel: { enabled: true },
+                        pinch: { enabled: true },
+                        mode: 'x',
+                        onZoomComplete: () => { chartUserZoomed = true; }
                     }
                 }
             }
         }
-    };
-
-    charts.combinedChart = new Chart(combinedCtx, chartConfig);
-    console.log('Chart.js visualization initialized with zoom plugin');
+    });
 }
 
 // Tab Navigation
 function showTab(tabName, event) {
-    // Hide all tabs
-    document.querySelectorAll('.tab-content').forEach(tab => {
-        tab.classList.remove('active');
-    });
-    
-    // Show selected tab
-    document.getElementById(tabName + '-tab').classList.add('active');
-    
-    // Update active state of buttons
+    const tab = document.getElementById(tabName + '-tab');
+    if (!tab) return;
+
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+
     document.querySelectorAll('.nav-tab').forEach(btn => {
-        btn.classList.remove('active');
+        btn.classList.toggle('active', btn.dataset.tab === tabName);
     });
-    
-    // Find the button that was clicked and make it active
-    if (event && event.target) {
-        event.target.classList.add('active');
+
+    if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', '#' + tabName);
+    }
+
+    if (tabName === 'charts') {
+        refreshSessionListQuietly();
+        if (isLiveSessionSelected()) loadChartData();
     }
 }
 
-// Load data from the API
-function loadData() {
-    console.log('loadData called');
-    // Fetch status data
-    fetch('/api/status')
-        .then(response => {
-            console.log('Status response received:', response.status);
-            return response.json();
-        })
+// Load system status from the API and update all tabs
+function loadStatus() {
+    return fetchJson('/api/status')
         .then(data => {
-            console.log('Status data:', data);
-            
-            // Safe element updates with null checks
-            const uptime = document.getElementById('uptime');
-            if (uptime) uptime.textContent = formatTime(data.uptime || 0);
-            
-            const totalUptime = document.getElementById('totalUptime');
-            if (totalUptime) totalUptime.textContent = formatTime((data.totalUptime || 0) * 1000);
-            
-            const dataPointCount = document.getElementById('dataPointCount');
-            if (dataPointCount) dataPointCount.textContent = data.dataPoints || 0;
-            
-            // Update leak sensor status with individual persistent alarm logic
-            // Current wet state and stored (persistent) alarm are shown separately
-            [['Front', data.waterSensorFront, data.leakAlarmFrontPersistent],
-             ['Back', data.waterSensorBack, data.leakAlarmBackPersistent]].forEach(([side, wet, stored]) => {
-                const nowEl = document.getElementById('waterSensor' + side);
-                if (nowEl) {
-                    nowEl.textContent = wet === true ? 'WET' : 'OK';
-                    nowEl.className = 'status-value ' + (wet === true ? 'status-alarm' : 'status-ok');
-                }
-                const storedEl = document.getElementById('leakStored' + side);
-                if (storedEl) {
-                    storedEl.textContent = stored === true ? 'LEAK' : 'OK';
-                    storedEl.className = 'status-value ' + (stored === true ? 'status-alarm' : 'status-ok');
-                }
-                const resetBtn = document.getElementById('reset' + side + 'AlarmBtn');
-                if (resetBtn) {
-                    resetBtn.style.display = stored === true ? 'inline-block' : 'none';
-                }
-            });
-            
-            // Logging paused warning (only when firmware reports it explicitly)
-            const loggingWarning = document.getElementById('loggingWarning');
-            if (loggingWarning) loggingWarning.style.display = data.loggingActive === false ? 'block' : 'none';
-            
-            // Storage usage
-            const storageRow = document.getElementById('storageRow');
-            if (storageRow) {
-                const total = Number(data.storageTotalBytes);
-                if (total > 0) {
-                    const used = Math.min(Math.max(Number(data.storageUsedBytes) || 0, 0), total);
-                    const pct = Math.round(used / total * 100);
-                    const bar = document.getElementById('storageBar');
-                    if (bar) bar.style.width = pct + '%';
-                    const text = document.getElementById('storageText');
-                    if (text) text.textContent = Math.round(used / 1024) + ' KB von ' + Math.round(total / 1024) + ' KB belegt (' + pct + ' %)';
-                    storageRow.style.display = '';
-                } else {
-                    storageRow.style.display = 'none';
-                }
-            }
-            
-            // WiFi status (info tab)
-            const dash = v => (v === undefined || v === null || v === '') ? '–' : v;
-            const wifiMode = document.getElementById('wifiMode');
-            if (wifiMode) wifiMode.textContent = dash(data.wifiMode);
-            const wifiAp = document.getElementById('wifiAp');
-            if (wifiAp) wifiAp.textContent = dash(data.apStatus) + ' (' + dash(data.apIP) + ')';
-            const wifiSta = document.getElementById('wifiSta');
-            if (wifiSta) {
-                wifiSta.textContent = data.staSSID
-                    ? data.staSSID + ' – ' + dash(data.staStatus) + ' (' + dash(data.staIP) + ')'
-                    : 'Heimnetz nicht konfiguriert';
-            }
-            
-            const humidityWarning = document.getElementById('humidityWarning');
-            if (humidityWarning) {
-                const warn = data.humidityWarning === true;
-                humidityWarning.textContent = warn ? 'HIGH' : 'OK';
-                humidityWarning.className = 'status-value ' + (warn ? 'status-alarm' : 'status-ok');
-            }
-            
-            const leftButton = document.getElementById('leftButton');
-            if (leftButton) leftButton.textContent = data.leftButton === true ? 'PRESSED' : 'RELEASED';
-            
-            const rightButton = document.getElementById('rightButton');
-            if (rightButton) rightButton.textContent = data.rightButton === true ? 'PRESSED' : 'RELEASED';
-            
-            const lampLevel = document.getElementById('lampLevel');
-            if (lampLevel) lampLevel.textContent = 'Level ' + (data.lampLevel || 0);
-            
-            const rpm = document.getElementById('rpm');
-            if (rpm) rpm.textContent = data.erpm ? data.erpm + ' RPM' : '0 RPM';
-            
-            const beeperStatus = document.getElementById('beeperStatus');
-            if (beeperStatus) beeperStatus.textContent = data.beeperEnabled === true ? 'Enabled' : 'Disabled';
-            
-            // Update beeper setting checkbox (new settings tab)
-            const beeperEnabled = document.getElementById('beeperEnabled');
-            if (beeperEnabled) beeperEnabled.checked = data.beeperEnabled === true;
+            lastStatus = data;
+            setConnectionState(true);
+            renderStatus(data);
         })
         .catch(error => {
             console.error('Error fetching status:', error);
-            const uptime = document.getElementById('uptime');
-            if (uptime) uptime.textContent = 'Error loading';
+            setConnectionState(false);
         });
-    
-    // Fetch latest data point for status display
-    fetch('/api/data?count=1')
-        .then(response => {
-            console.log('Data response received:', response.status);
-            return response.json();
-        })
-        .then(data => {
-            console.log('Latest data point:', data);
-            if (data.length > 0) {
-                const latest = data[0];
-                
-                // Safe element updates with null checks
-                const battery = document.getElementById('battery');
-                if (battery) battery.textContent = (latest.batteryVoltage || 0).toFixed(2) + ' V';
-                
-                const motorTemp = document.getElementById('motorTemp');
-                if (motorTemp) motorTemp.textContent = (latest.tempMotor || 0).toFixed(1) + ' °C';
-                
-                const mosfetTemp = document.getElementById('mosfetTemp');
-                if (mosfetTemp) mosfetTemp.textContent = (latest.tempMosfet || 0).toFixed(1) + ' °C';
-                
-                const temperature = document.getElementById('temperature');
-                if (temperature) temperature.textContent = latest.temperature == null ? '–' : latest.temperature.toFixed(1) + ' °C';
-                
-                const humidity = document.getElementById('humidity');
-                if (humidity) humidity.textContent = latest.humidity == null ? '–' : latest.humidity.toFixed(1) + ' %';
-                
-                const current = document.getElementById('current');
-                if (current) current.textContent = (latest.current || 0).toFixed(2) + ' A';
-                
-                const motorCurrent = document.getElementById('motorCurrent');
-                if (motorCurrent) motorCurrent.textContent = (latest.avgMotorCurrent || 0).toFixed(2) + ' A';
-                
-                const dutyCycle = document.getElementById('dutyCycle');
-                if (dutyCycle) dutyCycle.textContent = (latest.dutyCycle || 0).toFixed(1) + ' %';
-                
-                const batteryLevel = document.getElementById('batteryLevel');
-                if (batteryLevel) batteryLevel.textContent = (latest.batteryLevel || 0) + ' %';
-                
-                // Note: Water sensor status is now handled by the main status API above
-                // This redundant update is removed to avoid conflicts
+}
+
+// Kept for callers of the old name
+function loadData() {
+    return loadStatus();
+}
+
+function setConnectionState(online) {
+    const el = document.getElementById('connectionState');
+    if (!el) return;
+    if (online) {
+        el.textContent = 'Connected – last update ' + new Date().toLocaleTimeString();
+        el.className = 'connection-state online';
+    } else {
+        el.textContent = 'No connection to the device – retrying every ' + (UPDATE_INTERVAL_MS / 1000) + ' s';
+        el.className = 'connection-state offline';
+    }
+}
+
+function fixed(value, digits, unit) {
+    const n = Number(value);
+    return value == null || !isFinite(n) ? '–' : n.toFixed(digits) + unit;
+}
+
+function renderStatus(data) {
+    setText('uptime', formatTime(data.uptime || 0));
+    setText('totalUptime', formatTime((data.totalUptime || 0) * 1000));
+    setText('dataPointCount', data.dataPoints || 0);
+
+    setText('battery', fixed(data.batteryVoltage, 2, ' V'));
+    setText('motorTemp', fixed(data.motorTemperature, 1, ' °C'));
+    setText('mosfetTemp', fixed(data.mosfetTemperature, 1, ' °C'));
+    setText('temperature', fixed(data.temperature, 1, ' °C'));
+    setText('humidity', fixed(data.humidity, 1, ' %'));
+    setText('current', fixed(data.current, 2, ' A'));
+    setText('motorCurrent', fixed(data.motorCurrent, 2, ' A'));
+    setText('rpm', (data.erpm || 0) + ' eRPM');
+    // The VESC reports the duty cycle as a fraction (0..1)
+    setText('dutyCycle', fixed((data.dutyCycle || 0) * 100, 1, ' %'));
+    setText('batteryLevel', (data.batteryLevel || 0) + ' %');
+
+    // Current wet state and stored (persistent) alarm are shown separately
+    [['Front', data.waterSensorFront, data.leakAlarmFrontPersistent],
+     ['Back', data.waterSensorBack, data.leakAlarmBackPersistent]].forEach(([side, wet, stored]) => {
+        setStatusClass('waterSensor' + side, wet === true ? 'WET' : 'OK', wet === true);
+        setStatusClass('leakStored' + side, stored === true ? 'LEAK' : 'OK', stored === true);
+        const resetBtn = document.getElementById('reset' + side + 'AlarmBtn');
+        if (resetBtn) resetBtn.style.display = stored === true ? 'inline-block' : 'none';
+    });
+
+    setStatusClass('humidityWarning', data.humidityWarning === true ? 'HIGH' : 'OK', data.humidityWarning === true);
+
+    // Storage usage
+    const storageRow = document.getElementById('storageRow');
+    if (storageRow) {
+        const total = Number(data.storageTotalBytes);
+        if (total > 0) {
+            const used = Math.min(Math.max(Number(data.storageUsedBytes) || 0, 0), total);
+            const pct = Math.round(used / total * 100);
+            const bar = document.getElementById('storageBar');
+            if (bar) {
+                bar.style.width = pct + '%';
+                bar.style.backgroundColor = pct >= 90 ? '#f44336' : pct >= 75 ? '#ff9800' : '#4fc3f7';
             }
-        })
-        .catch(error => {
-            console.error('Error fetching data:', error);
-            const battery = document.getElementById('battery');
-            if (battery) battery.textContent = 'Error loading';
-        });
-    
-    // Load chart data separately
-    loadChartData();
+            setText('storageText', Math.round(used / 1024) + ' KB von ' + Math.round(total / 1024) + ' KB belegt (' + pct + ' %)');
+            storageRow.style.display = '';
+        } else {
+            storageRow.style.display = 'none';
+        }
+    }
+
+    setText('leftButton', data.leftButton === true ? 'PRESSED' : 'RELEASED');
+    setText('rightButton', data.rightButton === true ? 'PRESSED' : 'RELEASED');
+    setText('lampLevel', 'Level ' + (data.lampLevel || 0));
+    setText('beeperStatus', data.beeperEnabled === true ? 'Enabled' : 'Disabled');
+
+    // WiFi status (info tab)
+    const dash = v => (v === undefined || v === null || v === '') ? '–' : v;
+    setText('wifiMode', dash(data.wifiMode));
+    setText('wifiAp', dash(data.apStatus) + ' (' + dash(data.apIP) + ')');
+    setText('wifiSta', data.staSSID
+        ? data.staSSID + ' – ' + dash(data.staStatus) + ' (' + dash(data.staIP) + ')'
+        : 'Heimnetz nicht konfiguriert');
+    setText('systemUptime', formatTime(data.uptime || 0));
+    setText('totalRuntime', formatTime((data.totalUptime || 0) * 1000));
+
+    renderAlerts(data);
+    syncRemoteState(data);
+}
+
+// Alarm banner shown above all tabs
+function renderAlerts(data) {
+    const container = document.getElementById('alerts');
+    if (!container) return;
+    const alerts = [];
+    if (data.waterSensorFront === true || data.waterSensorBack === true) {
+        alerts.push(['alarm', 'LEAK: water detected ' +
+            [data.waterSensorFront === true ? 'front' : '', data.waterSensorBack === true ? 'back' : '']
+                .filter(Boolean).join(' and ') + '!']);
+    } else if (data.leakAlarmFrontPersistent === true || data.leakAlarmBackPersistent === true) {
+        alerts.push(['alarm', 'Stored leak alarm – check the housing, then reset it on the Status tab.']);
+    }
+    if (data.humidityWarning === true) {
+        alerts.push(['warn', 'High humidity in the tail.']);
+    }
+    if (data.loggingActive === false) {
+        alerts.push(['warn', 'Aufzeichnung pausiert – Gerätespeicher voll oder nicht verfügbar. Alte Sessions löschen.']);
+    }
+    container.innerHTML = '';
+    alerts.forEach(([level, text]) => {
+        const div = document.createElement('div');
+        div.className = 'alert alert-' + level;
+        div.textContent = text;
+        container.appendChild(div);
+    });
 }
 
 // Format time in HH:MM:SS
@@ -695,36 +445,36 @@ function formatTime(milliseconds) {
     const hours = Math.floor(totalSeconds / 3600);
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const seconds = totalSeconds % 60;
-    
+
     return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
 }
 
-// Additional functions would be included here...
-// This is a condensed version. The complete JavaScript file would include all functions from the original webserver.cpp
+function fillSessionSelect(sessions, wanted) {
+    const select = document.getElementById('sessionSelect');
+    if (!select) return false;
+    select.innerHTML = '';
+    let found = false;
+    sessions.forEach(session => {
+        const option = document.createElement('option');
+        option.value = session.filename;
+        option.text = session.displayName;
+        if (session.filename === wanted) {
+            option.selected = true;
+            found = true;
+        }
+        select.appendChild(option);
+    });
+    return found;
+}
 
-// Placeholder functions for now - these would be implemented fully
 function loadSessionList() {
-    console.log('Loading session list...');
-    fetch('/api/sessions')
-        .then(response => response.json())
+    fetchJson('/api/sessions')
         .then(sessions => {
-            console.log('Sessions loaded:', sessions);
-            availableSessions = sessions;
-            const select = document.getElementById('sessionSelect');
-            select.innerHTML = '';
-            
-            sessions.forEach(session => {
-                const option = document.createElement('option');
-                option.value = session.filename;
-                option.text = session.displayName;
-                if (session.isCurrent) {
-                    option.selected = true;
-                    selectedSession = session.filename;
-                }
-                select.appendChild(option);
-            });
-            
-            // Load initial chart data
+            availableSessions = Array.isArray(sessions) ? sessions : [];
+            const current = availableSessions.find(s => s.isCurrent) || availableSessions[0];
+            selectedSession = current ? current.filename : null;
+            fillSessionSelect(availableSessions, selectedSession);
+            resetChartZoom(false);
             loadChartData();
         })
         .catch(error => {
@@ -734,40 +484,15 @@ function loadSessionList() {
 
 // Refresh session list without changing the current selection (unless it's no longer valid)
 function refreshSessionListQuietly() {
-    fetch('/api/sessions')
-        .then(response => response.json())
+    fetchJson('/api/sessions')
         .then(sessions => {
-            availableSessions = sessions;
-            const select = document.getElementById('sessionSelect');
-            
-            // Remember current selection
-            const currentSelection = selectedSession;
-            
-            // Clear and rebuild options
-            select.innerHTML = '';
-            
-            let selectionStillValid = false;
-            sessions.forEach(session => {
-                const option = document.createElement('option');
-                option.value = session.filename;
-                option.text = session.displayName;
-                
-                // Keep the user's selection if it still exists
-                if (session.filename === currentSelection) {
-                    option.selected = true;
-                    selectionStillValid = true;
-                }
-                
-                select.appendChild(option);
-            });
-            
-            // If the previously selected session no longer exists, select the current one
-            if (!selectionStillValid) {
-                const currentSession = sessions.find(s => s.isCurrent);
-                if (currentSession) {
-                    selectedSession = currentSession.filename;
-                    select.value = currentSession.filename;
-                    // Reload chart data with new session
+            availableSessions = Array.isArray(sessions) ? sessions : [];
+            if (!fillSessionSelect(availableSessions, selectedSession)) {
+                const current = availableSessions.find(s => s.isCurrent);
+                if (current) {
+                    selectedSession = current.filename;
+                    fillSessionSelect(availableSessions, selectedSession);
+                    resetChartZoom(false);
                     loadChartData();
                 }
             }
@@ -777,59 +502,36 @@ function refreshSessionListQuietly() {
         });
 }
 
+function isLiveSessionSelected() {
+    const session = availableSessions.find(s => s.filename === selectedSession);
+    return !!(session && session.isCurrent);
+}
+
 function loadChartData() {
     if (!selectedSession) return;
-    
-    console.log('Loading chart data for session:', selectedSession);
-    
-    // Check if this is the current live session
-    const currentSessionObj = availableSessions.find(s => s.filename === selectedSession);
-    
-    // If viewing current live session, load RAM data directly (file might not exist yet)
-    if (currentSessionObj && currentSessionObj.isCurrent) {
-        console.log('Current session detected, loading live RAM data directly');
-        fetch('/api/data?count=500')
-            .then(response => response.json())
+
+    // The live session is read from the RAM buffer (its file may not exist yet)
+    if (isLiveSessionSelected()) {
+        fetchJson('/api/data?count=' + LIVE_DATA_POINTS)
             .then(data => {
-                console.log('Live RAM data loaded:', data.length, 'points');
-                
-                // Create minimal metadata for live data
+                allDataPoints = Array.isArray(data) ? data : [];
                 sessionMetadata = {
                     isLiveData: true,
-                    totalDatapoints: data.length,
-                    chartDatapoints: data.length
+                    totalDatapoints: allDataPoints.length,
+                    chartDatapoints: allDataPoints.length
                 };
-                allDataPoints = data;
-                
-                // Update chart with live data
                 updateChartData();
             })
             .catch(error => {
-                console.error('Error loading live RAM data:', error);
+                console.error('Error loading live data:', error);
             });
         return;
     }
-    
-    // For historical sessions, load from file
-    fetch(`/api/sessions/${selectedSession}/data`)
-        .then(response => response.json())
+
+    fetchJson('/api/sessions/' + selectedSession + '/data')
         .then(data => {
-            console.log('Chart data loaded:', data);
             sessionMetadata = data.meta;
-            allDataPoints = data.data;
-            
-            // Debug: Show raw totalUptime values from API
-            console.log('=== RAW API DATA ANALYSIS ===');
-            console.log('Session metadata:', sessionMetadata);
-            if (allDataPoints && allDataPoints.length > 0) {
-                console.log('First 5 data points:', allDataPoints.slice(0, 5));
-                console.log('Last 5 data points:', allDataPoints.slice(-5));
-                console.log('TotalUptime values (first 10):', allDataPoints.slice(0, 10).map(d => d.totalUptime));
-                console.log('TotalUptime values (last 10):', allDataPoints.slice(-10).map(d => d.totalUptime));
-            }
-            console.log('=== END RAW API DATA ===');
-            
-            // Update chart with all data (native zoom will handle windowing)
+            allDataPoints = data.data || [];
             updateChartData();
         })
         .catch(error => {
@@ -837,152 +539,90 @@ function loadChartData() {
         });
 }
 
-function updateChartData() {
-    if (!allDataPoints || !charts.combinedChart) return;
-    
-    console.log('=== CHART UPDATE ANALYSIS ===');
-    console.log('Updating chart with', allDataPoints.length, 'data points');
-    
-    // Debug: Log first and last totalUptime values
-    if (allDataPoints.length > 0) {
-        const firstPoint = allDataPoints[0];
-        const lastPoint = allDataPoints[allDataPoints.length - 1];
-        console.log(`Raw totalUptime range: ${firstPoint.totalUptime}s to ${lastPoint.totalUptime}s`);
-        console.log(`Raw totalUptime difference: ${(lastPoint.totalUptime - firstPoint.totalUptime)}s = ${((lastPoint.totalUptime - firstPoint.totalUptime) / 60).toFixed(1)}min`);
-    }
-    
-    // Calculate session start time for time axis
-    let sessionStartTime = 0;
-    
-    // For ALL data (live and session), use the first available data point as reference
-    // This ensures the chart always starts at 0:00 and shows the span of available data
-    if (allDataPoints.length > 0) {
-        sessionStartTime = allDataPoints[0].totalUptime;
-        console.log(`Using first available datapoint as time reference: ${sessionStartTime}s`);
-    }
-    
-    // Create time data (seconds from first datapoint)
-    // Note: totalUptime might be in seconds already, not milliseconds
-    const xData = allDataPoints.map(d => {
-        const timeValue = (d.totalUptime || 0) - sessionStartTime;
-        return Math.max(0, timeValue); // Ensure no negative times
-    });
-    
-    if (xData.length === 0) {
-        console.log('No data points to display');
-        charts.combinedChart.data.datasets.forEach(ds => ds.data = []);
-        charts.combinedChart.update();
+function updateSessionDurationInfo() {
+    const el = document.getElementById('sessionDurationInfo');
+    if (!el) return;
+    if (!allDataPoints.length) {
+        el.textContent = 'No data';
         return;
     }
-    
-    console.log(`Chart time range: ${Math.min(...xData).toFixed(1)}s to ${Math.max(...xData).toFixed(1)}s (${(Math.max(...xData)/60).toFixed(1)} minutes)`);
-    console.log(`Time axis values (first 10):`, xData.slice(0, 10).map(t => t.toFixed(1)));
-    console.log(`Time axis values (last 10):`, xData.slice(-10).map(t => t.toFixed(1)));
-    console.log(`Session metadata:`, sessionMetadata);
-    console.log('=== END CHART ANALYSIS ===');
-    
-    // Update chart data with proper time values as X coordinates
-    // Use scatter/line format with explicit x,y coordinates to ensure correct time axis
-    charts.combinedChart.data.datasets[0].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.batteryVoltage}));
-    charts.combinedChart.data.datasets[1].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.current}));
-    charts.combinedChart.data.datasets[2].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.tempMotor}));
-    charts.combinedChart.data.datasets[3].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.temperature}));
-    charts.combinedChart.data.datasets[4].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.humidity}));
-    charts.combinedChart.data.datasets[5].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.erpm}));
-    charts.combinedChart.data.datasets[6].data = allDataPoints.map((d, i) => ({x: xData[i], y: (d.dutyCycle || 0) * 100}));
-    charts.combinedChart.data.datasets[7].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.tempMosfet}));
-    charts.combinedChart.data.datasets[8].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.avgMotorCurrent}));
-    charts.combinedChart.data.datasets[9].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.batteryLevel}));
-    charts.combinedChart.data.datasets[10].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.beeperActive ? 1 : 0}));
-    charts.combinedChart.data.datasets[11].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.leftButton ? 1 : 0}));
-    charts.combinedChart.data.datasets[12].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.rightButton ? 1 : 0}));
-    charts.combinedChart.data.datasets[13].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.leakSensorFront ? 1 : 0}));
-    charts.combinedChart.data.datasets[14].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.leakSensorBack ? 1 : 0}));
-    charts.combinedChart.data.datasets[15].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.leakAlarmPersistent ? 1 : 0}));
-    charts.combinedChart.data.datasets[16].data = allDataPoints.map((d, i) => ({x: xData[i], y: d.ledBrightness || 0}));
-    
-    // Clear labels array since we're using x,y coordinates instead of indexed labels
-    charts.combinedChart.data.labels = [];
-    
-    // Set explicit X-axis min/max to match the actual time range
-    const minTime = Math.min(...xData);
-    const maxTime = Math.max(...xData);
-    
-    // For live data: intelligently adjust view window
-    let viewMinTime = minTime;
-    let viewMaxTime = maxTime;
-    
-    if (sessionMetadata && sessionMetadata.isLiveData && autoZoomEnabled) {
-        // For live sessions with auto-zoom enabled: zoom to recent data
-        const totalDuration = maxTime - minTime;
-        
-        if (totalDuration > 600) {
-            // If session is longer than 10 minutes, show last 10 minutes
-            viewMinTime = maxTime - 600;
-            viewMaxTime = maxTime + 30; // Add 30s padding for incoming data
-        } else if (totalDuration > 60) {
-            // If session is 1-10 minutes, show all data with some padding
-            viewMinTime = minTime;
-            viewMaxTime = maxTime + Math.max(30, totalDuration * 0.1); // 10% padding or 30s
-        } else {
-            // For very short sessions (< 1 minute), show all with generous padding
-            viewMinTime = Math.max(0, minTime - 10);
-            viewMaxTime = maxTime + 60; // 1 minute forward padding
-        }
-        
-        console.log(`Live data auto-zoom: showing ${viewMinTime.toFixed(1)}s - ${viewMaxTime.toFixed(1)}s (total span: ${totalDuration.toFixed(1)}s)`);
-    } else {
-        // For historical sessions or when auto-zoom is disabled: show full range
-        console.log(`Full range view: showing ${minTime.toFixed(1)}s - ${maxTime.toFixed(1)}s`);
+    const span = allDataPoints[allDataPoints.length - 1].totalUptime - allDataPoints[0].totalUptime;
+    const seconds = sessionMetadata && sessionMetadata.realDurationSeconds > 0
+        ? sessionMetadata.realDurationSeconds : Math.max(0, span);
+    el.textContent = (sessionMetadata && sessionMetadata.isLiveData ? 'Live, ' : '') +
+        'Duration ' + formatTime(seconds * 1000) + ', ' + allDataPoints.length + ' points';
+}
+
+function updateChartData() {
+    const chart = charts.combinedChart;
+    if (!allDataPoints || !chart) return;
+
+    updateSessionDurationInfo();
+
+    if (allDataPoints.length === 0) {
+        chart.data.datasets.forEach(ds => ds.data = []);
+        chart.update('none');
+        return;
     }
-    
-    console.log(`Set X-axis range to ${viewMinTime.toFixed(1)}s - ${viewMaxTime.toFixed(1)}s`);
-    console.log(`X-axis data: min=${minTime}, max=${maxTime}, first 5 values:`, xData.slice(0, 5));
-    
-    // Update X-axis configuration
-    charts.combinedChart.options.scales.x.min = viewMinTime;
-    charts.combinedChart.options.scales.x.max = viewMaxTime;
-    
-    // Force chart to recalculate scales by calling update with scale recalculation
-    charts.combinedChart.update('resize');
+
+    // Time axis in seconds from the first available data point
+    const startTime = allDataPoints[0].totalUptime || 0;
+    const xData = allDataPoints.map(d => Math.max(0, (d.totalUptime || 0) - startTime));
+
+    chartSeries.forEach((series, i) => {
+        chart.data.datasets[i].data = allDataPoints.map((d, j) => {
+            const y = series.value(d);
+            return { x: xData[j], y: y == null ? null : y };
+        });
+    });
+
+    // Keep a manual zoom/pan of the user; otherwise set the view window
+    if (!chartUserZoomed) {
+        const minTime = xData[0];
+        const maxTime = xData[xData.length - 1];
+        let viewMin = minTime;
+        let viewMax = maxTime;
+
+        if (sessionMetadata && sessionMetadata.isLiveData && autoZoomEnabled) {
+            const duration = maxTime - minTime;
+            if (duration > 600) {
+                viewMin = maxTime - 600; // Last 10 minutes
+                viewMax = maxTime + 30;
+            } else if (duration > 60) {
+                viewMax = maxTime + Math.max(30, duration * 0.1);
+            } else {
+                viewMin = Math.max(0, minTime - 10);
+                viewMax = maxTime + 60;
+            }
+        }
+        chart.options.scales.x.min = viewMin;
+        chart.options.scales.x.max = viewMax;
+    }
+
+    chart.update('none');
+}
+
+// Reset a manual zoom/pan; optionally redraw with the automatic view window
+function resetChartZoom(redraw) {
+    const chart = charts.combinedChart;
+    if (chart && typeof chart.resetZoom === 'function') {
+        chart.resetZoom('none');
+    }
+    chartUserZoomed = false; // After resetZoom, which also fires onZoomComplete
+    if (redraw !== false) updateChartData();
 }
 
 function loadVersionInfo() {
-    fetch('/api/version')
-        .then(response => response.json())
-        .then(data => {
-            const versionElement = document.getElementById('currentVersion');
-            if (versionElement) {
-                versionElement.textContent = data.version;
-            }
-        })
-        .catch(error => {
-            console.error('Error loading version info:', error);
-        });
-    fetch('/api/status')
-        .then(response => response.json())
-        .then(data => {
-            const uptime = document.getElementById('systemUptime');
-            if (uptime) uptime.textContent = formatTime(data.uptime || 0);
-            const totalUptime = document.getElementById('totalRuntime');
-            if (totalUptime) totalUptime.textContent = formatTime((data.totalUptime || 0) * 1000);
-        })
-        .catch(error => {
-            console.error('Error loading status info:', error);
-        });
+    fetchJson('/api/version')
+        .then(data => setText('currentVersion', data.version))
+        .catch(error => console.error('Error loading version info:', error));
 }
 
 let latestReleaseCache = null;
 
 function setUpdateUi(latestVersionText, statusText) {
-    const latestVersion = document.getElementById('latestVersion');
-    if (latestVersion && latestVersionText !== undefined) {
-        latestVersion.textContent = latestVersionText;
-    }
-    const updateStatus = document.getElementById('updateStatus');
-    if (updateStatus && statusText !== undefined) {
-        updateStatus.textContent = statusText;
-    }
+    if (latestVersionText !== undefined) setText('latestVersion', latestVersionText);
+    if (statusText !== undefined) setText('updateStatus', statusText);
 }
 
 async function checkForUpdates() {
@@ -1000,8 +640,7 @@ async function checkForUpdates() {
 
         setUpdateUi(tag, 'Release info loaded');
 
-        const currentRes = await fetch('/api/version');
-        const current = await currentRes.json();
+        const current = await fetchJson('/api/version');
         if (current?.version && tag === `v${current.version}`) {
             setUpdateUi(tag, 'Firmware is up to date');
         } else if (current?.version) {
@@ -1009,7 +648,8 @@ async function checkForUpdates() {
         }
     } catch (err) {
         console.error('Update check failed:', err);
-        setUpdateUi('Error', 'Update check failed');
+        // The device AP has no internet access; GitHub is only reachable via the home network
+        setUpdateUi('Error', 'Update check failed (internet access needed, e.g. via home network)');
     }
 }
 
@@ -1030,18 +670,17 @@ async function autoUpdateFirmware() {
         if (!asset || !asset.browser_download_url) {
             throw new Error('No firmware.bin asset found in latest release');
         }
+        if (!confirm('Install ' + (release.tag_name || 'the latest release') + ' now? The device restarts after the update.')) {
+            setUpdateUi(undefined, 'Auto-update cancelled');
+            return;
+        }
 
         // GitHub release assets are served without CORS headers, so the browser cannot
         // download them directly. Ask the device to download and flash the firmware itself.
         setUpdateUi(undefined, `Downloading ${asset.name}...`);
-        const res = await fetch('/api/firmware/update', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: asset.browser_download_url })
-        });
-        const reply = await res.json();
-        if (!res.ok || !reply.success) {
-            throw new Error(reply.error || `Update failed: ${res.status}`);
+        const reply = await postJson('/api/firmware/update', { url: asset.browser_download_url });
+        if (!reply || !reply.success) {
+            throw new Error((reply && reply.error) || 'Update failed');
         }
 
         setUpdateUi(undefined, reply.message);
@@ -1051,61 +690,64 @@ async function autoUpdateFirmware() {
     }
 }
 
-function updateLampBrightnessInputs() {
-    fetch('/api/settings')
-        .then(response => response.json())
-        .then(settings => {
-            const maxLevels = settings.lampMaxLevels;
-            const container = document.getElementById('lampBrightnessContainer');
-            if (!container) return;
-            
-            container.innerHTML = '';
-            
-            for (let i = 1; i < maxLevels; i++) {
-                const div = document.createElement('div');
-                div.className = 'lamp-level';
-                
-                const label = document.createElement('label');
-                label.textContent = `Level ${i}:`;
-                
-                const input = document.createElement('input');
-                input.type = 'range';
-                input.min = '0';
-                input.max = '100';
-                // Convert PWM value (0-255) to percentage (0-100)
-                const pwmValue = settings.lampBrightness[i] || 0;
-                const percentageValue = Math.round((pwmValue / 255) * 100);
-                input.value = percentageValue;
-                input.onchange = () => updateLampBrightness(i, input.value);
-                
-                const value = document.createElement('span');
-                value.textContent = `${input.value}%`;
-                input.oninput = () => value.textContent = `${input.value}%`;
-                
-                div.appendChild(label);
-                div.appendChild(input);
-                div.appendChild(value);
-                container.appendChild(div);
-            }
-        })
-        .catch(error => {
-            console.error('Error loading lamp settings:', error);
+const pwmToPercent = pwm => Math.round(((pwm || 0) / 255) * 100);
+
+// Build the lamp brightness sliders (settings tab). Without settings the current
+// slider values are kept and the level count is taken from the form.
+function updateLampBrightnessInputs(settings) {
+    const container = document.getElementById('lampBrightnessContainer');
+    const maxInput = document.getElementById('lampMaxLevels');
+    if (!container || !maxInput) return;
+
+    let values = [];
+    if (settings && Array.isArray(settings.lampBrightness)) {
+        values = settings.lampBrightness.map(pwmToPercent);
+    } else {
+        values[0] = 0;
+        container.querySelectorAll('input[type="range"]').forEach((input, i) => {
+            values[i + 1] = parseInt(input.value);
         });
+    }
+    const maxLevels = Math.min(Math.max(parseInt(maxInput.value) || 2, 2), 10);
+
+    container.innerHTML = '';
+    for (let i = 1; i < maxLevels; i++) {
+        const div = document.createElement('div');
+        div.className = 'lamp-level';
+
+        const label = document.createElement('label');
+        label.textContent = `Level ${i}:`;
+        label.htmlFor = 'lampBrightness' + i;
+
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.id = 'lampBrightness' + i;
+        input.min = '0';
+        input.max = '100';
+        input.value = values[i] !== undefined ? values[i] : 100;
+
+        const value = document.createElement('span');
+        value.textContent = `${input.value}%`;
+        input.oninput = () => value.textContent = `${input.value}%`;
+
+        div.appendChild(label);
+        div.appendChild(input);
+        div.appendChild(value);
+        container.appendChild(div);
+    }
 }
 
 function loadDPVSettings() {
-    fetch('/api/settings')
-        .then(response => response.json())
+    return fetchJson('/api/settings')
         .then(settings => {
             // Backward compatibility: map legacy debugLoggingEnabled to logLevel
             if ((settings.logLevel === undefined || settings.logLevel === null) && typeof settings.debugLoggingEnabled === 'boolean') {
                 settings.logLevel = settings.debugLoggingEnabled ? 1 : 0;
             }
 
-            // Update all settings inputs
             Object.keys(settings).forEach(key => {
                 const input = document.getElementById(key);
-                if (input) {
+                if (input && input.tagName !== 'DIV') {
                     if (typeof settings[key] === 'boolean') {
                         input.checked = settings[key];
                     } else {
@@ -1114,650 +756,261 @@ function loadDPVSettings() {
                 }
             });
 
-            // Ensure new fields have sane defaults in UI when missing
             const apAutoOff = document.getElementById('apAutoOffMinutes');
             if (apAutoOff && (settings.apAutoOffMinutes === undefined || settings.apAutoOffMinutes === null)) {
                 apAutoOff.value = 0;
             }
+
+            updateLampBrightnessInputs(settings);
         })
         .catch(error => {
             console.error('Error loading settings:', error);
+            showSettingsStatus('Error loading settings: ' + error.message, '#f44336');
         });
+}
+
+function showSettingsStatus(text, color, hideAfterMs) {
+    const el = document.getElementById('settingsStatus');
+    if (!el) {
+        if (text) alert(text);
+        return;
+    }
+    el.textContent = text;
+    el.style.color = color || '#b0b0b0';
+    if (hideAfterMs) {
+        setTimeout(() => {
+            if (el.textContent === text) el.textContent = '';
+        }, hideAfterMs);
+    }
 }
 
 function enableRemoteControlInterface() {
-    const speedSlider = document.getElementById('speedSlider');
-    const lampSlider = document.getElementById('lampSlider');
-    
-    if (speedSlider) {
-        speedSlider.oninput = function() {
-            const speed = this.value;
-            document.getElementById('speedValue').textContent = `${speed}%`;
-            
-            // Send speed update to API
-            fetch('/api/motor', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    enabled: speed > 0,
-                    speed: parseInt(speed)
-                })
-            }).catch(error => {
-                console.error('Error updating motor speed:', error);
-            });
-        };
+    syncRemoteState(lastStatus);
+}
+
+// Show the motor and lamp state reported by the device on the remote tab
+function syncRemoteState(data) {
+    if (!data) return;
+    motorIsRunning = data.motor === true;
+    lampLevelNow = data.lampLevel || 0;
+
+    const button = document.getElementById('motorToggle');
+    if (button) {
+        button.textContent = motorIsRunning ? 'STOP MOTOR' : 'START MOTOR';
+        button.style.backgroundColor = motorIsRunning ? '#f44336' : '#4caf50';
     }
-    
-    if (lampSlider) {
-        lampSlider.oninput = function() {
-            const level = this.value;
-            document.getElementById('lampValue').textContent = `Level ${level}`;
-            
-            // Send lamp update to API
-            fetch('/api/lamp', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    level: parseInt(level)
-                })
-            }).catch(error => {
-                console.error('Error updating lamp level:', error);
-            });
-        };
+    setText('remoteMotorStatus', motorIsRunning ? 'RUNNING' : 'STOPPED');
+    renderLampState(lampLevelNow);
+}
+
+function renderLampState(level) {
+    const on = level > 0;
+    const button = document.getElementById('lampToggleBtn');
+    if (button) {
+        button.textContent = on ? '💡 LAMP ON' : '💡 LAMP OFF';
+        button.style.backgroundColor = on ? '#ff9800' : '#666';
+    }
+    const levelsContainer = document.getElementById('lampLevelsContainer');
+    if (levelsContainer) levelsContainer.style.opacity = on ? '1' : '0.5';
+    setText('remoteLampStatus', on ? 'ON (Level ' + level + ')' : 'OFF');
+    const radio = document.getElementById('lampLevel' + level);
+    if (radio) radio.checked = true;
+    if (!on) {
+        document.querySelectorAll('input[name="lampLevel"]').forEach(r => r.checked = false);
     }
 }
 
-function loadDataWithLiveSession() { 
-    loadData(); 
-    
-    // Refresh session list to update "(Current)" marker and detect new sessions
-    refreshSessionListQuietly();
-    
-    // Find current session object
-    const currentSessionObj = availableSessions.find(s => s.filename === selectedSession);
-    
-    // If we're viewing the current live session, refresh with truly live data from RAM buffer
-    if (currentSessionObj && currentSessionObj.isCurrent) {
-        console.log('Refreshing live session with current RAM data');
-        
-        // Use /api/data endpoint to get current RAM buffer data instead of session file
-        // Request more data to get complete system uptime view (500 points = ~40 minutes at 5s interval)
-        fetch('/api/data?count=500') // Increased from 250 to get more historical data
-            .then(response => response.json())
-            .then(data => {
-                console.log('Live RAM data loaded:', data.length, 'points');
-                
-                // Debug: Log the time range of the loaded data
-                if (data.length > 0) {
-                    const firstPoint = data[0];
-                    const lastPoint = data[data.length - 1];
-                    
-                    console.log('=== LIVE DATA ANALYSIS ===');
-                            console.log(`  First point totalUptime: ${firstPoint.totalUptime}s`);
-        console.log(`  Last point totalUptime: ${lastPoint.totalUptime}s`);
-        console.log(`  Time span in data: ${(lastPoint.totalUptime - firstPoint.totalUptime)}s = ${((lastPoint.totalUptime - firstPoint.totalUptime) / 60).toFixed(1)}min`);
-                    console.log(`  Data points: ${data.length}`);
-                    console.log(`  Expected interval: ${((lastPoint.totalUptime - firstPoint.totalUptime) / (data.length - 1)).toFixed(1)}s per point`);
-                    
-                    // Show first few and last few timestamps for pattern analysis
-                            console.log('  First 5 timestamps:', data.slice(0, 5).map(d => `${d.totalUptime}s`));
-        console.log('  Last 5 timestamps:', data.slice(-5).map(d => `${d.totalUptime}s`));
-                    
-                    // Check if we're missing early boot data
-                            if (firstPoint.totalUptime > 30) { // If first point is more than 30 seconds into boot
-            console.log(`  WARNING: Missing early boot data! First point starts at ${firstPoint.totalUptime}s, not 0s`);
-                        console.log(`  This explains why chart time != system uptime`);
-                    }
-                    console.log('=== END ANALYSIS ===');
-                }
-                
-                // Create minimal metadata for live data
-                sessionMetadata = {
-                    isLiveData: true,
-                    totalDatapoints: data.length,
-                    chartDatapoints: data.length
-                };
-                allDataPoints = data;
-                
-                // Update chart with live data
-                updateChartData();
-                
-            })
-            .catch(error => {
-                console.error('Error loading live RAM data, falling back to session file:', error);
-                // Fallback to session file method
-                loadChartData();
-            });
-    }
+function remoteFeedback(lastCommand, error) {
+    if (lastCommand) setText('remoteLastCommand', lastCommand);
+    const el = document.getElementById('remoteControlStatus');
+    if (!el) return;
+    el.textContent = error || '';
+    el.style.color = error ? '#f44336' : '#4fc3f7';
 }
 
-function updateSessionFilter() {
-    const select = document.getElementById('sessionSelect');
-    selectedSession = select.value;
-    loadChartData();
+function setSpeedUi(value) {
+    const slider = document.getElementById('motorSpeedSlider');
+    if (slider) slider.value = value;
+    setText('motorSpeedValue', value);
+    setText('remoteMotorSpeed', value + '%');
 }
-function refreshChart() {
-    loadChartData();
-}
-function deleteAllSessions() {
-    if (!confirm('Are you sure you want to delete all sessions? This cannot be undone.')) {
-        return;
-    }
-    
-    fetch('/api/delete-all-sessions', {
-        method: 'POST'
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert(`Successfully deleted ${data.deleted} sessions`);
-            loadSessionList();
-        } else {
-            alert('Error deleting sessions: ' + data.error);
-        }
-    })
-    .catch(error => {
-        console.error('Error deleting sessions:', error);
-        alert('Error deleting sessions');
-    });
-}
-function exportCurrentViewAsCSV() {
-    if (!selectedSession) {
-        alert('No session selected');
-        return;
-    }
-    
-    // Use backend CSV export to get complete session data
-    const filename = selectedSession.replace('.bin', '.csv');
-    
-    // Fetch complete session data as CSV from backend
-    fetch(`/api/sessions/${selectedSession}/csv`)
-        .then(response => {
-            if (!response.ok) {
-                throw new Error('Failed to export session data');
-            }
-            return response.text();
-        })
-        .then(csv => {
-            // Create download
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
-            
-            console.log('Complete session CSV exported: ' + filename);
-        })
-        .catch(error => {
-            console.error('Error exporting session CSV:', error);
-            alert('Error exporting session data. Falling back to current view data.');
-            
-            // Fallback: export currently visible data, filter out corrupted data points
-            const cleanData = allDataPoints.filter(item => {
-                // Filter out test data and corrupted boolean values
-                return item.batteryVoltage > 20 && // Real battery voltage should be > 20V
-                       (item.leftButton === 0 || item.leftButton === 1) && // Clean boolean values
-                       (item.rightButton === 0 || item.rightButton === 1) &&
-                       (item.beeperEnabled === 0 || item.beeperEnabled === 1) &&
-                       (item.beeperActive === 0 || item.beeperActive === 1);
-            });
-            
-            if (cleanData.length > 0) {
-                exportToCSV(cleanData, filename);
-            } else {
-                alert('No valid data points available for export.');
-            }
-        });
-}
-function exportAllSessionsAsZip() {
-    if (!availableSessions || availableSessions.length === 0) {
-        alert('No sessions available');
-        return;
-    }
-    
-    const zip = new JSZip();
-    let completedExports = 0;
-    
-    availableSessions.forEach(session => {
-        fetch(`/api/sessions/${session.filename}/csv`)
-            .then(response => response.text())
-            .then(csv => {
-                const filename = session.filename.replace('.bin', '.csv');
-                zip.file(filename, csv);
-                completedExports++;
-                
-                if (completedExports === availableSessions.length) {
-                    zip.generateAsync({type: 'blob'})
-                        .then(content => {
-                            const url = window.URL.createObjectURL(content);
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.download = 'dpv_sessions.zip';
-                            document.body.appendChild(a);
-                            a.click();
-                            document.body.removeChild(a);
-                            window.URL.revokeObjectURL(url);
-                        });
-                }
-            })
-            .catch(error => {
-                console.error('Error exporting session:', error);
-                completedExports++;
-            });
-    });
-}
-// Time slider functionality removed - using native Chart.js zoom instead
-
-// Remote Control Functions
-let motorIsRunning = false; // Track motor state
 
 function updateMotorSpeed(value) {
-    // Show current value in UI
-    document.getElementById('motorSpeedValue').textContent = value;
-    if (document.getElementById('remoteMotorSpeed')) {
-        document.getElementById('remoteMotorSpeed').textContent = value + '%';
-    }
+    setText('motorSpeedValue', value);
+    setText('remoteMotorSpeed', value + '%');
+}
+
+function sendMotorCommand(body, okText) {
+    return postJson('/api/motor', body)
+        .then(reply => {
+            motorIsRunning = reply.enabled === true;
+            syncRemoteState(Object.assign({}, lastStatus || {}, { motor: motorIsRunning, lampLevel: lampLevelNow }));
+            const step = reply.motorStep !== undefined && motorIsRunning ? ' (step ' + reply.motorStep + ')' : '';
+            remoteFeedback(okText + step, '');
+            return reply;
+        })
+        .catch(error => {
+            console.error('Motor command failed:', error);
+            remoteFeedback(null, 'Motor command failed: ' + error.message);
+            loadStatus();
+            throw error;
+        });
 }
 
 function setMotorSpeed(value) {
-    // Only send speed changes if motor is running
-    if (!motorIsRunning) {
-        return; // Ignore slider changes when motor is off
-    }
-    
+    // Slider changes only take effect while the motor is running
+    if (!motorIsRunning) return;
+
     const speed = parseInt(value);
-    
-    // If speed is set to 0 while running, stop the motor
     if (speed === 0) {
-        toggleMotor(); // Stop the motor
+        toggleMotor();
         return;
     }
-    
-    // Send speed update to API (motor stays enabled)
-    fetch('/api/motor', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            enabled: true,
-            speed: speed
-        })
-    }).then(() => {
-        if (document.getElementById('remoteLastCommand')) {
-            document.getElementById('remoteLastCommand').textContent = 'Set speed to ' + speed + '%';
-        }
-        
-        // Update motor status
-        if (document.getElementById('remoteMotorStatus')) {
-            document.getElementById('remoteMotorStatus').textContent = 'RUNNING';
-        }
-    }).catch(error => {
-        console.error('Error updating motor speed:', error);
-    });
+    sendMotorCommand({ enabled: true, speed: speed }, 'Set speed to ' + speed + '%').catch(() => {});
 }
 
 function toggleMotor() {
-    // Check current status
-    const button = document.getElementById('motorToggle');
-    const isRunning = button.textContent.includes('STOP');
-    
-    if (isRunning) {
-        // Stop motor
-        fetch('/api/motor', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ enabled: false, speed: 0 })
-        }).then(() => {
-            motorIsRunning = false;
-            button.textContent = 'START MOTOR';
-            button.style.backgroundColor = '#4caf50';
-            
-            // Update UI - set slider to 0
-            if (document.getElementById('motorSpeedSlider')) {
-                document.getElementById('motorSpeedSlider').value = 0;
-            }
-            if (document.getElementById('motorSpeedValue')) {
-                document.getElementById('motorSpeedValue').textContent = '0';
-            }
-            if (document.getElementById('remoteMotorStatus')) {
-                document.getElementById('remoteMotorStatus').textContent = 'STOPPED';
-            }
-            if (document.getElementById('remoteMotorSpeed')) {
-                document.getElementById('remoteMotorSpeed').textContent = '0%';
-            }
-            if (document.getElementById('remoteLastCommand')) {
-                document.getElementById('remoteLastCommand').textContent = 'Motor stopped';
-            }
-        }).catch(error => {
-            console.error('Error stopping motor:', error);
-        });
-    } else {
-        // Start motor
-        let speed = document.getElementById('motorSpeedSlider') ? 
-                     parseInt(document.getElementById('motorSpeedSlider').value) : 50;
-        
-        // If slider is at 0, set to 10% as default start speed
-        if (speed === 0) {
-            speed = 10;
-            if (document.getElementById('motorSpeedSlider')) {
-                document.getElementById('motorSpeedSlider').value = speed;
-            }
-            if (document.getElementById('motorSpeedValue')) {
-                document.getElementById('motorSpeedValue').textContent = speed;
-            }
-        }
-        // Otherwise use the slider value as-is
-        
-        fetch('/api/motor', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ enabled: true, speed: speed })
-        }).then(() => {
-            motorIsRunning = true;
-            button.textContent = 'STOP MOTOR';
-            button.style.backgroundColor = '#f44336';
-            
-            // Update UI
-            if (document.getElementById('remoteMotorStatus')) {
-                document.getElementById('remoteMotorStatus').textContent = 'RUNNING';
-            }
-            if (document.getElementById('remoteMotorSpeed')) {
-                document.getElementById('remoteMotorSpeed').textContent = speed + '%';
-            }
-            if (document.getElementById('remoteLastCommand')) {
-                document.getElementById('remoteLastCommand').textContent = 'Motor started at ' + speed + '%';
-            }
-        }).catch(error => {
-            console.error('Error starting motor:', error);
-        });
+    if (motorIsRunning) {
+        sendMotorCommand({ enabled: false, speed: 0 }, 'Motor stopped')
+            .then(() => setSpeedUi(0))
+            .catch(() => {});
+        return;
     }
+
+    let speed = parseInt((document.getElementById('motorSpeedSlider') || {}).value) || 0;
+    if (speed === 0) {
+        speed = 10; // Default start speed
+        setSpeedUi(speed);
+    }
+    sendMotorCommand({ enabled: true, speed: speed }, 'Motor started at ' + speed + '%').catch(() => {});
 }
 
 function emergencyStop() {
-    // Stop motor immediately
-    fetch('/api/motor', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: false, speed: 0 })
-    }).then(() => {
-        motorIsRunning = false; // Update state
-        
-        // Update UI
-        const button = document.getElementById('motorToggle');
-        if (button) {
-            button.textContent = 'START MOTOR';
-            button.style.backgroundColor = '#4caf50';
-        }
-        
-        if (document.getElementById('motorSpeedSlider')) {
-            document.getElementById('motorSpeedSlider').value = 0;
-        }
-        if (document.getElementById('motorSpeedValue')) {
-            document.getElementById('motorSpeedValue').textContent = '0';
-        }
-        if (document.getElementById('remoteMotorStatus')) {
-            document.getElementById('remoteMotorStatus').textContent = 'EMERGENCY STOP';
-        }
-        if (document.getElementById('remoteMotorSpeed')) {
-            document.getElementById('remoteMotorSpeed').textContent = '0%';
-        }
-        if (document.getElementById('remoteLastCommand')) {
-            document.getElementById('remoteLastCommand').textContent = 'EMERGENCY STOP activated';
-        }
-        
-        // Show message
-        if (document.getElementById('remoteControlStatus')) {
-            document.getElementById('remoteControlStatus').textContent = 'Emergency stop activated!';
-            setTimeout(() => {
-                document.getElementById('remoteControlStatus').textContent = '';
-            }, 5000);
-        }
-    }).catch(error => {
-        console.error('Error emergency stopping motor:', error);
-    });
+    sendMotorCommand({ enabled: false, action: 'emergency_stop' }, 'EMERGENCY STOP activated')
+        .then(() => {
+            setSpeedUi(0);
+            setText('remoteMotorStatus', 'EMERGENCY STOP');
+            remoteFeedback(null, '');
+            setText('remoteControlStatus', 'Emergency stop activated!');
+            setTimeout(() => setText('remoteControlStatus', ''), 5000);
+        })
+        .catch(error => {
+            alert('EMERGENCY STOP FAILED: ' + error.message + '\nUse the buttons on the scooter.');
+        });
 }
 
 function toggleLamp() {
-    const button = document.getElementById('lampToggleBtn');
-    const isOn = button.textContent.includes('OFF') ? false : true;
-    
-    // New status
-    const newStatus = !isOn;
-    const newLevel = newStatus ? 1 : 0;
-    
-    fetch('/api/lamp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ level: newLevel })
-    }).then(() => {
-        // Update UI
-        button.textContent = newStatus ? '💡 LAMP ON' : '💡 LAMP OFF';
-        button.style.backgroundColor = newStatus ? '#ff9800' : '#666';
-        
-        // Enable/disable brightness controls
-        const levelsContainer = document.getElementById('lampLevelsContainer');
-        if (levelsContainer) {
-            levelsContainer.style.opacity = newStatus ? '1' : '0.5';
-        }
-        
-        // Update status
-        if (document.getElementById('remoteLampStatus')) {
-            document.getElementById('remoteLampStatus').textContent = newStatus ? 'ON' : 'OFF';
-        }
-        if (document.getElementById('remoteLastCommand')) {
-            document.getElementById('remoteLastCommand').textContent = 'Lamp turned ' + (newStatus ? 'ON' : 'OFF');
-        }
-    }).catch(error => {
-        console.error('Error toggling lamp:', error);
-    });
+    setLampLevel(lampLevelNow > 0 ? 0 : 1);
 }
 
 // Settings Functions
+const intFields = ['speedSteps', 'standbyDelaySeconds', 'batteryPowerMax', 'speedUpTimeMs', 'speedDownTimeMs',
+    'maxTimeOverloadedMs', 'cellsInSeries', 'ledBarNum', 'ledBarBrightness', 'ledBarBrightnessSecond', 'ledFrequency',
+    'lampMaxLevels', 'apAutoOffMinutes', 'logLevel', 'standbyBlinkStartMinutes', 'standbyBlinkDurationSeconds',
+    'humidityWarnPercent', 'humidityWarnDelaySeconds'];
+const floatFields = ['minSpeedPercent', 'maxSpeedRpm', 'jamMin', 'jamDetectionThreshold'];
+const textFields = ['wifiSSID', 'wifiPassword', 'staSSID', 'staPassword'];
+const boolFields = ['apManualOverride', 'beeperEnabled'];
+
 function saveDPVSettings() {
-    console.log('saveDPVSettings called');
-    
-    // Collect all settings from form
     const form = document.getElementById('settingsForm');
     if (!form) {
-        console.error('Settings form not found!');
         alert('Error: Settings form not found!');
         return;
     }
-    
-    // Create object with all settings
-    const settings = {
-        // Motor and Speed Settings
-        speedSteps: parseInt(document.getElementById('speedSteps').value),
-        standbyDelaySeconds: parseInt(document.getElementById('standbyDelaySeconds').value),
-        batteryPowerMax: parseInt(document.getElementById('batteryPowerMax').value),
-        minSpeedPercent: parseFloat(document.getElementById('minSpeedPercent').value),
-        maxSpeedRpm: parseFloat(document.getElementById('maxSpeedRpm').value),
-        speedUpTimeMs: parseInt(document.getElementById('speedUpTimeMs').value),
-        speedDownTimeMs: parseInt(document.getElementById('speedDownTimeMs').value),
-        maxTimeOverloadedMs: parseInt(document.getElementById('maxTimeOverloadedMs').value),
-        
-        // Jam Detection Settings
-        jamMin: parseFloat(document.getElementById('jamMin').value),
-        jamDetectionThreshold: parseFloat(document.getElementById('jamDetectionThreshold').value),
-        
-        // Battery Settings
-        cellsInSeries: parseInt(document.getElementById('cellsInSeries').value),
-        
-        // LED Bar Settings
-        ledBarNum: parseInt(document.getElementById('ledBarNum').value),
-        ledBarBrightness: parseInt(document.getElementById('ledBarBrightness').value),
-        ledBarBrightnessSecond: parseInt(document.getElementById('ledBarBrightnessSecond').value),
-        ledFrequency: parseInt(document.getElementById('ledFrequency').value),
-        
-        // Lamp Settings
-        lampMaxLevels: parseInt(document.getElementById('lampMaxLevels').value),
-        lampBrightness: [],
-        
-        // WiFi Settings
-        wifiSSID: document.getElementById('wifiSSID').value,
-        wifiPassword: document.getElementById('wifiPassword').value,
+    // Uses the min/max limits of the form fields
+    if (!form.reportValidity()) {
+        showSettingsStatus('Please correct the highlighted value.', '#f44336', 5000);
+        return;
+    }
+    // The access point does not start with an empty SSID or a 1-7 character password
+    if (document.getElementById('wifiSSID').value.trim() === '') {
+        showSettingsStatus('The WiFi SSID must not be empty.', '#f44336', 5000);
+        return;
+    }
+    const wifiPassword = document.getElementById('wifiPassword').value;
+    if (wifiPassword.length > 0 && wifiPassword.length < 8) {
+        showSettingsStatus('The WiFi password needs at least 8 characters.', '#f44336', 5000);
+        return;
+    }
 
-        // Home Network (STA) Settings
-        staSSID: document.getElementById('staSSID').value,
-        staPassword: document.getElementById('staPassword').value,
-        apAutoOffMinutes: parseInt(document.getElementById('apAutoOffMinutes').value),
-        apManualOverride: document.getElementById('apManualOverride').checked,
-        
-        // System Settings
-        beeperEnabled: document.getElementById('beeperEnabled').checked,
-        logLevel: parseInt(document.getElementById('logLevel').value),
-        standbyBlinkStartMinutes: parseInt(document.getElementById('standbyBlinkStartMinutes').value),
-        standbyBlinkDurationSeconds: parseInt(document.getElementById('standbyBlinkDurationSeconds').value),
-        humidityWarnPercent: parseInt(document.getElementById('humidityWarnPercent').value),
-        humidityWarnDelaySeconds: parseInt(document.getElementById('humidityWarnDelaySeconds').value)
-    };
-    
-    // Initialize lampBrightness array with Level 0 = 0 (OFF)
-    settings.lampBrightness[0] = 0;
-    
-    // Collect lamp brightness values (Level 1 to N)
-    const lampContainer = document.getElementById('lampBrightnessContainer');
-    if (lampContainer) {
-        const lampInputs = lampContainer.querySelectorAll('input[type="range"]');
-        for (let i = 0; i < lampInputs.length; i++) {
-            // Convert percentage (0-100) to PWM value (0-255)
-            const percentageValue = parseInt(lampInputs[i].value);
-            const pwmValue = Math.round((percentageValue / 100) * 255);
-            // Map input index to correct lampBrightness index (Level 1+)
-            settings.lampBrightness[i + 1] = pwmValue;
-        }
-        // Fill missing values with 0 if fewer than lampMaxLevels values are present
-        while (settings.lampBrightness.length < settings.lampMaxLevels) {
-            settings.lampBrightness.push(0);
-        }
-        // Trim excess values if necessary
-        settings.lampBrightness = settings.lampBrightness.slice(0, settings.lampMaxLevels);
-    } else {
-        // Fallback: Fill with default values
-        for (let i = 1; i < settings.lampMaxLevels; i++) {
-            settings.lampBrightness[i] = 0;
-        }
-    }
-    
-    console.log('Saving settings:', settings);
-    
-    // Show status message
-    const statusElement = document.getElementById('settingsStatus');
-    if (statusElement) {
-        statusElement.textContent = 'Saving settings...';
-    }
-    
-    // Send to API
-    fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings)
-    }).then(response => {
-        if (!response.ok) {
-            throw new Error('Server responded with status: ' + response.status);
-        }
-        return response.json();
-    }).then(data => {
-        console.log('Settings saved response:', data);
-        if (data.success) {
-            if (statusElement) {
-                statusElement.textContent = 'Settings saved successfully!';
-                statusElement.style.color = '#4caf50';
-            } else {
-                alert('Settings saved successfully!');
-            }
-        } else {
-            if (statusElement) {
-                statusElement.textContent = 'Error saving settings: ' + (data.error || 'Unknown error');
-                statusElement.style.color = '#f44336';
-            } else {
-                alert('Error saving settings: ' + (data.error || 'Unknown error'));
-            }
-        }
-        
-        // Hide status after 3 seconds
-        setTimeout(() => {
-            if (statusElement) {
-                statusElement.textContent = '';
-            }
-        }, 3000);
-        
-    }).catch(error => {
-        console.error('Error saving settings:', error);
-        if (statusElement) {
-            statusElement.textContent = 'Error saving settings: ' + error.message;
-            statusElement.style.color = '#f44336';
-        } else {
-            alert('Error saving settings: ' + error.message);
-        }
+    const settings = {};
+    intFields.forEach(id => settings[id] = parseInt(document.getElementById(id).value));
+    floatFields.forEach(id => settings[id] = parseFloat(document.getElementById(id).value));
+    textFields.forEach(id => settings[id] = document.getElementById(id).value);
+    boolFields.forEach(id => settings[id] = document.getElementById(id).checked);
+
+    // Level 0 is OFF; sliders hold Level 1..N in percent, the device expects PWM 0-255
+    settings.lampBrightness = [0];
+    document.querySelectorAll('#lampBrightnessContainer input[type="range"]').forEach(input => {
+        settings.lampBrightness.push(Math.round((parseInt(input.value) / 100) * 255));
     });
+    while (settings.lampBrightness.length < settings.lampMaxLevels) {
+        settings.lampBrightness.push(0);
+    }
+    settings.lampBrightness = settings.lampBrightness.slice(0, settings.lampMaxLevels);
+
+    showSettingsStatus('Saving settings...', '#b0b0b0');
+
+    postJson('/api/settings', settings)
+        .then(data => {
+            if (data && data.success) {
+                showSettingsStatus('Settings saved successfully!', '#4caf50', 3000);
+                generateLampLevels();
+            } else {
+                showSettingsStatus('Error saving settings: ' + ((data && data.error) || 'Unknown error'), '#f44336');
+            }
+        })
+        .catch(error => {
+            console.error('Error saving settings:', error);
+            showSettingsStatus('Error saving settings: ' + error.message, '#f44336');
+        });
 }
 
-// Function to restore default settings
 function restoreDefaultSettings() {
-    if (confirm('Are you sure you want to restore default settings? All custom settings will be lost.')) {
-        fetch('/api/settings/restore', {
-            method: 'POST'
-        }).then(response => response.json())
+    if (!confirm('Are you sure you want to restore default settings? All custom settings will be lost.')) return;
+    postJson('/api/settings/restore')
         .then(data => {
-            if (data.success) {
-                alert('Default settings restored. Reloading...');
-                // Reload settings
+            if (data && data.success) {
+                showSettingsStatus('Default settings restored.', '#4caf50', 3000);
                 loadDPVSettings();
+                generateLampLevels();
             } else {
-                alert('Error restoring default settings: ' + (data.error || 'Unknown error'));
+                alert('Error restoring default settings: ' + ((data && data.error) || 'Unknown error'));
             }
-        }).catch(error => {
+        })
+        .catch(error => {
             console.error('Error restoring default settings:', error);
             alert('Error restoring default settings: ' + error.message);
         });
-    }
 }
 
-// Function to reboot the system
 function rebootSystem() {
-    if (confirm('Are you sure you want to reboot the system? This will disconnect you temporarily.')) {
-        fetch('/api/reboot', {
-            method: 'POST'
-        }).then(response => response.json())
+    if (!confirm('Are you sure you want to reboot the system? This will disconnect you temporarily.')) return;
+    postJson('/api/reboot')
         .then(data => {
-            if (data.success) {
-                alert('System is rebooting. Please wait about 10 seconds and refresh the page.');
-                // Show countdown
-                const statusElement = document.getElementById('settingsStatus');
-                if (statusElement) {
-                    let countdown = 10;
-                    statusElement.textContent = 'System rebooting... Reconnect in ' + countdown + ' seconds';
-                    statusElement.style.color = '#ff9800';
-                    
-                    const interval = setInterval(() => {
-                        countdown--;
-                        if (countdown > 0) {
-                            statusElement.textContent = 'System rebooting... Reconnect in ' + countdown + ' seconds';
-                        } else {
-                            clearInterval(interval);
-                            statusElement.textContent = 'Attempting to reconnect...';
-                            setTimeout(() => {
-                                window.location.reload();
-                            }, 1000);
-                        }
-                    }, 1000);
-                }
-            } else {
-                alert('Error rebooting system: ' + (data.error || 'Unknown error'));
+            if (!data || !data.success) {
+                alert('Error rebooting system: ' + ((data && data.error) || 'Unknown error'));
+                return;
             }
-        }).catch(error => {
+            let countdown = 10;
+            const tick = () => showSettingsStatus('System rebooting... Reconnect in ' + countdown + ' seconds', '#ff9800');
+            tick();
+            const interval = setInterval(() => {
+                countdown--;
+                if (countdown > 0) {
+                    tick();
+                } else {
+                    clearInterval(interval);
+                    showSettingsStatus('Attempting to reconnect...', '#ff9800');
+                    setTimeout(() => window.location.reload(), 1000);
+                }
+            }, 1000);
+        })
+        .catch(error => {
             console.error('Error rebooting system:', error);
             alert('Error rebooting system: ' + error.message);
         });
-    }
 }
 
 // Restart into the VESC bridge mode (VESC Tool over WiFi, TCP port 65102)
@@ -1771,44 +1024,28 @@ function startVescBridge() {
         'Connect the VESC Tool via TCP to ' + host + ', port 65102,\n' +
         'or via USB: serial port of the ESP (CP210x), 115200 baud.\n' +
         'Switch the device off and on to return to normal mode.';
-    if (!confirm(msg)) {
-        return;
-    }
-    fetch('/api/vesc-bridge', {
-        method: 'POST'
-    }).then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert('VESC bridge is starting.\nVESC Tool: TCP ' + host + ':' + data.port +
-                ' or USB serial (115200 baud)' +
-                '\nLED bar: cyan blinking = waiting, cyan steady = connected.');
-        } else {
-            alert('VESC bridge not started: ' + (data.error || 'Unknown error'));
-        }
-    }).catch(error => {
-        console.error('Error starting VESC bridge:', error);
-        alert('Error starting VESC bridge: ' + error.message);
-    });
+    if (!confirm(msg)) return;
+    postJson('/api/vesc-bridge')
+        .then(data => {
+            if (data && data.success) {
+                alert('VESC bridge is starting.\nVESC Tool: TCP ' + host + ':' + data.port +
+                    ' or USB serial (115200 baud)' +
+                    '\nLED bar: cyan blinking = waiting, cyan steady = connected.');
+            } else {
+                alert('VESC bridge not started: ' + ((data && data.error) || 'Unknown error'));
+            }
+        })
+        .catch(error => {
+            console.error('Error starting VESC bridge:', error);
+            alert('VESC bridge not started: ' + error.message);
+        });
 }
 
-// Function to export settings
 function exportSettings() {
-    fetch('/api/settings')
-        .then(response => response.json())
+    fetchJson('/api/settings')
         .then(settings => {
-            // Create JSON file for download
-            const dataStr = JSON.stringify(settings, null, 2);
-            const dataBlob = new Blob([dataStr], { type: 'application/json' });
-            const url = URL.createObjectURL(dataBlob);
-            
-            // Create download link
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'dpv_settings.json';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
+            const blob = new Blob([JSON.stringify(settings, null, 2)], { type: 'application/json' });
+            downloadBlob(blob, 'dpv_settings.json');
         })
         .catch(error => {
             console.error('Error exporting settings:', error);
@@ -1816,192 +1053,213 @@ function exportSettings() {
         });
 }
 
-// Function to import settings
 function importSettings() {
-    // Click on hidden file input
     const fileInput = document.getElementById('settingsFileInput');
     if (fileInput) {
+        fileInput.value = ''; // Allow importing the same file again
         fileInput.click();
     } else {
         alert('Error: Settings file input not found!');
     }
 }
 
-// Function to process imported settings file
 function handleSettingsFile(event) {
     const file = event.target.files[0];
     if (!file) return;
-    
+
     const reader = new FileReader();
     reader.onload = function(e) {
+        let settings;
         try {
-            const settings = JSON.parse(e.target.result);
-            
-            // Confirm import
-            if (confirm('Are you sure you want to import these settings? Current settings will be overwritten.')) {
-                // Send imported settings to API
-                fetch('/api/settings', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(settings)
-                }).then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        alert('Settings imported successfully. Reloading...');
-                        // Reload settings
-                        loadDPVSettings();
-                    } else {
-                        alert('Error importing settings: ' + (data.error || 'Unknown error'));
-                    }
-                }).catch(error => {
-                    console.error('Error importing settings:', error);
-                    alert('Error importing settings: ' + error.message);
-                });
-            }
+            settings = JSON.parse(e.target.result);
         } catch (error) {
-            console.error('Error parsing settings file:', error);
             alert('Error parsing settings file: ' + error.message);
+            return;
         }
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+            alert('Error: the file does not contain a settings object.');
+            return;
+        }
+        if (!confirm('Are you sure you want to import these settings? Current settings will be overwritten.')) return;
+        postJson('/api/settings', settings)
+            .then(data => {
+                if (data && data.success) {
+                    showSettingsStatus('Settings imported successfully.', '#4caf50', 3000);
+                    loadDPVSettings();
+                    generateLampLevels();
+                } else {
+                    alert('Error importing settings: ' + ((data && data.error) || 'Unknown error'));
+                }
+            })
+            .catch(error => {
+                console.error('Error importing settings:', error);
+                alert('Error importing settings: ' + error.message);
+            });
     };
     reader.readAsText(file);
 }
 
-// Function to update lamp brightness
-function updateLampBrightness(level, value) {
-    console.log(`Updating lamp brightness for level ${level} to ${value}%`);
-    
-    // Could call API directly here if desired
-    // For now we just store the value, which is transmitted when saving settings
-}
-
-// Function to dynamically generate lamp level selection
+// Lamp level radio buttons (remote tab)
 function generateLampLevels() {
-    console.log('Generating lamp level controls...');
-    
-    // Get settings from server
-    fetch('/api/settings')
-        .then(response => response.json())
+    const container = document.getElementById('lampLevelRadios');
+    if (!container) return;
+    fetchJson('/api/settings')
         .then(settings => {
             const maxLevels = settings.lampMaxLevels || 5;
-            const container = document.getElementById('lampLevelRadios');
-            if (!container) return;
-            
+            const brightness = Array.isArray(settings.lampBrightness) ? settings.lampBrightness : [];
             container.innerHTML = '';
-            
-            // Remove Level 0 (Off) radio button, as ON/OFF is handled by toggle button
-            // Generate only configured brightness levels (starting from 1)
+
+            // Level 0 (OFF) is handled by the toggle button
             for (let i = 1; i < maxLevels; i++) {
                 const levelDiv = document.createElement('div');
                 levelDiv.className = 'lamp-level-option';
-                
+
                 const radio = document.createElement('input');
                 radio.type = 'radio';
                 radio.name = 'lampLevel';
                 radio.id = 'lampLevel' + i;
                 radio.value = i.toString();
                 radio.onchange = () => setLampLevel(i);
-                
+
                 const label = document.createElement('label');
                 label.htmlFor = 'lampLevel' + i;
-                
-                // Convert PWM value (0-255) to percentage (0-100%) for display
-                const pwmValue = settings.lampBrightness[i] || 0;
-                const percentageValue = Math.round((pwmValue / 255) * 100);
-                label.textContent = `Level ${i} (${percentageValue}%)`;
-                
+                label.textContent = `Level ${i} (${pwmToPercent(brightness[i])}%)`;
+
                 levelDiv.appendChild(radio);
                 levelDiv.appendChild(label);
                 container.appendChild(levelDiv);
             }
-            
-            console.log(`Generated ${maxLevels - 1} lamp level options`);
+            renderLampState(lampLevelNow);
         })
         .catch(error => {
             console.error('Error loading lamp levels:', error);
         });
 }
 
-// Function to set lamp level
 function setLampLevel(level) {
-    console.log(`Setting lamp level to ${level}`);
-    
-    fetch('/api/lamp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ level: parseInt(level) })
-    }).then(() => {
-        // Update UI
-        if (document.getElementById('remoteLampStatus')) {
-            document.getElementById('remoteLampStatus').textContent = level > 0 ? 'ON (Level ' + level + ')' : 'OFF';
-        }
-        if (document.getElementById('remoteLastCommand')) {
-            document.getElementById('remoteLastCommand').textContent = 'Lamp set to level ' + level;
-        }
-        
-        // Update button
-        const button = document.getElementById('lampToggleBtn');
-        if (button) {
-            if (level > 0) {
-                button.textContent = '💡 LAMP ON';
-                button.style.backgroundColor = '#ff9800';
-                
-                // Enable brightness controls
-                const levelsContainer = document.getElementById('lampLevelsContainer');
-                if (levelsContainer) {
-                    levelsContainer.style.opacity = '1';
-                }
+    postJson('/api/lamp', { level: parseInt(level) })
+        .then(reply => {
+            lampLevelNow = reply && reply.level !== undefined ? reply.level : parseInt(level);
+            renderLampState(lampLevelNow);
+            remoteFeedback(lampLevelNow > 0 ? 'Lamp set to level ' + lampLevelNow : 'Lamp turned OFF', '');
+        })
+        .catch(error => {
+            console.error('Error setting lamp level:', error);
+            remoteFeedback(null, 'Lamp command failed: ' + error.message);
+        });
+}
+
+function updateSessionFilter() {
+    const select = document.getElementById('sessionSelect');
+    selectedSession = select.value;
+    resetChartZoom(false);
+    loadChartData();
+}
+
+function refreshChart() {
+    loadChartData();
+}
+
+function deleteAllSessions() {
+    if (!confirm('Are you sure you want to delete all sessions? This cannot be undone.')) return;
+    postJson('/api/delete-all-sessions')
+        .then(data => {
+            if (data && data.success) {
+                alert(`Successfully deleted ${data.deleted} sessions`);
+                loadSessionList();
             } else {
-                button.textContent = '💡 LAMP OFF';
-                button.style.backgroundColor = '#666';
-                
-                // Disable brightness controls
-                const levelsContainer = document.getElementById('lampLevelsContainer');
-                if (levelsContainer) {
-                    levelsContainer.style.opacity = '0.5';
-                }
+                alert('Error deleting sessions: ' + ((data && data.error) || 'Unknown error'));
             }
+        })
+        .catch(error => {
+            console.error('Error deleting sessions:', error);
+            alert('Error deleting sessions: ' + error.message);
+        });
+}
+
+function exportCurrentViewAsCSV() {
+    if (!selectedSession) {
+        alert('No session selected');
+        return;
+    }
+    const filename = selectedSession.replace('.bin', '.csv');
+
+    // The device streams the complete session as CSV
+    fetch(`/api/sessions/${selectedSession}/csv`)
+        .then(response => {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.blob();
+        })
+        .then(blob => downloadBlob(blob, filename))
+        .catch(error => {
+            console.error('Error exporting session CSV:', error);
+            alert('Error exporting session data. Falling back to the data shown in the chart.');
+            const cleanData = allDataPoints.filter(item =>
+                item.batteryVoltage > 20 &&
+                (item.leftButton === 0 || item.leftButton === 1) &&
+                (item.rightButton === 0 || item.rightButton === 1) &&
+                (item.beeperEnabled === 0 || item.beeperEnabled === 1) &&
+                (item.beeperActive === 0 || item.beeperActive === 1));
+            if (cleanData.length > 0) {
+                exportToCSV(cleanData, filename);
+            } else {
+                alert('No valid data points available for export.');
+            }
+        });
+}
+
+async function exportAllSessionsAsZip() {
+    if (!availableSessions || availableSessions.length === 0) {
+        alert('No sessions available');
+        return;
+    }
+    if (typeof JSZip === 'undefined') {
+        alert('ZIP library not loaded');
+        return;
+    }
+
+    const zip = new JSZip();
+    const failed = [];
+    const info = document.getElementById('sessionDurationInfo');
+    // One request at a time: the device handles a single client connection per loop
+    for (let i = 0; i < availableSessions.length; i++) {
+        const session = availableSessions[i];
+        if (info) info.textContent = `Exporting ${i + 1}/${availableSessions.length}...`;
+        try {
+            const response = await fetch(`/api/sessions/${session.filename}/csv`);
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            zip.file(session.filename.replace('.bin', '.csv'), await response.text());
+        } catch (error) {
+            console.error('Error exporting session ' + session.filename + ':', error);
+            failed.push(session.filename);
         }
-    }).catch(error => {
-        console.error('Error setting lamp level:', error);
-    });
+    }
+    updateSessionDurationInfo();
+
+    if (failed.length === availableSessions.length) {
+        alert('Export failed for all sessions.');
+        return;
+    }
+    const content = await zip.generateAsync({ type: 'blob' });
+    downloadBlob(content, 'dpv_sessions.zip');
+    if (failed.length) {
+        alert('Some sessions could not be exported:\n' + failed.join('\n'));
+    }
 }
 
 // Data filter categories for quick filtering
 const dataCategories = {
-    main: [
-        'Battery Voltage (V)',
-        'Current (A)', 
-        'Motor Temp (°C)',
-        'Ambient Temp (°C)',
-        'Humidity (%)',
-        'eRPM',
-        'Duty Cycle (%)',
-        'MOSFET Temp (°C)',
-        'Motor Current (A)',
-        'Battery Level (%)',
-        'LED Brightness (%)'
-    ],
-    boolean: [
-        'Beeper Active',
-        'Left Button',
-        'Right Button', 
-        'Leak Sensor Front',
-        'Leak Sensor Back',
-        'Leak Alarm Persistent'
-    ]
+    main: chartSeries.filter(s => s.axis !== 'boolean').map(s => s.label),
+    boolean: chartSeries.filter(s => s.axis === 'boolean').map(s => s.label)
 };
 
-// Apply data filter to show/hide chart datasets
+// Show/hide chart datasets
 function applyDataFilter(filterType) {
-    if (!charts.combinedChart) return;
-    
     const chart = charts.combinedChart;
-    const datasets = chart.data.datasets;
-    
-    // Define which datasets to show based on filter type
-    let datasetsToShow = [];
-    
-    switch(filterType) {
+    if (!chart) return;
+
+    let datasetsToShow;
+    switch (filterType) {
         case 'main':
             datasetsToShow = dataCategories.main;
             break;
@@ -2018,147 +1276,64 @@ function applyDataFilter(filterType) {
             console.warn('Unknown filter type:', filterType);
             return;
     }
-    
-    // Update dataset visibility
-    datasets.forEach(dataset => {
-        const shouldShow = datasetsToShow.includes(dataset.label);
-        
-        // Use Chart.js built-in visibility toggle
-        const meta = chart.getDatasetMeta(datasets.indexOf(dataset));
-        if (meta) {
-            meta.hidden = !shouldShow;
-        }
+
+    chart.data.datasets.forEach((dataset, i) => {
+        chart.setDatasetVisibility(i, datasetsToShow.includes(dataset.label));
     });
-    
-    // Update the chart
-    chart.update('none'); // No animation for better performance
-    
-    console.log(`Applied filter: ${filterType}, showing ${datasetsToShow.length} datasets`);
+    chart.update('none');
 }
 
 // Toggle between single-line and multi-line tooltip modes
 function toggleTooltipMode() {
-    if (!charts.combinedChart) return;
-    
+    const chart = charts.combinedChart;
+    if (!chart) return;
+
     const toggle = document.getElementById('tooltipModeToggle');
-    const label = document.getElementById('tooltipModeLabel');
-    
     if (toggle.checked) {
-        // Multi-line mode (show all data points at same X position)
-        charts.combinedChart.options.interaction.mode = 'index';
-        charts.combinedChart.options.interaction.intersect = false;
-        label.textContent = 'All Data';
-        console.log('Switched to multi-line tooltip mode');
+        chart.options.interaction.mode = 'index';
+        chart.options.interaction.intersect = false;
+        setText('tooltipModeLabel', 'All Data');
     } else {
-        // Single-line mode (show only nearest data point)
-        charts.combinedChart.options.interaction.mode = 'nearest';
-        charts.combinedChart.options.interaction.intersect = true;
-        label.textContent = 'Single Line';
-        console.log('Switched to single-line tooltip mode');
+        chart.options.interaction.mode = 'nearest';
+        chart.options.interaction.intersect = true;
+        setText('tooltipModeLabel', 'Single Line');
     }
-    
-    // Update chart configuration
-    charts.combinedChart.update('none');
+    chart.update('none');
 }
 
 // Toggle auto-zoom for live data
 function toggleAutoZoom() {
-    const toggle = document.getElementById('autoZoomToggle');
+    autoZoomEnabled = document.getElementById('autoZoomToggle').checked;
     const label = document.getElementById('autoZoomLabel');
-    
-    autoZoomEnabled = toggle.checked;
-    
-    if (autoZoomEnabled) {
-        label.textContent = 'ON';
-        label.style.color = '#4fc3f7';
-        console.log('Auto-zoom enabled: live data will zoom to recent timeframe');
-    } else {
-        label.textContent = 'OFF';
-        label.style.color = '#b0b0b0';
-        console.log('Auto-zoom disabled: showing full data range');
-    }
-    
-    // Immediately update chart with new zoom setting
-    updateChartData();
+    label.textContent = autoZoomEnabled ? 'ON' : 'OFF';
+    label.style.color = autoZoomEnabled ? '#4fc3f7' : '#b0b0b0';
+    resetChartZoom();
 }
 
-// Reset front sensor persistent leak alarm
+function resetLeakAlarmRequest(url, name) {
+    if (!confirm('Reset the stored ' + name + ' leak alarm? Only do this after checking the housing for water.')) return;
+    postJson(url)
+        .then(data => {
+            if (data && data.success) {
+                loadStatus();
+            } else {
+                alert('Failed to reset ' + name + ' leak alarm: ' + ((data && data.error) || 'Unknown error'));
+            }
+        })
+        .catch(error => {
+            console.error('Error resetting ' + name + ' leak alarm:', error);
+            alert('Error resetting ' + name + ' leak alarm: ' + error.message);
+        });
+}
+
 function resetFrontLeakAlarm() {
-    console.log('Resetting front leak alarm...');
-    
-    fetch('/api/leak-alarm/reset-front', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        console.log('Front leak alarm reset response:', data);
-        if (data.success) {
-            console.log('Front leak alarm reset successfully');
-            loadData(); // Refresh status
-        } else {
-            console.error('Failed to reset front leak alarm:', data.error);
-            alert('Failed to reset front leak alarm: ' + (data.error || 'Unknown error'));
-        }
-    })
-    .catch(error => {
-        console.error('Error resetting front leak alarm:', error);
-        alert('Error resetting front leak alarm: ' + error.message);
-    });
+    resetLeakAlarmRequest('/api/leak-alarm/reset-front', 'front');
 }
 
-// Reset back sensor persistent leak alarm
 function resetBackLeakAlarm() {
-    console.log('Resetting back leak alarm...');
-    
-    fetch('/api/leak-alarm/reset-back', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        console.log('Back leak alarm reset response:', data);
-        if (data.success) {
-            console.log('Back leak alarm reset successfully');
-            loadData(); // Refresh status
-        } else {
-            console.error('Failed to reset back leak alarm:', data.error);
-            alert('Failed to reset back leak alarm: ' + (data.error || 'Unknown error'));
-        }
-    })
-    .catch(error => {
-        console.error('Error resetting back leak alarm:', error);
-        alert('Error resetting back leak alarm: ' + error.message);
-    });
+    resetLeakAlarmRequest('/api/leak-alarm/reset-back', 'back');
 }
 
-// Reset all leak alarms (legacy function)
 function resetLeakAlarm() {
-    console.log('Resetting all leak alarms...');
-    
-    fetch('/api/leak-alarm/reset', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        console.log('All leak alarms reset response:', data);
-        if (data.success) {
-            console.log('All leak alarms reset successfully');
-            loadData(); // Refresh status
-        } else {
-            console.error('Failed to reset leak alarms:', data.error);
-            alert('Failed to reset leak alarms: ' + (data.error || 'Unknown error'));
-        }
-    })
-    .catch(error => {
-        console.error('Error resetting leak alarms:', error);
-        alert('Error resetting leak alarms: ' + error.message);
-    });
+    resetLeakAlarmRequest('/api/leak-alarm/reset', 'all');
 }

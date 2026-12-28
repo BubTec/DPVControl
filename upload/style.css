@@ -51,7 +51,79 @@ th, td {
 }
 
 .button:hover {
-    background-color: #1976d2;
+    filter: brightness(0.9);
+}
+
+.tab-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.connection-state {
+    font-size: 12px;
+    color: #888;
+    margin: -10px 0 10px 0;
+}
+
+.connection-state.offline {
+    color: #f44336;
+    font-weight: bold;
+}
+
+.alert {
+    padding: 12px 15px;
+    margin-bottom: 10px;
+    border-radius: 6px;
+    font-weight: bold;
+    color: white;
+}
+
+.alert-alarm {
+    background-color: #c62828;
+    animation: pulse 2s infinite;
+}
+
+.alert-warn {
+    background-color: #e65100;
+}
+
+.lamp-level {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.lamp-level label {
+    color: #b0b0b0;
+    font-weight: bold;
+    min-width: 70px;
+}
+
+.lamp-level input[type="range"] {
+    flex: 1;
+}
+
+.lamp-level span {
+    color: #4fc3f7;
+    font-weight: bold;
+    min-width: 45px;
+    text-align: right;
+}
+
+.lamp-level-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    background-color: #2d2d2d;
+    border-radius: 6px;
+}
+
+.lamp-level-option input[type="radio"] {
+    width: 20px;
+    height: 20px;
 }
 
 .nav-tab {
@@ -665,6 +737,28 @@ input[type="range"]::-moz-range-thumb {
 
 /* Responsive design for charts */
 @media (max-width: 768px) {
+    .container {
+        margin: 0;
+        padding: 10px;
+        border-radius: 0;
+        border: none;
+    }
+
+    .section {
+        padding: 10px 0;
+    }
+
+    .nav-tab {
+        flex: 1 1 auto;
+        margin-right: 0;
+        padding: 12px 10px;
+        border-radius: 6px;
+    }
+
+    .button {
+        min-height: 44px;
+    }
+
     #combinedChart {
         height: 300px;
     }
