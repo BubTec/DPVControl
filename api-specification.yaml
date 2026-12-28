@@ -809,7 +809,7 @@ paths:
                         type: string
               example:
                 success: false
-                error: "Could not download firmware over verified HTTPS"
+                error: "GitHub release request failed (HTTP 404)"
 
   /api/delete-all-sessions:
     post:

@@ -2,41 +2,50 @@
 #include "auto_update.h"
 #include "ota_trust_roots.h"
 
+#include <HTTPClient.h>
 #include <WiFi.h>
-#include <esp_http_client.h>
+#include <WiFiClientSecure.h>
 #include <time.h>
 
 namespace autoupdate {
 namespace {
 
-esp_err_t captureLocation(esp_http_client_event_t* event) {
-  if (event->event_id == HTTP_EVENT_ON_HEADER && strcasecmp(event->header_key, "Location") == 0) {
-    *static_cast<String*>(event->user_data) = event->header_value;
-  }
-  return ESP_OK;
-}
-
-bool openReleaseAsset(esp_http_client_handle_t http, String& location) {
+bool openReleaseAsset(HTTPClient& http, WiFiClientSecure& client, const String& url, String& error) {
   // The official GitHub download URL responds with one redirect to the release asset CDN.
-  if (esp_http_client_open(http, 0) != ESP_OK)
+  if (!http.begin(client, url)) {
+    error = "Could not connect to GitHub over verified HTTPS";
     return false;
-  esp_http_client_fetch_headers(http);
-  const int status = esp_http_client_get_status_code(http);
+  }
+  const int status = http.GET();
   if (status == 200)
     return true;
-  esp_http_client_close(http);
-  if (status != 302 || !releaseAssetRedirectIsValid(location.c_str()))
+  if (status != 302) {
+    error = "GitHub release request failed (HTTP " + String(status) + ")";
     return false;
-  if (esp_http_client_set_url(http, location.c_str()) != ESP_OK ||
-      esp_http_client_open(http, 0) != ESP_OK)
+  }
+  // HTTPClient reads the complete Location line, even across TLS reads.
+  const String location = http.getLocation();
+  if (!releaseAssetRedirectIsValid(location.c_str())) {
+    error = "Unexpected GitHub release redirect";
     return false;
-  return esp_http_client_fetch_headers(http) >= 0 && esp_http_client_get_status_code(http) == 200;
+  }
+  http.end();
+  if (!http.begin(client, location)) {
+    error = "Could not connect to GitHub's release CDN over verified HTTPS";
+    return false;
+  }
+  const int assetStatus = http.GET();
+  if (assetStatus != 200) {
+    error = "GitHub release CDN request failed (HTTP " + String(assetStatus) + ")";
+    return false;
+  }
+  return true;
 }
 
-bool writeImage(esp_http_client_handle_t http, ota::IUpdateWriter& writer, String& error) {
-  const int size = esp_http_client_get_content_length(http);
-  if (size < static_cast<int>(ota::kMinFirmwareSizeBytes) ||
-      esp_http_client_is_chunked_response(http)) {
+bool writeImage(HTTPClient& http, ota::IUpdateWriter& writer, String& error) {
+  const int size = http.getSize();
+  WiFiClient* stream = http.getStreamPtr();
+  if (size < static_cast<int>(ota::kMinFirmwareSizeBytes) || !stream) {
     error = "Unexpected firmware response size";
     return false;
   }
@@ -47,11 +56,18 @@ bool writeImage(esp_http_client_handle_t http, ota::IUpdateWriter& writer, Strin
   uint8_t buffer[2048];
   int remaining = size;
   const uint32_t started = millis();
-  while (remaining > 0 && millis() - started < 180000) {
-    const int count = esp_http_client_read(
-        http, reinterpret_cast<char*>(buffer), std::min<int>(remaining, sizeof(buffer)));
-    if (count <= 0)
-      break;
+  uint32_t lastRead = started;
+  while (remaining > 0 && http.connected() && millis() - started < 180000 &&
+         millis() - lastRead < 12000) {
+    const int available = stream->available();
+    const int count = available > 0
+                          ? stream->read(buffer, std::min({remaining, available, int(sizeof(buffer))}))
+                          : 0;
+    if (count <= 0) {
+      delay(1);
+      continue;
+    }
+    lastRead = millis();
     if (writer.write(buffer, count) != static_cast<size_t>(count) || writer.hasError()) {
       error = "Could not write firmware";
       writer.abort();
@@ -60,7 +76,7 @@ bool writeImage(esp_http_client_handle_t http, ota::IUpdateWriter& writer, Strin
     remaining -= count;
     delay(1);
   }
-  if (remaining != 0 || !esp_http_client_is_complete_data_received(http)) {
+  if (remaining != 0) {
     error = "Firmware download incomplete";
     writer.abort();
     return false;
@@ -91,26 +107,15 @@ bool downloadFirmwareToUpdate(const String& url, ota::IUpdateWriter& writer, Str
       return false;
     }
   }
-  String location;
-  esp_http_client_config_t config = {};
-  config.url = url.c_str();
-  config.timeout_ms = 12000;
-  config.disable_auto_redirect = true;
-  config.cert_pem = kReleaseTrustRoots;
-  config.event_handler = captureLocation;
-  config.user_data = &location;
-  esp_http_client_handle_t http = esp_http_client_init(&config);
-  if (!http) {
-    error = "Could not initialize HTTPS";
-    return false;
-  }
-  bool success = false;
-  if (openReleaseAsset(http, location)) {
-    success = writeImage(http, writer, error);
-  } else {
-    error = "Could not download firmware over verified HTTPS";
-  }
-  esp_http_client_cleanup(http);
+  WiFiClientSecure client;
+  client.setCACert(kReleaseTrustRoots);
+  client.setHandshakeTimeout(12);
+  HTTPClient http;
+  http.useHTTP10(true);  // Request a fixed-length response for the raw firmware stream.
+  http.setConnectTimeout(12000);
+  http.setTimeout(12000);
+  const bool success = openReleaseAsset(http, client, url, error) && writeImage(http, writer, error);
+  http.end();
   return success;
 }
 
