@@ -23,6 +23,8 @@
 #include "vesc_task.h" // Include VESC task interface
 #include "ota_update.h"
 #include "wifi_manager.h"
+#include "vesc_bridge.h"
+#include "vescBridgeLogic.h"
 
 #ifndef UNITTEST
 #include <Update.h>
@@ -1563,6 +1565,22 @@ void handleClient(WiFiClient client) {
         log("System reboot requested via API - restarting now");
         ESP.restart();
         
+    } else if (path == "/api/vesc-bridge" && method == "POST") {
+        // Restart into the VESC bridge mode; power-off returns to the normal firmware
+        log("API /api/vesc-bridge called");
+        bool motorIdle = (motorState == off || motorState == standby);
+        vescbridge::StartReply reply = vescbridge::startReply(motorIdle);
+        sendHttpResponse(client, reply.status, "application/json", reply.body);
+        if (reply.status != 200) {
+            log("VESC bridge refused: motor running");
+            return;
+        }
+        client.stop();
+        delay(500);
+        vescBridgeRequestStart();
+        log("Restarting into VESC bridge mode");
+        ESP.restart();
+
     } else if (path == "/api/leak-alarm/reset" && method == "POST") {
         // API endpoint to reset ALL persistent leak alarms
         log("API /api/leak-alarm/reset called");

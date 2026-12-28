@@ -1,0 +1,43 @@
+# VESC bridge mode
+
+Connects the original VESC Tool over WiFi to the VESC, so the USB cable is not needed for
+configuration.
+
+## Use
+
+1. Web UI → Settings → **VESC Bridge**, confirm. Only allowed while the motor is off or in standby.
+2. The device restarts into the bridge mode: one beep sequence (short, long, short), LED bar strip 1
+   cyan blinking = waiting for the VESC Tool, cyan steady = connected. Strip 2 is off.
+3. VESC Tool → Connection → TCP: host `4.3.2.1` (device AP) or the STA IP in your home network,
+   port `65102`.
+4. Switch the device off and on to return to the normal firmware.
+
+## What runs
+
+Only WiFi (same AP/STA settings as normal, AP stays on, no auto-off) and a transparent TCP <-> UART
+bridge on the VESC UART (115200 baud). Motor control, buttons, leak detection, datalogger,
+webserver and battery display are **not** running. Use the mode on land only.
+
+All VESC commands are passed through, including motor commands (motor detection spins the
+propeller). Do not update the VESC firmware over WiFi: a dropped connection during the upload can
+leave the VESC recoverable only via USB/SWD.
+
+## How it works
+
+- `POST /api/vesc-bridge` stores a magic value in RTC memory (`RTC_NOINIT_ATTR`) and restarts.
+- `setup()` enters the bridge only if the value matches **and** the reset was a software restart.
+  The value is cleared on every boot, so power-off, a crash, a watchdog reset or another restart
+  always start the normal firmware (`src/vescBridgeLogic.h`, tests in `test/test_vesc_bridge.cpp`).
+- The bridge (`src/vesc_bridge.cpp`) runs in the main loop on core 1 and is the only user of
+  `Serial1`; the VESC task is never started. Buffers are allocated only in bridge mode.
+- One client at a time; a new connection replaces the old one (TCP keepalive drops dead clients
+  after about 10 s).
+
+## Resources
+
+- Flash: +8.7 KB in total (about 3.5 KB code, 5.2 KB larger embedded web UI), static RAM:
+  +32 bytes. Measured against an unchanged build (1,495,709 → 1,504,445 bytes).
+- Bridge mode heap: 2 × 1 KB buffers + 2 KB UART RX buffer + one TCP socket. The VESC and
+  webserver tasks (20 KB stack) are not created, so more heap is free than in normal mode.
+- BLE was evaluated and rejected: NimBLE adds about 150 KB flash and does not fit the static DRAM
+  (datalogger buffers) without a larger rework.

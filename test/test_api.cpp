@@ -303,6 +303,7 @@ void runLedBarTests();       // test_ledbar.cpp
 void runFlashPolicyTests();  // test_flash_policy.cpp
 void runMotorCommandTests();  // test_motor_command.cpp
 void runVescCommandTests();   // test_vesc_command.cpp
+void runVescBridgeTests();    // test_vesc_bridge.cpp
 
 int main(int argc, char** argv) {
   UNITY_BEGIN();
@@ -325,6 +326,7 @@ int main(int argc, char** argv) {
   runFlashPolicyTests();
   runMotorCommandTests();
   runVescCommandTests();
+  runVescBridgeTests();
   UNITY_END();
   return 0;
 }

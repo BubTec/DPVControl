@@ -36,6 +36,7 @@
 #include "vesc_task.h" // Include VESC task
 #include "wifi_manager.h"
 #include "flash_guard.h"
+#include "vesc_bridge.h"
 #include <LittleFS.h> // For settings storage
 
 // Global variables
@@ -49,11 +50,15 @@ int NormalLogOutputIntervall = 1000*10;  // Normal logging interval (10 seconds)
 
 DHTesp dhtSensor;  // Temperature and humidity sensor
 
+static bool vescBridgeMode = false;  // This boot runs only the VESC bridge (see vesc_bridge.h)
+
 /**
  * System initialization
  * Sets up all hardware components and subsystems
  */
 void setup() {
+  vescBridgeMode = vescBridgeRequested();
+
   // Configure GPIO pins
   pinMode(PIN_LEFT_BUTTON, INPUT);      // Left control button
   pinMode(PIN_RIGHT_BUTTON, INPUT);     // Right control button
@@ -81,6 +86,12 @@ void setup() {
   // Initialize settings system BEFORE hardware that depends on settings
   // (initializeSettings() already loads the settings file)
   initializeSettings();
+
+  // VESC bridge mode (requested via web UI): only WiFi and the TCP <-> UART bridge run
+  if (vescBridgeMode) {
+    vescBridgeSetup();
+    return;
+  }
 
   // Initialize button control system
   buttonSetup();
@@ -120,6 +131,11 @@ void setup() {
  * Handles all real-time operations and system monitoring
  */
 void loop() {
+  if (vescBridgeMode) {
+    vescBridgeLoop();
+    return;
+  }
+
   long loopStart = millis();
   loopCount++;
 
