@@ -134,6 +134,31 @@ private:
   bool shown_ = false;
 };
 
+// A stored alarm whose sensor is dry again is shown on the LED bar for kReminderShowMs at the
+// end of every kReminderPeriodMs, the same period as the leak beep (BeepForLeak).
+constexpr uint32_t kReminderPeriodMs = 10000;
+constexpr uint32_t kReminderShowMs = 2000;
+
+class StoredAlarmReminder {
+public:
+  // Returns true while the reminder is to be shown
+  bool update(bool stored, bool wet, uint32_t now) {
+    if (!stored || wet) {
+      running_ = false;  // The live leak display has priority; count again once dry
+      return false;
+    }
+    if (!running_) {
+      running_ = true;
+      since_ = now;
+    }
+    return (now - since_) % kReminderPeriodMs >= kReminderPeriodMs - kReminderShowMs;
+  }
+
+private:
+  bool running_ = false;
+  uint32_t since_ = 0;
+};
+
 }  // namespace leakalarm
 
 #endif

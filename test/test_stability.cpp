@@ -199,6 +199,30 @@ void test_leak_bar_display_restores_after_dry() {
   TEST_ASSERT_EQUAL(leakalarm::BarAction::Show, bar.update(true));
 }
 
+void test_leak_stored_alarm_reminder_repeats() {
+  // Before: a stored alarm of a dry sensor was only beeped, the LED bar showed nothing
+  leakalarm::StoredAlarmReminder r;
+  TEST_ASSERT_FALSE(r.update(true, false, 1000));   // Sensor just dry: regular display first
+  TEST_ASSERT_FALSE(r.update(true, false, 8999));
+  TEST_ASSERT_TRUE(r.update(true, false, 9000));    // Last 2 s of every 10 s
+  TEST_ASSERT_TRUE(r.update(true, false, 10999));
+  TEST_ASSERT_FALSE(r.update(true, false, 11000));
+  TEST_ASSERT_TRUE(r.update(true, false, 19500));
+  TEST_ASSERT_FALSE(r.update(true, true, 19600));   // Wet: the live display is used instead
+  TEST_ASSERT_FALSE(r.update(true, false, 20000));  // Dry again: counts from here
+  TEST_ASSERT_TRUE(r.update(true, false, 28000));
+  TEST_ASSERT_FALSE(r.update(false, false, 28500));  // Reset by the user
+  TEST_ASSERT_FALSE(r.update(false, false, 39000));
+}
+
+void test_leak_stored_alarm_reminder_wraps_millis() {
+  leakalarm::StoredAlarmReminder r;
+  uint32_t start = 0xFFFFF000u;  // About 4 s before millis() wraps
+  TEST_ASSERT_FALSE(r.update(true, false, start));
+  TEST_ASSERT_TRUE(r.update(true, false, start + 9500));
+  TEST_ASSERT_FALSE(r.update(true, false, start + 10500));
+}
+
 void test_leak_parse_damaged_files_fail() {
   leakalarm::State s = {0, 0};
   TEST_ASSERT_FALSE(leakalarm::parseStored("", s));
@@ -243,6 +267,8 @@ void runStabilityTests() {
   RUN_TEST(test_leak_debounce_reports_real_leak_fast);
   RUN_TEST(test_leak_debounce_wet_at_boot);
   RUN_TEST(test_leak_bar_display_restores_after_dry);
+  RUN_TEST(test_leak_stored_alarm_reminder_repeats);
+  RUN_TEST(test_leak_stored_alarm_reminder_wraps_millis);
   RUN_TEST(test_leak_parse_valid_files);
   RUN_TEST(test_leak_parse_global_only_keeps_alarm);
   RUN_TEST(test_leak_parse_damaged_files_fail);
