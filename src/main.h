@@ -17,7 +17,6 @@ extern int leakAlarmPersistent;  // Persistent leak alarm flag (survives reboots
 extern int leakAlarmFrontPersistent;  // Persistent front sensor alarm (0=OK, 1=FRONT_ALARM)
 extern int leakAlarmBackPersistent;   // Persistent back sensor alarm (0=OK, 1=BACK_ALARM)
 extern int loopCount;
-extern int NormalLogOutputIntervall;
 extern DHTesp dhtSensor;
 
 #endif

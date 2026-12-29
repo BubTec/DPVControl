@@ -1,6 +1,5 @@
 #include "log.h"
 #include <DHTesp.h>
-#include "main.h"
 #include <uptime_formatter.h>
 #include "motor.h"
 #include "battery.h"
@@ -73,8 +72,11 @@ void logError(const String& message) {
   }
 }
 
-void logVehicleState() {
-  if (shouldLogDebug() && loopCount % NormalLogOutputIntervall == 0) {
+void logVehicleState(uint32_t now) {
+  static uint32_t lastReport = 0;
+  constexpr uint32_t kReportIntervalMs = 10000;
+  if (shouldLogDebug() && now - lastReport >= kReportIntervalMs) {
+    lastReport = now;
     // Get VESC data safely
     VescData vescData = getVescData();
 

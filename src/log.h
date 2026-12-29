@@ -21,7 +21,7 @@ void logDebug(const char* label);
 void logDebug(const String& message);
 void logError(const char* label);
 void logError(const String& message);
-void logVehicleState();
+void logVehicleState(uint32_t now);  // Datalogger task only: serial output can block
 void muteLogOutput();  // VESC bridge mode: no more log output on Serial
 
 #endif

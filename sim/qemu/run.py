@@ -877,7 +877,7 @@ def main():
         if args.scenario == "smoke":
             ride = Ride(eng, http, report, rng)
             ride.ensure_awake()
-            # Keep driving across the first periodic health report (60 s firmware uptime).
+            # Keep driving across the periodic health and VESC reports at about 60 s.
             eng.sleep(max(0.0, 57.0 - eng.guest_s()))
             start = eng.guest_s()
             mark = eng.mark()
@@ -886,6 +886,13 @@ def main():
             report.check(
                 "health report while driving",
                 health is not None and start + 1.5 <= health.guest_s < start + 8.0,
+                eng.guest_s(),
+            )
+            telemetry = eng.find(r"^eRPM: -?\d+\.\d+$", mark)
+            report.check(
+                "VESC telemetry report while driving",
+                telemetry is not None
+                and start + 1.5 <= telemetry.guest_s < start + 8.0,
                 eng.guest_s(),
             )
             ride.lamp()

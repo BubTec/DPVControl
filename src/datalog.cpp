@@ -1238,6 +1238,7 @@ void dataloggerTask(void* pvParameters) {
     }
 
     healthReportLoop(millis());
+    logVehicleState(millis());
 
     // Keep task alive
     vTaskDelay(100 / portTICK_PERIOD_MS);

@@ -47,7 +47,6 @@ int leakAlarmPersistent = 0;       // Persistent leak alarm flag (survives reboo
 int leakAlarmFrontPersistent = 0;  // Persistent front sensor alarm (0=OK, 1=FRONT_ALARM)
 int leakAlarmBackPersistent = 0;   // Persistent back sensor alarm (0=OK, 1=BACK_ALARM)
 int loopCount = 0;                 // Counter for main loop iterations
-int NormalLogOutputIntervall = 1000 * 10;  // Normal logging interval (10 seconds)
 
 DHTesp dhtSensor;  // Temperature and humidity sensor
 
@@ -150,7 +149,6 @@ void loop() {
   checkForLeak();   // Monitor leak sensors
   checkHumidity();  // Tail humidity warning (blinks the tail half of the LED bar)
   // GetVESCValues();    // REMOVED: Now handled by background task
-  logVehicleState();          // Log current system state
   FromTimeToTimeExecution();  // Periodic maintenance tasks
   beepLoop();                 // Handle beeper sequences
   ledLampLoop();              // Update LED lamp states
