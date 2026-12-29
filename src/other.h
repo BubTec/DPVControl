@@ -19,7 +19,8 @@ bool isHumidityWarningActive();  // Safe to call from any task
 void FromTimeToTimeExecution();
 
 // Persistent leak alarm functions
-void savePersistentLeakAlarm();
+void savePersistentLeakAlarm();  // Requests the write; the datalogger task writes the file
+void leakAlarmSaveLoop();        // Datalogger task only: writes a requested leak alarm state
 void loadPersistentLeakAlarm();
 void clearPersistentLeakAlarm();
 void debugLeakAlarmStates();

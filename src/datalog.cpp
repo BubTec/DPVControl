@@ -15,6 +15,7 @@
 #include "storage.h"
 #include "envLogic.h"
 #include "storageLogic.h"
+#include "other.h"  // leakAlarmSaveLoop()
 
 // External variables
 extern int LED_State;         // From ledLamp.cpp
@@ -1156,6 +1157,9 @@ void dataloggerTask(void* pvParameters) {
     unsigned long currentTime = millis();
     // No flash writes during a motor soft start/stop (see flashWritePolicy.h)
     bool flashWriteAllowed = flashDeferral.allowed(isMotorRamping(), currentTime);
+
+    // A leak alarm is saved at once, also during a motor ramp: it must survive a power loss
+    leakAlarmSaveLoop();
 
     // Debug every 10 seconds to show we're alive
     static unsigned long lastDebugTime = 0;

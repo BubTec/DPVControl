@@ -223,6 +223,44 @@ void test_leak_stored_alarm_reminder_wraps_millis() {
   TEST_ASSERT_FALSE(r.update(true, false, start + 10500));
 }
 
+void test_leak_save_request_hands_over_newest_state() {
+  // Before: the main loop wrote the file itself and stood still for up to seconds
+  leakalarm::SaveRequest save;
+  leakalarm::State out = {0, 0};
+  TEST_ASSERT_FALSE(save.take(out));
+  save.request({1, 0});
+  save.request({1, 1});  // Back sensor too before the writer ran: only the newest is written
+  TEST_ASSERT_TRUE(save.pending());
+  TEST_ASSERT_TRUE(save.take(out));
+  TEST_ASSERT_EQUAL(1, out.front);
+  TEST_ASSERT_EQUAL(1, out.back);
+  TEST_ASSERT_FALSE(save.pending());
+  TEST_ASSERT_FALSE(save.take(out));
+}
+
+void test_leak_save_request_keeps_reset_to_zero() {
+  leakalarm::SaveRequest save;
+  leakalarm::State out = {1, 1};
+  save.request({0, 0});  // Reset by the user is a state to write as well
+  TEST_ASSERT_TRUE(save.take(out));
+  TEST_ASSERT_EQUAL(0, out.global());
+}
+
+void test_leak_save_retry_does_not_overwrite_newer_state() {
+  leakalarm::SaveRequest save;
+  leakalarm::State out = {0, 0};
+  save.request({1, 0});
+  TEST_ASSERT_TRUE(save.take(out));
+  save.retry(out);  // Write failed, nothing newer: retried
+  TEST_ASSERT_TRUE(save.take(out));
+  TEST_ASSERT_EQUAL(1, out.front);
+
+  save.request({0, 0});  // Reset arrives while the failed write of {1, 0} is handled
+  save.retry({1, 0});
+  TEST_ASSERT_TRUE(save.take(out));
+  TEST_ASSERT_EQUAL(0, out.global());
+}
+
 void test_leak_parse_damaged_files_fail() {
   leakalarm::State s = {0, 0};
   TEST_ASSERT_FALSE(leakalarm::parseStored("", s));
@@ -269,6 +307,9 @@ void runStabilityTests() {
   RUN_TEST(test_leak_bar_display_restores_after_dry);
   RUN_TEST(test_leak_stored_alarm_reminder_repeats);
   RUN_TEST(test_leak_stored_alarm_reminder_wraps_millis);
+  RUN_TEST(test_leak_save_request_hands_over_newest_state);
+  RUN_TEST(test_leak_save_request_keeps_reset_to_zero);
+  RUN_TEST(test_leak_save_retry_does_not_overwrite_newer_state);
   RUN_TEST(test_leak_parse_valid_files);
   RUN_TEST(test_leak_parse_global_only_keeps_alarm);
   RUN_TEST(test_leak_parse_damaged_files_fail);

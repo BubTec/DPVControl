@@ -42,6 +42,39 @@ private:
   std::atomic<int> pending_{0};
 };
 
+/**
+ * Hands the stored alarm state from the main loop to the datalogger task, which writes the file.
+ * Writing LittleFS took the main loop up to seconds (QEMU stress ride) while it reads the levers
+ * and feeds the motor target. The newest state wins; a failed write is retried unless a newer
+ * state was requested in the meantime.
+ */
+class SaveRequest {
+public:
+  void request(State state) { pending_.store(encode(state)); }
+
+  // Returns the state to write and clears the request
+  bool take(State& out) {
+    int value = pending_.exchange(kNone);
+    if (value == kNone)
+      return false;
+    out = decode(value);
+    return true;
+  }
+
+  void retry(State state) {
+    int expected = kNone;
+    pending_.compare_exchange_strong(expected, encode(state));
+  }
+
+  bool pending() const { return pending_.load() != kNone; }
+
+private:
+  static constexpr int kNone = -1;
+  static int encode(State s) { return (s.front ? 1 : 0) | (s.back ? 2 : 0); }
+  static State decode(int v) { return {(v & 1) ? 1 : 0, (v & 2) ? 1 : 0}; }
+  std::atomic<int> pending_{kNone};
+};
+
 // A sensor state counts only after it was read unchanged for this long (filters single spikes)
 constexpr uint32_t kDebounceMs = 100;
 
