@@ -42,8 +42,8 @@ STATE_FILE = "panel_state.json"  # VESC and DHT values saved by a restart
 # (offset, size) of nvs and spiffs (LittleFS) in ota_dual.csv: kept by a restart
 DATA_PARTITIONS = [(0x9000, 0x5000), (0x390000, 0x60000)]
 
-PRESS_S = 0.10  # Lever held per click (guest time)
-GAP_S = 0.15  # Lever released between clicks
+PRESS_S = 0.20  # Lever held per click (guest time), same as sim/qemu/run.py
+GAP_S = 0.20  # Lever released between clicks
 
 # name: (left, right, clicks, hold) like sim/chips/mode-button.chip.c
 PATTERNS = {
@@ -325,7 +325,9 @@ def make_panel_handler(panel, html_path):
                 ok = panel.power(body["power"])
             elif "dht" in body and isinstance(body["dht"], dict):
                 try:
-                    panel.eng.set_dht(body["dht"].get("temperature"), body["dht"].get("humidity"))
+                    panel.eng.set_dht(
+                        body["dht"].get("temperature"), body["dht"].get("humidity")
+                    )
                 except (TypeError, ValueError):
                     ok = False
             elif "vesc" in body and isinstance(body["vesc"], dict):
@@ -401,7 +403,7 @@ def splice_flash(firmware, saved):
     if len(saved) != len(image):
         return bytes(image)
     for start, size in DATA_PARTITIONS:
-        image[start:start + size] = saved[start:start + size]
+        image[start : start + size] = saved[start : start + size]
     return bytes(image)
 
 

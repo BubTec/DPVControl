@@ -200,8 +200,11 @@ class Monitor(threading.Thread):
 class Ride:
     """Lever patterns and API calls of a rider; every action checks the firmware's reaction."""
 
-    PRESS_S = 0.10  # lever held per click (like sim/chips/mode-button.chip.c)
-    GAP_S = 0.15  # lever released between clicks
+    # Lever held / released per click. The emulated main loop takes up to ~200 ms while it
+    # prints debug output (forced on in simulation builds), so a 100 ms press was sometimes
+    # not seen at all; a rider presses longer than that anyway.
+    PRESS_S = 0.20
+    GAP_S = 0.20
     SETTLE_S = 0.9  # > MULTICLICK_TIME (600 ms): the click count is evaluated
 
     def __init__(self, eng, http, report, rng):
@@ -592,10 +595,23 @@ def stress(eng, http, report, rng, minutes):
             counts[name] = counts.get(name, 0) + 1
             eng.sleep(rng.uniform(0.3, 1.5))
         if round_no % 3 == 0 and eng.guest_s() < end - 75:
-            # Idle until the firmware goes to standby by itself (standby delay 60 s)
+            # Idle until the firmware goes to standby by itself (standby delay 60 s). A jam or
+            # link drop of the last action may already have sent it to standby.
             mark = eng.mark()
-            line = eng.wait_for(r"going to standby", 75.0, mark)
-            report.check("standby after idle", line is not None, eng.guest_s())
+            line = (
+                None
+                if ride.in_standby()
+                else eng.wait_for(r"going to standby", 75.0, mark)
+            )
+            report.check(
+                "standby after idle",
+                ride.in_standby() or line is not None,
+                eng.guest_s(),
+            )
+            if line is None:
+                eng.sleep(
+                    60.0
+                )  # Still idle, so the idle time of the round stays the same
     return counts
 
 
