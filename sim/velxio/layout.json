@@ -1,0 +1,147 @@
+{
+ "_comment": "Velxio positions [x, y] per part id; parts not listed keep their Wokwi position.",
+ "esp": [
+  760,
+  200
+ ],
+ "lampMeter": [
+  330,
+  30
+ ],
+ "rLamp": [
+  560,
+  60
+ ],
+ "lamp": [
+  700,
+  30
+ ],
+ "rBeep": [
+  960,
+  330
+ ],
+ "beep": [
+  1100,
+  300
+ ],
+ "vesc": [
+  980,
+  190
+ ],
+ "motorDrv": [
+  1130,
+  170
+ ],
+ "motor": [
+  1290,
+  110
+ ],
+ "dht": [
+  460,
+  190
+ ],
+ "leakFront": [
+  600,
+  200
+ ],
+ "leakBack": [
+  600,
+  300
+ ],
+ "rLeft": [
+  320,
+  420
+ ],
+ "rRight": [
+  320,
+  500
+ ],
+ "btnLeft": [
+  470,
+  400
+ ],
+ "btnRight": [
+  470,
+  500
+ ],
+ "powerbank": [
+  480,
+  620
+ ],
+ "ledBar": [
+  640,
+  560
+ ],
+ "btnBoth": [
+  20,
+  140
+ ],
+ "both": [
+  120,
+  146
+ ],
+ "btnWake": [
+  20,
+  235
+ ],
+ "modeWake": [
+  120,
+  241
+ ],
+ "btnLamp": [
+  20,
+  330
+ ],
+ "modeLamp": [
+  120,
+  336
+ ],
+ "btnReverse": [
+  20,
+  425
+ ],
+ "modeReverse": [
+  120,
+  431
+ ],
+ "btnTurbo": [
+  20,
+  520
+ ],
+ "modeTurbo": [
+  120,
+  526
+ ],
+ "btnSpeedUp": [
+  20,
+  615
+ ],
+ "modeSpeedUp": [
+  120,
+  621
+ ],
+ "btnSpeedDown": [
+  20,
+  710
+ ],
+ "modeSpeedDown": [
+  120,
+  716
+ ],
+ "btnFlash": [
+  20,
+  805
+ ],
+ "modeFlash": [
+  120,
+  811
+ ],
+ "btnBattery": [
+  20,
+  900
+ ],
+ "modeBattery": [
+  120,
+  906
+ ]
+}

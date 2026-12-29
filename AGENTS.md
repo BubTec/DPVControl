@@ -80,6 +80,22 @@ Details: `docs/simulation.md`. Files: `wokwi.toml`, `diagram.json`, `sim/` (VESC
 - After rebuilding with `sim.ps1 -BuildOnly` an open VS Code simulator view reloads automatically.
   The user may watch or operate the view; the web UI of the simulated device is `http://localhost:8180`.
 
+## Long rides (QEMU)
+
+`./scripts/sim-qemu.ps1` (details: `docs/simulation.md`, files `sim/qemu/`, envs `qemu` and `qemu-stress`)
+runs a whole ride locally in Docker without time limit: levers, leak sensors, simulated VESC, web API,
+heap/stack/crash checks.
+
+- Use it after changes that can affect stability (memory, tasks, file system, webserver, datalogger):
+  `-Scenario smoke -Minutes 1` (~3 min) for a quick check, the stress ride (~45 min) before a release.
+  Run long rides in the background.
+- `DPV_SIM_QEMU` / `DPV_SIM_DATALOG_INTERVAL_MS` follow the same rule as `DPV_SIMULATION`: only WiFi,
+  logging and other simulator defaults. Never flash the `qemu*` builds.
+- A failing check is a finding: read `report.json` and `serial.log`, fix the firmware or the scenario,
+  and report firmware findings to the user before changing motor, speed, battery or leak-safety logic.
+- Manual testing: `-Interactive` serves a live panel on http://localhost:8190 (levers, patterns, leak,
+  VESC model, LED bar, log) and the scooter web UI on http://localhost:8180. Run it in the background.
+
 ## REST API
 
 - The API is documented in `api-specification.yaml`. When API behaviour changes (any `/api/...` handler in `src/`):

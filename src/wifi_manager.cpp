@@ -16,6 +16,9 @@ static unsigned long g_lastStaDisconnectedMs = 0;
 static void onWifiEvent(WiFiEvent_t event) {
   switch (event) {
     case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+#ifdef DPV_SIM_QEMU
+      log("STA got IP");
+#endif
       g_staConnected = true;
       g_lastStaConnectedMs = millis();
       g_lastStaDisconnectedMs = 0;
@@ -46,10 +49,17 @@ void initWiFi() {
 
   const char* staSsid = getStaSSID();
   if (staSsid && strlen(staSsid) > 0) {
+#ifdef DPV_SIM_QEMU
+    // The emulated radio of the QEMU simulation only supports station mode.
+    WiFi.mode(WIFI_STA);
+    log(("STA connect: " + String(staSsid)).c_str());
+    WiFi.begin(staSsid, getStaPassword());
+    return;
+#endif
     WiFi.mode(WIFI_AP_STA);
     startAccessPoint();
     log(("STA connect: " + String(staSsid)).c_str());
-#ifdef DPV_SIMULATION
+#if defined(DPV_SIMULATION) && !defined(DPV_SIM_QEMU)
     // Wokwi-GUEST is on channel 6; a fixed channel skips the scan (about 4 s faster).
     WiFi.begin(staSsid, getStaPassword(), 6);
 #else

@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DPVControl live panel (QEMU)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#14181d; --card:#1e242b; --line:#2e3640; --fg:#e4e8ec; --dim:#8a96a3; --acc:#3ea6ff; --warn:#ff6b5b; --ok:#4cd07d; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  header { display:flex; gap:18px; align-items:center; padding:10px 16px; background:#0e1115; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; }
+  header .pill { padding:2px 10px; border-radius:12px; background:var(--card); color:var(--dim); }
+  header .pill b { color:var(--fg); }
+  header a { color:var(--acc); }
+  main { display:grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap:12px; padding:12px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  section h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; }
+  .wide { grid-column: 1 / -1; }
+  button { font:inherit; color:var(--fg); background:#2a323b; border:1px solid #3a444f; border-radius:6px; padding:8px 10px; cursor:pointer; user-select:none; touch-action:none; }
+  button:hover { background:#323b45; }
+  button.on { background:var(--acc); border-color:var(--acc); color:#001626; }
+  button.wet.on { background:var(--warn); border-color:var(--warn); }
+  button:disabled { opacity:.45; cursor:default; }
+  .levers { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .lever { height:90px; font-size:16px; }
+  .lever small { display:block; color:var(--dim); font-size:11px; }
+  .lever.on small { color:#00304f; }
+  .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .bar { display:flex; gap:4px; margin:6px 0 10px; flex-wrap:wrap; }
+  .px { width:22px; height:22px; border-radius:50%; background:#0b0d10; border:1px solid #2c333b; }
+  .lbl { color:var(--dim); font-size:12px; }
+  .kv { display:grid; grid-template-columns: auto 1fr; gap:2px 12px; font-family:ui-monospace, Consolas, monospace; font-size:12px; }
+  .kv span:nth-child(odd) { color:var(--dim); }
+  .big { font-size:26px; font-weight:600; font-family:ui-monospace, Consolas, monospace; }
+  .meter { height:10px; background:#0b0d10; border-radius:5px; overflow:hidden; margin:4px 0 8px; }
+  .meter > div { height:100%; background:var(--acc); width:0; transition:width .2s; }
+  label.row { display:grid; grid-template-columns: 120px 1fr 56px; align-items:center; gap:8px; margin:4px 0; }
+  input[type=range] { width:100%; }
+  input[type=number] { width:56px; background:#11151a; color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:2px 4px; }
+  .lamp { width:60px; height:60px; border-radius:50%; background:#222; border:2px solid #3a444f; margin:auto; transition: background .2s, box-shadow .2s; }
+  #log { height:340px; overflow:auto; background:#0b0d10; border-radius:6px; padding:6px 8px; font:12px/1.35 ui-monospace, Consolas, monospace; white-space:pre-wrap; }
+  #log .t { color:#5b6773; }
+  #log .e { color:var(--warn); }
+  #log .k { color:#ffd166; }
+  .tools { display:flex; gap:14px; align-items:center; margin-bottom:6px; color:var(--dim); flex-wrap:wrap; }
+  .tools input[type=text] { background:#11151a; color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:3px 6px; width:200px; }
+  .hint { color:var(--dim); font-size:12px; margin-top:8px; }
+  .dead { color:var(--warn) !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>DPVControl live panel</h1>
+  <span class="pill">guest <b id="guest">-</b></span>
+  <span class="pill">speed <b id="rate">-</b> of real time</span>
+  <span class="pill">reboots <b id="reboots">0</b></span>
+  <span class="pill" id="alive">starting</span>
+  <a href="http://localhost:8180/" target="_blank">Scooter web UI (localhost:8180)</a>
+</header>
+<main>
+  <section>
+    <h2>Levers</h2>
+    <div class="levers">
+      <button class="lever" data-lever="left">Left<small>hold: key A</small></button>
+      <button class="lever" data-lever="right">Right<small>hold: key L</small></button>
+    </div>
+    <div class="hint">Hold a lever to drive. Both levers: keys A and L together. Clicks of your
+      own are timed in real time; the emulation is slower, so press calmly or use the patterns.</div>
+  </section>
+
+  <section>
+    <h2>Click patterns (guest time)</h2>
+    <div class="grid3">
+      <button data-pattern="wake">Wake up<br><span class="lbl">R 2x</span></button>
+      <button data-pattern="lamp">Lamp<br><span class="lbl">R 3x</span></button>
+      <button data-pattern="speed_up">Speed +<br><span class="lbl">R 2x</span></button>
+      <button data-pattern="speed_down">Speed -<br><span class="lbl">L 2x</span></button>
+      <button data-pattern="flash">Flash<br><span class="lbl">L 3x</span></button>
+      <button data-pattern="battery">Battery info<br><span class="lbl">L 4x</span></button>
+      <button data-pattern="reverse">Reverse<br><span class="lbl">both 4x</span></button>
+      <button data-pattern="cruise">Cruise<br><span class="lbl">both 1x</span></button>
+      <button data-pattern="turbo" data-hold="1">Turbo (hold)<br><span class="lbl">both 2x + hold</span></button>
+    </div>
+  </section>
+
+  <section>
+    <h2>LED bar</h2>
+    <div class="lbl">Strip 1 (speed / standby / modes)</div>
+    <div class="bar" id="strip1"></div>
+    <div class="lbl">Strip 2 (battery)</div>
+    <div class="bar" id="strip2"></div>
+    <div class="hint">Drawn from the LEDBAR debug lines of the firmware.</div>
+  </section>
+
+  <section>
+    <h2>Lamp, beeper, leak sensors</h2>
+    <div class="grid2" style="align-items:center">
+      <div><div class="lamp" id="lamp"></div><div class="lbl" style="text-align:center" id="lampText">-</div></div>
+      <div class="kv">
+        <span>beeper</span><span id="beep">-</span>
+        <span>powerbank</span><span id="pb">-</span>
+        <span>PWM</span><span id="ledc">-</span>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <button class="wet" data-leak="front">Leak front: dry</button>
+      <button class="wet" data-leak="back">Leak back: dry</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>VESC (simulated)</h2>
+    <div class="grid2">
+      <div><div class="lbl">eRPM</div><div class="big" id="rpm">0</div></div>
+      <div><div class="lbl">target eRPM</div><div class="big" id="target">0</div></div>
+    </div>
+    <div class="meter"><div id="rpmBar"></div></div>
+    <div class="kv" style="margin-bottom:8px">
+      <span>current</span><span id="cur">-</span>
+      <span>packets</span><span id="pk">-</span>
+    </div>
+    <label class="row">Battery voltage <input type="range" id="voltage" min="30" max="60" step="0.1"><input type="number" id="voltageN" step="0.1"></label>
+    <label class="row">Load % (0 = jam) <input type="range" id="load_percent" min="0" max="100" step="1"><input type="number" id="load_percentN"></label>
+    <label class="row">Temp MOSFET <input type="range" id="temp_mosfet" min="0" max="110" step="1"><input type="number" id="temp_mosfetN"></label>
+    <label class="row">Temp motor <input type="range" id="temp_motor" min="0" max="130" step="1"><input type="number" id="temp_motorN"></label>
+    <label class="row">Fault code <input type="range" id="fault" min="0" max="10" step="1"><input type="number" id="faultN"></label>
+    <div class="grid2" style="margin-top:8px">
+      <button id="responding" class="on">VESC answers</button>
+      <button id="jam">Jam (load 0)</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Firmware /api/status</h2>
+    <div class="kv" id="status"><span>-</span><span>waiting for the webserver</span></div>
+  </section>
+
+  <section class="wide">
+    <h2>Serial log</h2>
+    <div class="tools">
+      <label><input type="checkbox" id="hideTelemetry" checked> hide telemetry</label>
+      <label><input type="checkbox" id="autoscroll" checked> autoscroll</label>
+      <label>filter <input type="text" id="filter" placeholder="regex"></label>
+      <button id="clear">clear</button>
+    </div>
+    <div id="log"></div>
+  </section>
+</main>
+<script>
+const COLORS = { W:'#ffffff', O:'#ffa31a', P:'#c040ff', C:'#20e0e0', R:'#ff2a2a', G:'#22dd44', B:'#2a6bff', '.':'#0b0d10' };
+const TELEMETRY = /^(eRPM:|inpVoltage|ampHours|tempMo|wattHours|avg|dutyCycle|---|bat lvl|up \d+ days|Temp:|Humidity:|Fast States|Datapoint #|Datalogger task alive|Request: GET \/api\/status|Host: |API \/api\/status called|targetMotorSpeed:)/;
+const ERROR = /(ERROR|Guru|task_wdt|Rebooting|LEAK|JAMMED|failed|WARNING)/i;
+const KEY = /(standby|speed (up|down)|cruise|turbo|Reverse|LED_State|flash|battery info|Click|VESC link)/;
+let since = 0, logLines = [], lastGuest = null, lastWall = null, editing = {};
+
+const post = (body) => fetch('/input', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) }).catch(()=>{});
+
+function hold(el, down, up) {
+  let active = false;
+  const start = (e) => { if (active) return; active = true; e.preventDefault(); el.setPointerCapture?.(e.pointerId); down(); };
+  const stop = () => { if (!active) return; active = false; up(); };
+  el.addEventListener('pointerdown', start);
+  el.addEventListener('pointerup', stop);
+  el.addEventListener('pointercancel', stop);
+  el.addEventListener('lostpointercapture', stop);
+  window.addEventListener('blur', stop);
+}
+
+document.querySelectorAll('[data-lever]').forEach(b => hold(b,
+  () => post({ lever: b.dataset.lever, pressed: true }),
+  () => post({ lever: b.dataset.lever, pressed: false })));
+
+const keyLever = { a:'left', l:'right' };
+const keysDown = {};
+addEventListener('keydown', e => { const l = keyLever[e.key.toLowerCase()]; if (!l || keysDown[l] || e.target.tagName === 'INPUT') return; keysDown[l] = true; post({ lever:l, pressed:true }); });
+addEventListener('keyup', e => { const l = keyLever[e.key.toLowerCase()]; if (!l || !keysDown[l]) return; keysDown[l] = false; post({ lever:l, pressed:false }); });
+addEventListener('blur', () => Object.keys(keysDown).forEach(l => { if (keysDown[l]) { keysDown[l] = false; post({ lever:l, pressed:false }); } }));
+
+document.querySelectorAll('[data-pattern]').forEach(b => {
+  if (b.dataset.hold) hold(b, () => post({ pattern: b.dataset.pattern, pressed: true }), () => post({ pattern: b.dataset.pattern, pressed: false }));
+  else b.addEventListener('click', () => post({ pattern: b.dataset.pattern }));
+});
+
+let leakState = { front:false, back:false };
+document.querySelectorAll('[data-leak]').forEach(b => b.addEventListener('click', () => post({ leak: b.dataset.leak, wet: !leakState[b.dataset.leak] })));
+
+['voltage','load_percent','temp_mosfet','temp_motor','fault'].forEach(id => {
+  const r = document.getElementById(id), n = document.getElementById(id + 'N');
+  const send = (v) => post({ vesc: { [id]: Number(v) } });
+  r.addEventListener('input', () => { n.value = r.value; send(r.value); });
+  n.addEventListener('change', () => { r.value = n.value; send(n.value); });
+  [r, n].forEach(el => { el.addEventListener('focus', () => editing[id] = true); el.addEventListener('blur', () => editing[id] = false); });
+});
+let responding = true;
+document.getElementById('responding').addEventListener('click', () => post({ vesc: { responding: !responding } }));
+document.getElementById('jam').addEventListener('click', () => post({ vesc: { load_percent: 0 } }));
+document.getElementById('clear').addEventListener('click', () => { logLines = []; renderLog(); });
+['hideTelemetry','filter'].forEach(id => document.getElementById(id).addEventListener('input', renderLog));
+
+function drawStrip(id, code) {
+  const el = document.getElementById(id);
+  const n = Math.max(code.length, 1);
+  while (el.children.length < n) el.appendChild(Object.assign(document.createElement('div'), { className:'px' }));
+  while (el.children.length > n) el.lastChild.remove();
+  [...el.children].forEach((px, i) => {
+    const c = COLORS[code[i]] || COLORS['.'];
+    px.style.background = c;
+    px.style.boxShadow = code[i] && code[i] !== '.' ? `0 0 8px ${c}` : 'none';
+  });
+}
+
+function esc(s) { return s.replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c])); }
+function renderLog() {
+  const hide = document.getElementById('hideTelemetry').checked;
+  let re = null; try { const f = document.getElementById('filter').value; if (f) re = new RegExp(f, 'i'); } catch (e) {}
+  const out = [];
+  for (const [t, text] of logLines) {
+    if (hide && TELEMETRY.test(text.trim())) continue;
+    if (re && !re.test(text)) continue;
+    const cls = ERROR.test(text) ? 'e' : KEY.test(text) ? 'k' : '';
+    out.push(`<span class="t">${t.toFixed(1).padStart(7)}</span> <span class="${cls}">${esc(text)}</span>`);
+  }
+  const log = document.getElementById('log');
+  log.innerHTML = out.slice(-1500).join('\n');
+  if (document.getElementById('autoscroll').checked) log.scrollTop = log.scrollHeight;
+}
+
+function setSlider(id, v) {
+  if (editing[id]) return;
+  document.getElementById(id).value = v; document.getElementById(id + 'N').value = v;
+}
+
+async function tick() {
+  try {
+    const s = await (await fetch('/state?since=' + since)).json();
+    document.getElementById('guest').textContent = s.guest_s.toFixed(1) + ' s';
+    if (lastGuest !== null && s.wall_s > lastWall) {
+      const r = (s.guest_s - lastGuest) / (s.wall_s - lastWall);
+      document.getElementById('rate').textContent = Math.round(r * 100) + ' %';
+    }
+    lastGuest = s.guest_s; lastWall = s.wall_s;
+    document.getElementById('reboots').textContent = s.reboots;
+    const alive = document.getElementById('alive');
+    alive.textContent = s.alive ? 'QEMU running' : 'QEMU stopped';
+    alive.classList.toggle('dead', !s.alive);
+
+    document.querySelectorAll('[data-lever]').forEach(b => b.classList.toggle('on', !!s.levers[b.dataset.lever]));
+    document.querySelectorAll('[data-pattern]').forEach(b => { b.classList.toggle('on', s.pattern === b.dataset.pattern); b.disabled = !!s.pattern && s.pattern !== b.dataset.pattern; });
+    leakState = s.leak;
+    document.querySelectorAll('[data-leak]').forEach(b => { const w = s.leak[b.dataset.leak]; b.classList.toggle('on', w); b.textContent = `Leak ${b.dataset.leak}: ${w ? 'WET' : 'dry'}`; });
+
+    drawStrip('strip1', s.ledbar['1'] || '..........');
+    drawStrip('strip2', s.ledbar['2'] || '..........');
+
+    const st = s.status || {};
+    const duties = Object.entries(s.ledc || {}).filter(([, d]) => d > 0);
+    const level = st.lamp ? Number(st.lampLevel || 1) : 0;
+    const lamp = document.getElementById('lamp');
+    const a = Math.min(1, level / Math.max(4, level));
+    lamp.style.background = a > 0 ? `rgba(255,244,200,${0.25 + 0.75 * a})` : '#222';
+    lamp.style.boxShadow = a > 0 ? `0 0 ${10 + 30 * a}px rgba(255,240,180,${a})` : 'none';
+    document.getElementById('lampText').textContent = level ? `lamp level ${level}` : 'lamp off';
+    document.getElementById('beep').textContent = s.gpio.beep ? 'ON' : (st.beeperActive ? 'active' : 'off');
+    document.getElementById('pb').textContent = s.gpio.powerbank == null ? '-' : (s.gpio.powerbank ? 'on' : 'off');
+    document.getElementById('ledc').textContent = duties.length ? duties.map(([c, d]) => `ch${c} ${d}%`).join(', ') : '-';
+
+    const v = s.vesc;
+    document.getElementById('rpm').textContent = v.rpm;
+    document.getElementById('target').textContent = v.target_rpm;
+    document.getElementById('rpmBar').style.width = Math.min(100, Math.abs(v.rpm) / 158) + '%';
+    document.getElementById('cur').textContent = `${v.current} A, ${v.amp_hours} Ah`;
+    document.getElementById('pk').textContent = `values ${v.packets.get_values}, rpm ${v.packets.set_rpm}, current ${v.packets.set_current}, crc ${v.packets.crc}`;
+    setSlider('voltage', v.voltage); setSlider('load_percent', v.load_percent);
+    setSlider('temp_mosfet', v.temp_mosfet); setSlider('temp_motor', v.temp_motor); setSlider('fault', v.fault);
+    responding = v.responding;
+    const rb = document.getElementById('responding');
+    rb.classList.toggle('on', responding); rb.textContent = responding ? 'VESC answers' : 'VESC silent';
+    document.getElementById('jam').classList.toggle('on', v.load_percent === 0);
+
+    if (s.status) {
+      document.getElementById('status').innerHTML = Object.entries(s.status)
+        .map(([k, val]) => `<span>${esc(k)}</span><span>${esc(typeof val === 'object' ? JSON.stringify(val) : String(val))}</span>`).join('') +
+        `<span>age</span><span>${s.status_age_s} s</span>`;
+    }
+
+    if (s.log.length) {
+      logLines.push(...s.log);
+      if (logLines.length > 5000) logLines = logLines.slice(-4000);
+      since = s.log_start + s.log.length;
+      renderLog();
+    }
+  } catch (e) {
+    const alive = document.getElementById('alive');
+    alive.textContent = 'panel not reachable'; alive.classList.add('dead');
+  }
+  setTimeout(tick, 250);
+}
+tick();
+</script>
+</body>
+</html>

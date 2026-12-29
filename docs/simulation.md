@@ -155,3 +155,128 @@ Tips for new scenarios:
 
 Not covered: real motor and propeller behaviour, power supply, water, radio range, OTA updates
 (the `huge_app.csv` partition table has no second OTA slot).
+
+# Long rides in QEMU (local, no time limit)
+
+Wokwi runs at about 1/5 of real time with a 5 minute limit per run, too short for a ride. Long rides
+run locally in QEMU instead: the [Velxio](https://github.com/davidmonterocrespo24/velxio) Docker image
+ships the lcgamboa QEMU fork with emulated GPIO, UART, WiFi, RMT, LEDC and a DHT22 model.
+`sim/qemu/` drives it; nothing of Velxio is copied into this repo.
+
+```powershell
+./scripts/sim-qemu.ps1                          # stress ride, seed 1, 20 guest minutes (~45 min)
+./scripts/sim-qemu.ps1 -Seed 1,2,3,4,5,6        # six stress rides in parallel
+./scripts/sim-qemu.ps1 -Minutes 60 -Seed 3      # longer ride, other random order
+./scripts/sim-qemu.ps1 -Scenario smoke -Minutes 1
+./scripts/sim-qemu.ps1 -NoBuild                 # reuse the last build
+```
+
+Every combination of `-Scenario` and `-Seed` runs as its own container (own flash, WiFi, VESC).
+A ride does not get faster, but parallel rides test more orders and timings per hour. Each run uses about
+one CPU core; `-Parallel N` limits the number of simultaneous runs (default: all).
+
+Needs Docker Desktop. The image is pinned by digest in `scripts/sim-qemu.ps1` (about 7 GB on disk
+after the first pull). Exit code 0: all checks passed, 1: a check failed, 2: a simulation could not run.
+The script prints a summary per run. Results in `.pio/qemu/<scenario>-s<seed>/`:
+
+| File | Content |
+|---|---|
+| `console.log` | Progress and summary of `run.py` |
+| `serial.log` | Serial output with guest time and wall time (seconds) per line |
+| `health.csv` | `/api/status` every 10 guest seconds: heap, min heap, resets, storage, battery, VESC link |
+| `report.json` | Summary, every check with result, `Health:` lines of the firmware |
+| `worker.log` | Velxio worker and QEMU messages |
+
+## Scenarios (`sim/qemu/run.py`)
+
+| Scenario | Content |
+|---|---|
+| `smoke` | Boot, wake up, lamp, short drive, web API tour, then idle |
+| `stress` | Rounds of all rider actions in random order (seeded): driving, lamp, speed +/-, cruise, turbo, reverse ride, flash, battery info, API tour (sessions, chart data, CSV, settings, lamp, data), remote control with keepalives, short leak spike. Every second round one of: VESC link drop while driving, real leak with reset via API, jammed propeller. Every third round idle until standby. The VESC voltage falls from 54 V to 43 V over the ride |
+
+Every action checks the reaction of the firmware (log line or commanded eRPM of the simulated VESC).
+At the end the run fails on: crash, watchdog, reboot or `rst:` line, stack warning, uptime going back,
+unexpected resets, `minFreeHeap` below 40 KB, free heap of the last quarter more than 8 KB below the first
+quarter (leak), largest heap block below 16 KB, task stack reserve below 1 KB, `/api/status` failing
+6 times in a row, `loggingActive` false.
+
+## Live panel (`-Interactive`)
+
+```powershell
+./scripts/sim-qemu.ps1 -Interactive     # builds env qemu, runs until Ctrl+C
+```
+
+Boots the firmware without a scenario and serves two pages:
+
+| URL | Content |
+|---|---|
+| http://localhost:8190 | Live panel (`sim/qemu/panel.py`, `panel.html`) |
+| http://localhost:8180 | Web UI of the simulated scooter (proxy to the QEMU port forward) |
+
+The panel offers:
+- levers: hold with the mouse, or keys A and L;
+- click patterns timed in guest time: wake up, lamp, speed +/-, flash, battery info, reverse, cruise,
+  and turbo while held;
+- leak sensors;
+- the simulated VESC: voltage, load (0 = jammed propeller), temperatures, fault code, link drop;
+- the LED bar, drawn from the `LEDBAR S1=/S2=` debug lines;
+- lamp, beeper and power bank outputs;
+- the `/api/status` values and the filterable serial log.
+
+The serial log is written to `.pio/qemu/interactive/serial.log`. The emulation runs slower than real time
+(the header shows the rate). Own lever clicks are timed in real time, so press calmly or use the patterns.
+
+## Velxio web GUI (schematic view)
+
+```powershell
+./scripts/sim-velxio.ps1            # build env qemu, create .pio/velxio/dpvcontrol.vlx, start velxio-ui
+./scripts/sim-velxio.ps1 -Stop
+```
+
+http://localhost:3080/editor shows the Wokwi circuit (`diagram.json`) with the Velxio layout
+(`sim/velxio/layout.json`, `parts.json`). Wires are drawn below the parts. The custom chips are
+compiled with `sim/velxio/wokwi-compat.h`. Project and firmware are also served under `/dpv/`.
+
+Working in Velxio:
+- boot, WiFi, the Left/Right levers (hold every click about 0.4 s), leak sensors, DHT22, the lamp meter
+  and the serial log.
+
+Not working in Velxio, so use the live panel instead:
+- the VESC: its UART on GPIO 22/23 is not routed (`uart-no-clock`);
+- the NeoPixel LED bar: no pixel data arrives;
+- the mode and both-lever buttons: their chips run in the backend without pin watches.
+
+Agents drive the GUI with the Chrome DevTools MCP (`chrome-devtools`, enable it with `mcp_manage`).
+In `evaluate_script`, load the project like this:
+1. Fetch `/dpv/project.vlx` and `/dpv/firmware.bin`.
+2. Set them on the hidden file inputs (`accept` starts with `.vlx` or `.bin`) and dispatch `change`.
+3. Click the button "Run (auto-compiles if needed)".
+
+Press a part by dispatching `button-press` / `button-release` on the `wokwi-pushbutton` inside
+`[data-component-id="btnRight"]`. Clicks made through the DevTools are too short for the debounce.
+
+## How it works
+
+- `scripts/sim-qemu.ps1` builds env `qemu-stress` (stress) or `qemu` (smoke) and runs
+  `sim/qemu/run.py` in the Velxio container.
+- `sim/qemu/engine.py` loads Velxio's `esp32_worker.py` in its own process and replaces its event
+  function. The simulated VESC (same model as `sim/chips/vesc.chip.c`) answers on UART1 inside the
+  QEMU UART callback, so replies arrive within the 30 ms timeout of the firmware.
+- QEMU runs with `-icount 5`: guest time follows the executed instructions, so timers, watchdogs and
+  the CPU stay consistent. Without it the emulated CPU is much slower than the real-time timers and the
+  task watchdog fires. The guest runs at about half of real time; all scenario times are guest time.
+- Levers and leak sensors have external pull-ups like on the scooter (pad model of the worker).
+
+## Differences of the QEMU builds (`DPV_SIM_QEMU`)
+
+In addition to the Wokwi differences above:
+
+- WiFi station only (`PICSimLabWifi`, the network the emulator provides); its soft AP does not work
+  under `-icount`. The API is reached through a port forward inside the container.
+- No PSRAM (`-DBOARD_HAS_PSRAM` removed): the emulated chip has none, probing it resets the chip.
+- `qemu-stress`: datalog row interval 500 ms instead of 5 s (`DPV_SIM_DATALOG_INTERVAL_MS`), so session
+  parts rotate and the file system fills sooner.
+
+Limits: both cores are emulated in turn, not in parallel, so races between tasks show up less often
+than on the device. The emulated CPU is slower than the real one (occasional `Loop took` lines are
+expected). Runs are repeatable in their actions (seed), not cycle exact (WiFi uses host time).

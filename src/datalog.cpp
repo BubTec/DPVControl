@@ -188,8 +188,13 @@ const String HEADER =
 const String DATALOG_DIR = "/datalog";
 
 // Multi-interval logging for better storage efficiency
+#ifdef DPV_SIM_DATALOG_INTERVAL_MS
+// Simulation stress build only: more rows per minute, so session parts rotate sooner.
+const unsigned long DATALOG_INTERVAL_FAST = DPV_SIM_DATALOG_INTERVAL_MS;
+#else
 const unsigned long DATALOG_INTERVAL_FAST =
     5000;  // Fast sensors: 5s (eRPM, current, voltage, temps)
+#endif
 const unsigned long DATALOG_INTERVAL_SLOW =
     30000;  // Slow sensors: 30s (battery level, environment)
 const unsigned long DATALOG_INTERVAL = DATALOG_INTERVAL_FAST;  // Main interval
