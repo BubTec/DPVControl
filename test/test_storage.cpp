@@ -114,6 +114,67 @@ void test_storage_heartbeat_row_every_minute() {
   TEST_ASSERT_FALSE(storage::heartbeatDue(10000, 0xFFFFFFFFUL - 40000));
 }
 
+static storage::SessionIndex sessionIndex;  // Static: too large for the test stack frame
+
+static const storage::SessionSpan* findSpan(const char* name) {
+  for (int i = 0; i < sessionIndex.count(); i++) {
+    if (strcmp(sessionIndex.at(i).name, name) == 0)
+      return &sessionIndex.at(i);
+  }
+  return nullptr;
+}
+
+void test_session_index_append_tracks_span() {
+  sessionIndex.clear();
+  sessionIndex.append("/datalog/session_0007.bin", 5000);
+  sessionIndex.append("/datalog/session_0007.bin", 65000);
+  sessionIndex.append("/datalog/session_0007.bin", 125000);
+  const storage::SessionSpan* s = findSpan("session_0007.bin");
+  TEST_ASSERT_NOT_NULL(s);
+  TEST_ASSERT_EQUAL(5000, s->startMs);
+  TEST_ASSERT_EQUAL(125000, s->endMs);
+  TEST_ASSERT_EQUAL(3, s->rows);
+}
+
+void test_session_index_set_then_append() {
+  sessionIndex.clear();
+  sessionIndex.set("session_0005.bin", 12000, 4210000, 819);
+  sessionIndex.set("session_0006.bin", 0, 0, 0);  // Empty file
+  sessionIndex.append("session_0006.bin", 9000);
+  TEST_ASSERT_EQUAL(2, sessionIndex.count());
+  TEST_ASSERT_EQUAL(819, findSpan("session_0005.bin")->rows);
+  TEST_ASSERT_EQUAL(9000, findSpan("session_0006.bin")->startMs);
+  TEST_ASSERT_EQUAL(1, findSpan("session_0006.bin")->rows);
+}
+
+void test_session_index_remove_and_ignore_other_files() {
+  sessionIndex.clear();
+  sessionIndex.append("session_0001.bin", 1000);
+  sessionIndex.append("session_0002.bin", 1000);
+  sessionIndex.append("/trip_log.bin", 1000);
+  TEST_ASSERT_EQUAL(2, sessionIndex.count());
+  sessionIndex.remove("/datalog/session_0001.bin");
+  sessionIndex.remove("session_0099.bin");  // Unknown: no effect
+  TEST_ASSERT_EQUAL(1, sessionIndex.count());
+  TEST_ASSERT_NULL(findSpan("session_0001.bin"));
+  TEST_ASSERT_NOT_NULL(findSpan("session_0002.bin"));
+}
+
+void test_session_index_keeps_newest_when_full() {
+  sessionIndex.clear();
+  char name[32];
+  for (int i = 1; i <= storage::SessionIndex::kMaxSessions + 5; i++) {
+    snprintf(name, sizeof(name), "session_%04d.bin", i);
+    sessionIndex.append(name, 1000);
+  }
+  TEST_ASSERT_EQUAL(storage::SessionIndex::kMaxSessions, sessionIndex.count());
+  TEST_ASSERT_NULL(findSpan("session_0005.bin"));
+  TEST_ASSERT_NOT_NULL(findSpan("session_0006.bin"));
+  TEST_ASSERT_NOT_NULL(findSpan("session_0133.bin"));
+  sessionIndex.append("session_0002.bin", 1000);  // Older than everything kept
+  TEST_ASSERT_NULL(findSpan("session_0002.bin"));
+}
+
 void test_storage_current_session_is_never_deleted() {
   const char* names[] = {"session_0033.bin"};
   TEST_ASSERT_EQUAL_STRING("", scan(names, 1, "/datalog/session_0033.bin").oldestDeletable());
@@ -167,6 +228,10 @@ void runStorageTests() {
   RUN_TEST(test_storage_session_part_fits_partition);
   RUN_TEST(test_storage_parts_are_deleted_oldest_first);
   RUN_TEST(test_storage_heartbeat_row_every_minute);
+  RUN_TEST(test_session_index_append_tracks_span);
+  RUN_TEST(test_session_index_set_then_append);
+  RUN_TEST(test_session_index_remove_and_ignore_other_files);
+  RUN_TEST(test_session_index_keeps_newest_when_full);
   RUN_TEST(test_storage_current_session_is_never_deleted);
   RUN_TEST(test_storage_other_files_are_never_deleted);
 }

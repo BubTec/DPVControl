@@ -856,7 +856,9 @@ bool appendToTripLog(const LogdataRow& datapoint) {
 
   bool ok = written == sizeof(LogdataRow);
   sessionLogWriteOk = ok;
-  if (!ok) {
+  if (ok) {
+    sessionIndexAppend(currentSessionFile, datapoint.timestamp);
+  } else {
     String errorMsg = "Failed to write to session log: " + currentSessionFile +
                       " (wanted: " + String(sizeof(LogdataRow)) + ", wrote: " + String(written) +
                       ")";
@@ -1115,6 +1117,8 @@ void dataloggerTask(void* pvParameters) {
     log("LittleFS initialized successfully");
     storageRemoveLegacyWebFiles();
     storageRemoveLegacyDataFiles();
+    sessionIndexBuild();
+    storageUsedBytes();  // Fills the cached value reported by /api/status
   }
 
   // Load persisted data
@@ -1212,6 +1216,13 @@ void dataloggerTask(void* pvParameters) {
             30000) {  // Every 30 seconds during motor operation (reduced from 5s for performance)
       saveTotalUptime();
       lastMotorRuntimeSave = currentTime;
+    }
+
+    // Used bytes for /api/status: computing them takes long, so not in the web server
+    static unsigned long lastUsageRefresh = 0;
+    if (currentTime - lastUsageRefresh >= 30000) {
+      storageUsedBytes();
+      lastUsageRefresh = currentTime;
     }
 
     // Keep task alive

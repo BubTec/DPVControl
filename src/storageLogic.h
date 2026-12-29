@@ -129,6 +129,112 @@ private:
   long newestKey_ = 0;
 };
 
+// First/last row timestamp (ms since boot) and row count of one session file
+struct SessionSpan {
+  char name[24];  // Base name, "session_0003-02.bin"
+  long startMs;
+  long endMs;
+  long rows;
+};
+
+/**
+ * RAM index of all session files. The datalogger fills it at boot and updates it on every write,
+ * so the web server can list sessions with their duration without touching the file system
+ * (opening every file took seconds in the main loop and tripped the loop watchdog).
+ * Keeps the newest kMaxSessions sessions. Not thread safe: storage.cpp guards it.
+ */
+class SessionIndex {
+public:
+  static const int kMaxSessions = 128;
+
+  void clear() { count_ = 0; }
+
+  // A file found at boot with its first and last row
+  void set(const char* name, long startMs, long endMs, long rows) {
+    SessionSpan* s = entry(name);
+    if (s == nullptr)
+      return;
+    s->startMs = rows > 0 ? startMs : 0;
+    s->endMs = rows > 0 ? endMs : 0;
+    s->rows = rows > 0 ? rows : 0;
+  }
+
+  // A row with timestampMs was appended to name
+  void append(const char* name, long timestampMs) {
+    SessionSpan* s = entry(name);
+    if (s == nullptr)
+      return;
+    if (s->rows == 0)
+      s->startMs = timestampMs;
+    s->endMs = timestampMs;
+    s->rows++;
+  }
+
+  void remove(const char* name) {
+    int i = indexOf(name);
+    if (i < 0)
+      return;
+    items_[i] = items_[count_ - 1];
+    count_--;
+  }
+
+  int count() const { return count_; }
+  const SessionSpan& at(int i) const { return items_[i]; }
+
+  int copyTo(SessionSpan* out, int max) const {
+    int n = count_ < max ? count_ : max;
+    for (int i = 0; i < n; i++) {
+      out[i] = items_[i];
+    }
+    return n;
+  }
+
+private:
+  int indexOf(const char* name) const {
+    if (name == nullptr)
+      return -1;
+    const char* base = baseName(name);
+    for (int i = 0; i < count_; i++) {
+      if (strcmp(items_[i].name, base) == 0)
+        return i;
+    }
+    return -1;
+  }
+
+  // Existing or new entry for a session file, nullptr if the name is no session file or the index
+  // is full of newer sessions
+  SessionSpan* entry(const char* name) {
+    if (!isSessionFile(name) || strlen(baseName(name)) >= sizeof(items_[0].name))
+      return nullptr;
+    int i = indexOf(name);
+    if (i >= 0)
+      return &items_[i];
+    long key = sessionOrderKey(name);
+    if (count_ >= kMaxSessions) {
+      int oldest = 0;
+      for (int j = 1; j < count_; j++) {
+        if (sessionOrderKey(items_[j].name) < sessionOrderKey(items_[oldest].name))
+          oldest = j;
+      }
+      if (sessionOrderKey(items_[oldest].name) > key)
+        return nullptr;
+      i = oldest;
+    } else {
+      i = count_++;
+    }
+    SessionSpan& s = items_[i];
+    strncpy(s.name, baseName(name), sizeof(s.name) - 1);
+    s.name[sizeof(s.name) - 1] = '\0';
+    s.startMs = 0;
+    s.endMs = 0;
+    s.rows = 0;
+    return &s;
+  }
+
+  SessionSpan items_[kMaxSessions];
+  int count_ = 0;
+};
+
 const unsigned long kMaxPlausibleUptimeS = 315360000UL;  // 10 years
 
 /**

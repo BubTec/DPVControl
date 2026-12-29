@@ -1,18 +1,95 @@
 #include "storage.h"
 
 #include <LittleFS.h>
+#include <atomic>
 #include "datalog.h"
 #include "flash_guard.h"
 #include "log.h"
 #include "storageLogic.h"
 #include "embedded_webserver.h"
 
+static std::atomic<size_t> cachedUsedBytes(0);
+
 size_t storageTotalBytes() {
   return LittleFS.totalBytes();
 }
 
 size_t storageUsedBytes() {
-  return LittleFS.usedBytes();
+  size_t used = LittleFS.usedBytes();  // Traverses the whole file system: slow
+  cachedUsedBytes = used;
+  return used;
+}
+
+size_t storageUsedBytesCached() {
+  return cachedUsedBytes.load();
+}
+
+// Session index shared by the datalogger (core 0) and the web server (core 1)
+static storage::SessionIndex sessionIndex;
+static portMUX_TYPE sessionIndexMux = portMUX_INITIALIZER_UNLOCKED;
+
+void sessionIndexBuild() {
+  storage::SessionIndex scanned;
+  File root = LittleFS.open("/datalog");
+  if (root && root.isDirectory()) {
+    File file = root.openNextFile();
+    while (file) {
+      if (!file.isDirectory() && storage::isSessionFile(file.name())) {
+        long rows = static_cast<long>(file.size() / sizeof(LogdataRow));
+        LogdataRow row;
+        long startMs = 0;
+        long endMs = 0;
+        if (rows > 0 &&
+            file.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow)) == sizeof(LogdataRow)) {
+          startMs = row.timestamp;
+          endMs = row.timestamp;
+          if (rows > 1 && file.seek((rows - 1) * sizeof(LogdataRow)) &&
+              file.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow)) ==
+                  sizeof(LogdataRow)) {
+            endMs = row.timestamp;
+          }
+        }
+        scanned.set(file.name(), startMs, endMs, rows);
+      }
+      file.close();
+      file = root.openNextFile();
+    }
+    root.close();
+  }
+  portENTER_CRITICAL(&sessionIndexMux);
+  // Entries written meanwhile are newer than the scan (normally none: called before logging)
+  for (int i = 0; i < sessionIndex.count(); i++) {
+    const storage::SessionSpan& s = sessionIndex.at(i);
+    scanned.set(s.name, s.startMs, s.endMs, s.rows);
+  }
+  sessionIndex = scanned;
+  portEXIT_CRITICAL(&sessionIndexMux);
+  log(("Session index: " + String(scanned.count()) + " files").c_str());
+}
+
+void sessionIndexAppend(const String& path, long timestampMs) {
+  portENTER_CRITICAL(&sessionIndexMux);
+  sessionIndex.append(path.c_str(), timestampMs);
+  portEXIT_CRITICAL(&sessionIndexMux);
+}
+
+void sessionIndexRemove(const String& path) {
+  portENTER_CRITICAL(&sessionIndexMux);
+  sessionIndex.remove(path.c_str());
+  portEXIT_CRITICAL(&sessionIndexMux);
+}
+
+void sessionIndexClear() {
+  portENTER_CRITICAL(&sessionIndexMux);
+  sessionIndex.clear();
+  portEXIT_CRITICAL(&sessionIndexMux);
+}
+
+int sessionIndexCopy(storage::SessionSpan* out, int max) {
+  portENTER_CRITICAL(&sessionIndexMux);
+  int n = sessionIndex.copyTo(out, max);
+  portEXIT_CRITICAL(&sessionIndexMux);
+  return n;
 }
 
 bool storageWriteAtomic(const char* path, const String& content) {
@@ -150,6 +227,13 @@ bool storageEnsureFree(const String& currentSession, size_t minBytes) {
   if (totalBytes == 0)
     return false;  // File system not mounted
 
+  // Fast path: the cached value is at most 30 s old, the margin covers the writes since then
+  const size_t kCacheMargin = 16 * 1024;
+  size_t cached = cachedUsedBytes.load();
+  if (cached > 0 && cached < totalBytes &&
+      totalBytes - cached >= storage::kReserveBytes + kCacheMargin + minBytes)
+    return true;
+
   for (int deletes = 0; deletes < storage::kMaxDeletesPerCheck; deletes++) {
     if (storage::bytesToFree(totalBytes, storageUsedBytes(), storage::kReserveBytes) == 0)
       return true;
@@ -163,6 +247,7 @@ bool storageEnsureFree(const String& currentSession, size_t minBytes) {
       log(("Failed to delete old session: " + path).c_str());
       break;
     }
+    sessionIndexRemove(path);
     log(("Storage low, deleted oldest session: " + path).c_str());
   }
 

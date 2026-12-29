@@ -2,6 +2,7 @@
 #define storage_h
 
 #include <Arduino.h>
+#include "storageLogic.h"
 
 // Deletes LittleFS copies of web files that are embedded in the firmware (left over from older
 // versions). Call once at startup after LittleFS is mounted.
@@ -18,7 +19,18 @@ bool storageEnsureFree(const String& currentSession, size_t minBytes);
 String storageNewestSession();
 
 size_t storageTotalBytes();
+// Traverses the whole file system (slow): only call it from the datalogger task
 size_t storageUsedBytes();
+// Last value of storageUsedBytes(): for the web server, which runs in the main loop
+size_t storageUsedBytesCached();
+
+// RAM index of the session files (see storage::SessionIndex). Build it once in the datalogger
+// task; the web server reads a copy without file system access.
+void sessionIndexBuild();
+void sessionIndexAppend(const String& path, long timestampMs);
+void sessionIndexRemove(const String& path);
+void sessionIndexClear();
+int sessionIndexCopy(storage::SessionSpan* out, int max);
 
 // Writes path + ".tmp", verifies it and renames it to path: a power loss leaves either the old
 // or the new content, never a half written file.

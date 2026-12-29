@@ -14,6 +14,8 @@
 #include "motorCommand.h"
 #include "button.h"
 #include <algorithm>  // For min() and max()
+#include <climits>
+#include <memory>
 #include <WiFi.h>
 #include <WebServer.h>
 #include "main.h"                // For dhtSensor global variable
@@ -86,110 +88,57 @@ static String envJson(float value, bool valid) {
   return valid ? String(value) : String("null");
 }
 
-// Timestamps of the first and last row of a session file in /datalog (unchanged if unreadable)
-static void readSessionSpan(const String& name, long& startMs, long& endMs, long& datapoints) {
-  File file = LittleFS.open("/datalog/" + name, "r");
-  if (!file)
-    return;
-  size_t rows = file.size() / sizeof(LogdataRow);
-  LogdataRow row;
-  if (rows > 0 &&
-      file.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow)) == sizeof(LogdataRow)) {
-    startMs = row.timestamp;
-    endMs = row.timestamp;
-    datapoints = static_cast<long>(rows);
-    if (rows > 1 && file.seek((rows - 1) * sizeof(LogdataRow)) &&
-        file.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow)) == sizeof(LogdataRow)) {
-      endMs = row.timestamp;
-    }
-  }
-  file.close();
-}
-
 /**
  * Generate JSON list of all available sessions sorted with newest first.
  * Every part is listed with its time span; the web UI joins the parts of a session.
+ * Reads only the RAM session index: opening every file here blocked the main loop for seconds.
  */
 String generateSessionListJson() {
-  log("generateSessionListJson called");
-  int count;
-  String* sessions = listSessionFiles(&count);
-  String countMsg = "Found " + String(count) + " session files";
-  log(countMsg.c_str());
+  const int kMax = storage::SessionIndex::kMaxSessions + 1;  // + current session without rows
+  std::unique_ptr<storage::SessionSpan[]> spans(new (std::nothrow) storage::SessionSpan[kMax]);
+  if (!spans)
+    return "[]";
+  int count = sessionIndexCopy(spans.get(), kMax - 1);
 
-  String currentSession = getCurrentSessionFile();
-  String currentMsg = "Current session: " + currentSession;
-  log(currentMsg.c_str());
-  // Extract filename from full path
-  if (currentSession.startsWith("/datalog/")) {
-    currentSession = currentSession.substring(9);  // Remove "/datalog/"
-  }
-
-  // Check if current session exists in the list
-  bool currentSessionInList = false;
+  String current = getCurrentSessionFile();
+  const char* currentBase = storage::baseName(current.c_str());
+  bool currentListed = false;
   for (int i = 0; i < count; i++) {
-    if (sessions[i] == currentSession) {
-      currentSessionInList = true;
-      break;
-    }
+    currentListed = currentListed || strcmp(spans[i].name, currentBase) == 0;
+  }
+  // The current session file does not exist until its first row is written
+  if (!currentListed && storage::isSessionFile(currentBase)) {
+    storage::SessionSpan& s = spans[count++];
+    strncpy(s.name, currentBase, sizeof(s.name) - 1);
+    s.name[sizeof(s.name) - 1] = '\0';
+    s.startMs = 0;
+    s.endMs = 0;
+    s.rows = 0;
   }
 
-  // If current session is not in the list (file not yet created), add it
-  if (!currentSessionInList && currentSession.length() > 0 && count < 100) {
-    // Shift all sessions down by one
-    for (int i = count; i > 0; i--) {
-      sessions[i] = sessions[i - 1];
-    }
-    sessions[0] = currentSession;
-    count++;
-    log("Added current session to list (file not yet created on disk)");
-  }
+  // Current session first, then newest first (session number, then split part)
+  auto rank = [currentBase](const storage::SessionSpan& s) {
+    return strcmp(s.name, currentBase) == 0 ? LONG_MAX : storage::sessionOrderKey(s.name);
+  };
+  std::sort(spans.get(), spans.get() + count,
+            [&rank](const storage::SessionSpan& a, const storage::SessionSpan& b) {
+              return rank(a) > rank(b);
+            });
 
-  // Sort sessions with current session first, then newest first
-  // First, sort newest first (session number, then split part)
-  for (int i = 0; i < count - 1; i++) {
-    for (int j = 0; j < count - i - 1; j++) {
-      if (storage::sessionOrderKey(sessions[j].c_str()) <
-          storage::sessionOrderKey(sessions[j + 1].c_str())) {
-        String temp = sessions[j];
-        sessions[j] = sessions[j + 1];
-        sessions[j + 1] = temp;
-      }
-    }
-  }
-
-  // Then, move current session to the top
+  String json;
+  json.reserve(count * 200 + 2);
+  json += "[";
   for (int i = 0; i < count; i++) {
-    if (sessions[i] == currentSession) {
-      // Move current session to position 0
-      String temp = sessions[i];
-      for (int j = i; j > 0; j--) {
-        sessions[j] = sessions[j - 1];
-      }
-      sessions[0] = temp;
-      break;
-    }
-  }
-
-  String json = "[";
-  bool first = true;
-  for (int i = 0; i < count; i++) {
-    long startMs = 0;
-    long endMs = 0;
-    long datapoints = 0;
-    readSessionSpan(sessions[i], startMs, endMs, datapoints);
-
     char entry[384];
-    if (webapi::sessionInfoJson(entry, sizeof(entry), sessions[i].c_str(),
-                                sessions[i] == currentSession, startMs, endMs, datapoints) < 0)
+    const storage::SessionSpan& s = spans[i];
+    if (webapi::sessionInfoJson(entry, sizeof(entry), s.name, strcmp(s.name, currentBase) == 0,
+                                s.startMs, s.endMs, s.rows) < 0)
       continue;
-    if (!first)
+    if (json.length() > 1)
       json += ",";
     json += entry;
-    first = false;
   }
   json += "]";
-
   return json;
 }
 
@@ -1502,7 +1451,7 @@ void handleClient(WiFiClient client) {
         ",";
     json += "\"loggingActive\":" + String(sessionLogWriteOk.load() ? "true" : "false") + ",";
     json += "\"storageTotalBytes\":" + String(storageTotalBytes()) + ",";
-    json += "\"storageUsedBytes\":" + String(storageUsedBytes()) + ",";
+    json += "\"storageUsedBytes\":" + String(storageUsedBytesCached()) + ",";
 
     // Add sensor data for status display
     if (HAS_MOTOR) {
@@ -1983,6 +1932,7 @@ void handleClient(WiFiClient client) {
           file = root.openNextFile();
         }
         root.close();
+        sessionIndexClear();
 
         // Force creation of new session starting from 0001 after deletion
         if (success && deleteCount > 0) {
