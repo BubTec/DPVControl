@@ -56,9 +56,13 @@ public:
 
   void disarm() { armed_.store(false); }
 
-  // Overflow-safe: works across the millis() rollover
+  // The other core can refresh after the caller reads millis(). A timestamp
+  // slightly ahead of nowMs is fresh, not an elapsed interval near UINT32_MAX.
   bool expired(uint32_t nowMs) const {
-    return armed_.load() && static_cast<uint32_t>(nowMs - lastMs_.load()) >= kHeartbeatTimeoutMs;
+    if (!armed_.load())
+      return false;
+    const uint32_t elapsed = nowMs - lastMs_.load();
+    return elapsed >= kHeartbeatTimeoutMs && elapsed <= UINT32_MAX / 2;
   }
 
 private:

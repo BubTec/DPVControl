@@ -105,6 +105,17 @@ void test_remote_heartbeat_survives_millis_overflow() {
   TEST_ASSERT_TRUE(heartbeat.expired(nearOverflow + remotectl::kHeartbeatTimeoutMs));
 }
 
+void test_remote_heartbeat_accepts_refresh_after_clock_snapshot() {
+  remotectl::Heartbeat heartbeat;
+  heartbeat.refresh(1001);
+  TEST_ASSERT_FALSE(heartbeat.expired(1000));
+  TEST_ASSERT_TRUE(heartbeat.expired(1001 + remotectl::kHeartbeatTimeoutMs));
+
+  heartbeat.refresh(0);  // Keepalive crosses rollover after the caller reads millis().
+  TEST_ASSERT_FALSE(heartbeat.expired(UINT32_MAX));
+  TEST_ASSERT_TRUE(heartbeat.expired(remotectl::kHeartbeatTimeoutMs));
+}
+
 void test_motor_command_keepalive() {
   TEST_ASSERT_EQUAL(motorcmd::kKeepAlive,
                     motorcmd::parse("{\"enabled\":true,\"action\":\"keepalive\"}").kind);
@@ -167,6 +178,7 @@ void runRemoteControlTests() {
   RUN_TEST(test_remote_heartbeat_refresh_extends);
   RUN_TEST(test_remote_heartbeat_disarm_stops_expiry);
   RUN_TEST(test_remote_heartbeat_survives_millis_overflow);
+  RUN_TEST(test_remote_heartbeat_accepts_refresh_after_clock_snapshot);
   RUN_TEST(test_motor_command_keepalive);
   RUN_TEST(test_leak_reset_front_keeps_back);
   RUN_TEST(test_leak_reset_back_keeps_front);
