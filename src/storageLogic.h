@@ -2,6 +2,7 @@
 #define storageLogic_h
 
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 /**
@@ -64,6 +65,14 @@ inline long sessionOrderKey(const char* name) {
     }
   }
   return number * 100 + split;
+}
+
+// Delta compression skips unchanged rows. A row is still saved at least this often, so the last row
+// of a session marks its end (session duration) within this interval.
+const uint32_t kHeartbeatMs = 60000;
+
+inline bool heartbeatDue(uint32_t nowMs, uint32_t lastSavedMs) {
+  return nowMs - lastSavedMs >= kHeartbeatMs;  // Unsigned arithmetic handles millis() overflow
 }
 
 // Session number of "session_0003-02.bin" -> 3, 0 if name is not a session file.

@@ -105,6 +105,15 @@ void test_storage_parts_are_deleted_oldest_first() {
                            scan(rest, 2, "/datalog/session_0007-02.bin").oldestDeletable());
 }
 
+void test_storage_heartbeat_row_every_minute() {
+  // In standby nothing changes; the session end must still be visible in the log
+  TEST_ASSERT_FALSE(storage::heartbeatDue(5000, 0));
+  TEST_ASSERT_FALSE(storage::heartbeatDue(59999, 0));
+  TEST_ASSERT_TRUE(storage::heartbeatDue(60000, 0));
+  TEST_ASSERT_TRUE(storage::heartbeatDue(30000, 0xFFFFFFFFUL - 40000));  // millis() overflow
+  TEST_ASSERT_FALSE(storage::heartbeatDue(10000, 0xFFFFFFFFUL - 40000));
+}
+
 void test_storage_current_session_is_never_deleted() {
   const char* names[] = {"session_0033.bin"};
   TEST_ASSERT_EQUAL_STRING("", scan(names, 1, "/datalog/session_0033.bin").oldestDeletable());
@@ -157,6 +166,7 @@ void runStorageTests() {
   RUN_TEST(test_storage_session_part_limit);
   RUN_TEST(test_storage_session_part_fits_partition);
   RUN_TEST(test_storage_parts_are_deleted_oldest_first);
+  RUN_TEST(test_storage_heartbeat_row_every_minute);
   RUN_TEST(test_storage_current_session_is_never_deleted);
   RUN_TEST(test_storage_other_files_are_never_deleted);
 }

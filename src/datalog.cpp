@@ -1279,6 +1279,9 @@ bool hasLastSavedData = false;
 bool shouldSaveDatapoint(const LogdataRow& newData, const LogdataRow& lastData) {
   if (!hasLastSavedData)
     return true;  // Always save first datapoint
+  if (storage::heartbeatDue(static_cast<uint32_t>(newData.timestamp),
+                            static_cast<uint32_t>(lastData.timestamp)))
+    return true;  // Marks that the session is still running
 
   // Check each parameter against its threshold
   if (abs(newData.tempMotor - lastData.tempMotor) > TEMP_THRESHOLD)
