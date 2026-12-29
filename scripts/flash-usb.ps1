@@ -31,7 +31,7 @@ try {
 
   Write-Step "Flashing firmware $(Get-FirmwareVersion) via USB"
   # A normal upload includes the bootloader, partition table and initial OTA metadata.
-  # PlatformIO's nobuild target uploads only the application.
+  # PlatformIO's nobuild target uploads only the application (see the OTA reset below).
   $pioArgs = @('run', '-e', $PioEnv)
   if ($NoBuild) {
     $pioArgs += @('-t', 'nobuild')
@@ -41,6 +41,18 @@ try {
   if ((Invoke-Pio $pioArgs) -ne 0) {
     Write-Fail 'USB upload failed (port busy? hold BOOT button? wrong port?)'
     exit 1
+  }
+  if ($NoBuild) {
+    # The app goes to ota_0. After an OTA update the OTA metadata still selects ota_1, so the
+    # device would keep running the old firmware: erase it to boot ota_0.
+    Write-Step 'Resetting OTA boot selection to ota_0'
+    $esptoolArgs = @('pkg', 'exec', '-p', 'tool-esptoolpy', '--', 'esptool.py')
+    if ($Port) { $esptoolArgs += @('--port', $Port) }
+    $esptoolArgs += @('erase_region', '0xe000', '0x2000')
+    if ((Invoke-Pio $esptoolArgs) -ne 0) {
+      Write-Fail 'Could not reset the OTA boot selection: the device may still run the old firmware'
+      exit 1
+    }
   }
   Write-Ok 'Firmware flashed via USB'
 
