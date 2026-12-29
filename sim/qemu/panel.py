@@ -32,6 +32,7 @@ FIRMWARE_PORT = 8080
 PIN_LAMP = 25
 PIN_BEEP = 18
 PIN_POWERBANK = 13
+BEEP_WINDOW_S = 15.0  # Guest seconds shown in the beeper chart
 
 # Exit codes for scripts/sim-qemu.ps1: start the container again
 EXIT_RESTART = 10  # Power cycle, flash data kept
@@ -83,6 +84,8 @@ class Panel:
         self.status = None
         self.status_time = 0.0
         self.strips = {"1": "", "2": ""}  # Last "LEDBAR S<n>=" frame per strip
+        self.beeps = []  # [guest_s, sequence] of the "beepSequence:" lines in the chart window
+        eng.trace_gpio(PIN_BEEP)
         self._scanned = 0
         threading.Thread(target=self._poll_status, name="status", daemon=True).start()
 
@@ -201,9 +204,14 @@ class Panel:
             for ln in eng.lines[self._scanned : total]:
                 if ln.text.startswith("LEDBAR S") and "=" in ln.text:
                     self.strips[ln.text[8:9]] = ln.text.split("=", 1)[1].strip()
+                elif ln.text.startswith("beepSequence:"):
+                    self.beeps.append([round(ln.guest_s, 3), ln.text[13:].strip()])
             self._scanned = total
         v = eng.vesc
         guest = eng.guest_s()
+        beep_since = guest - BEEP_WINDOW_S
+        self.beeps = [b for b in self.beeps if b[0] >= beep_since]
+        before, changes = eng.gpio_trace(PIN_BEEP, beep_since)
         wall = eng.wall_s()
         return {
             "alive": eng.alive(),
@@ -221,6 +229,12 @@ class Panel:
                 "powerbank": eng.gpio.get(PIN_POWERBANK),
             },
             "ledc": eng.ledc,
+            "beep_trace": {
+                "window_s": BEEP_WINDOW_S,
+                "before": before,
+                "changes": changes,
+                "sequences": self.beeps,
+            },
             "dht": eng.dht(),
             "vesc": {
                 "target_rpm": round(v.target_rpm),

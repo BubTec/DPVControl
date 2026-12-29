@@ -17,6 +17,8 @@
   section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; }
   section h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; }
   .wide { grid-column: 1 / -1; }
+  .span2 { grid-column: span 2; }
+  @media (max-width: 720px) { .span2 { grid-column: auto; } }
   button { font:inherit; color:var(--fg); background:#2a323b; border:1px solid #3a444f; border-radius:6px; padding:8px 10px; cursor:pointer; user-select:none; touch-action:none; }
   button:hover { background:#323b45; }
   button.on { background:var(--acc); border-color:var(--acc); color:#001626; }
@@ -114,6 +116,13 @@
       <button class="wet" data-leak="front">Leak front: dry</button>
       <button class="wet" data-leak="back">Leak back: dry</button>
     </div>
+  </section>
+
+  <section class="span2">
+    <h2>Beeper level (GPIO 18), last 15 s</h2>
+    <canvas id="beepChart" style="width:100%; height:120px; background:#0b0d10; border-radius:6px; display:block"></canvas>
+    <div class="hint">Top: requested sequence from the log (1 = short, 2 = long). Above each pulse its
+      length in ms: short 200, long 600, pause 400.</div>
   </section>
 
   <section>
@@ -243,6 +252,57 @@ function drawStrip(id, code) {
   });
 }
 
+function drawBeep(trace, now) {
+  const c = document.getElementById('beepChart');
+  const w = c.clientWidth, h = c.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  if (!trace) return;
+  const t0 = now - trace.window_s;
+  const x = (t) => (t - t0) / trace.window_s * w;
+  const hi = 34, lo = h - 16;
+  // Grid: one line per second, labels every 5 s
+  g.font = '10px ui-monospace, Consolas, monospace';
+  for (let s = Math.ceil(t0); s <= now; s++) {
+    g.strokeStyle = s % 5 === 0 ? '#2e3640' : '#181d23';
+    g.beginPath(); g.moveTo(x(s), 0); g.lineTo(x(s), h); g.stroke();
+    if (s % 5 === 0) { g.fillStyle = '#5b6773'; g.fillText(`${s - Math.round(now)} s`, x(s) + 3, h - 3); }
+  }
+  // Level as a step line
+  let level = trace.before, px = 0;
+  g.strokeStyle = '#ffd166'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(0, level ? hi : lo);
+  const pulses = [];
+  let riseAt = level ? t0 : null;
+  for (const [t, l] of trace.changes) {
+    const cx = x(t);
+    g.lineTo(cx, level ? hi : lo);
+    g.lineTo(cx, l ? hi : lo);
+    if (l && !level) riseAt = t;
+    if (!l && level && riseAt !== null) { pulses.push([riseAt, t]); riseAt = null; }
+    level = l; px = cx;
+  }
+  g.lineTo(w, level ? hi : lo);
+  g.stroke();
+  g.lineWidth = 1;
+  // Pulse lengths above the pulses
+  g.fillStyle = '#ffd166';
+  for (const [a, b] of pulses) {
+    const ms = Math.round((b - a) * 1000);
+    const mid = (x(a) + x(b)) / 2, label = String(ms);
+    if (x(b) - x(a) >= g.measureText(label).width - 4) g.fillText(label, mid - g.measureText(label).width / 2, hi - 5);
+  }
+  // Requested sequences from the log ("beepSequence:...")
+  g.fillStyle = '#8a96a3';
+  for (const [t, seq] of trace.sequences) {
+    g.fillText(seq, Math.min(x(t) + 2, w - 6 * seq.length), 11);
+    g.strokeStyle = '#3a444f';
+    g.beginPath(); g.moveTo(x(t), 13); g.lineTo(x(t), hi); g.stroke();
+  }
+}
+
 function esc(s) { return s.replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c])); }
 function renderLog() {
   const hide = document.getElementById('hideTelemetry').checked;
@@ -302,6 +362,7 @@ async function tick() {
     lamp.style.background = a > 0 ? `rgba(255,244,200,${0.25 + 0.75 * a})` : '#222';
     lamp.style.boxShadow = a > 0 ? `0 0 ${10 + 30 * a}px rgba(255,240,180,${a})` : 'none';
     document.getElementById('lampText').textContent = level ? `lamp level ${level}` : 'lamp off';
+    drawBeep(s.beep_trace, s.guest_s);
     document.getElementById('beep').textContent = s.gpio.beep ? 'ON' : (st.beeperActive ? 'active' : 'off');
     document.getElementById('pb').textContent = s.gpio.powerbank == null ? '-' : (s.gpio.powerbank ? 'on' : 'off');
     document.getElementById('ledc').textContent = duties.length ? duties.map(([c, d]) => `ch${c} ${d}%`).join(', ') : '-';

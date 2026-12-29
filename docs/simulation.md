@@ -222,6 +222,8 @@ The panel offers:
 - the simulated VESC: voltage, load (0 = jammed propeller), temperatures, fault code, link drop;
 - the LED bar, battery strip (S2) on top, drawn from the `LEDBAR S1=/S2=` debug lines;
 - lamp, beeper and power bank outputs;
+- a level chart of the beeper (GPIO 18) over the last 15 guest seconds, with the length of each pulse
+  and the requested `beepSequence`;
 - the `/api/status` values and the filterable serial log.
 
 Two buttons in the header start the scooter again:

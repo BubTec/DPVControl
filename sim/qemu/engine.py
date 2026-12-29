@@ -15,6 +15,7 @@ replaces fd 0 with a pipe and writes the commands there.
 """
 
 import base64
+import collections
 import ctypes
 import json
 import os
@@ -207,6 +208,7 @@ class Engine:
         self.reboots = 0
         self.gpio = {}  # Last output level per GPIO (gpio_change events)
         self.ledc = {}  # Last PWM duty in percent per LEDC channel
+        self.gpio_traces = {}  # pin -> deque of (guest_s, level), see trace_gpio()
         self._uart0 = bytearray()
         self._serial_log = open(
             os.path.join(out_dir, "serial.log"),
@@ -298,6 +300,22 @@ class Engine:
         )
         self._worker_thread.start()
 
+    def trace_gpio(self, pin, length=2000):
+        """Record the level changes of an output pin with guest time."""
+        self.gpio_traces[pin] = collections.deque(maxlen=length)
+
+    def gpio_trace(self, pin, since_s):
+        """Level changes of a traced pin since guest time `since_s` and the level before them."""
+        trace = list(self.gpio_traces.get(pin, ()))
+        before = 0
+        changes = []
+        for t, level in trace:
+            if t < since_s:
+                before = level
+            else:
+                changes.append([round(t, 3), level])
+        return before, changes
+
     def flash_image(self):
         """Current content of the emulated 4 MB flash (the worker's temporary image file)."""
         size = os.path.getsize(self._firmware_path)
@@ -341,7 +359,11 @@ class Engine:
                 self._on_uart0(ev["byte"])
             return
         if kind == "gpio_change":
-            self.gpio[ev.get("pin")] = ev.get("state")
+            pin = ev.get("pin")
+            self.gpio[pin] = ev.get("state")
+            trace = self.gpio_traces.get(pin)
+            if trace is not None:
+                trace.append((self.guest_s(), 1 if ev.get("state") else 0))
             return
         if kind == "ledc_duty":
             self.ledc[ev.get("channel")] = ev.get("duty_pct")
