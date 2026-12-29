@@ -1,6 +1,5 @@
 #pragma once
 
-#include <VescUart.h>
 #include <Arduino.h>
 #include "motorCommand.h"
 

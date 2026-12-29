@@ -81,7 +81,7 @@ reverse not in standby).
 
 ## Simulated VESC (`sim/chips/vesc.chip.c`)
 
-A Wokwi custom chip that speaks the VESC UART protocol of the VescUart library:
+A Wokwi custom chip that speaks the VESC UART protocol (`src/vescProtocol.h`):
 
 - `COMM_SET_RPM`: stores the commanded eRPM. The reported rpm follows it with a 50 ms lag, scaled by `loadPercent`.
 - `COMM_GET_VALUES`: replies with voltage, currents, temperatures, duty cycle, rpm, Ah/Wh and tachometer.
@@ -191,8 +191,8 @@ The script prints a summary per run. Results in `.pio/qemu/<scenario>-s<seed>/`:
 
 | Scenario | Content |
 |---|---|
-| `smoke` | Boot, wake up, lamp, short drive, web API tour, then idle |
-| `stress` | Rounds of all rider actions in random order (seeded): driving, lamp, speed +/-, cruise, turbo, reverse ride, flash, battery info, API tour (sessions, chart data, CSV, settings, lamp, data), remote control with keepalives, short leak spike. Every second round one of: VESC link drop while driving, real leak with reset via API, jammed propeller. Every third round idle until standby. The VESC voltage falls from 54 V to 43 V over the ride |
+| `smoke` | Boot, wake up, lamp, short drive, drive with garbage bytes on the VESC UART, web API tour, then idle |
+| `stress` | Rounds of all rider actions in random order (seeded): driving, lamp, speed +/-, cruise, turbo, reverse ride, flash, battery info, API tour (sessions, chart data, CSV, settings, lamp, data), remote control with keepalives, short leak spike. Every second round one of: VESC link drop while driving, real leak with reset via API, jammed propeller, garbage bytes on the VESC UART. Every third round idle until standby. The VESC voltage falls from 54 V to 43 V over the ride |
 
 Every action checks the reaction of the firmware (log line or commanded eRPM of the simulated VESC).
 At the end the run fails on: crash, watchdog, reboot or `rst:` line, stack warning, uptime going back,

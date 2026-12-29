@@ -408,6 +408,20 @@ class Ride:
         self.eng.levers(right=False)
         self.eng.sleep(1.5)
 
+    def vesc_noise(self):
+        """Garbage bytes in front of every VESC reply: the telemetry must keep working."""
+        mark = self.eng.mark()
+        self.eng.vesc.noise_bytes = 40  # Fits the 128 byte UART FIFO together with the reply
+        self.drive(4.0)
+        self.eng.vesc.noise_bytes = 0
+        lost = self.eng.find(r"VESC link: lost", mark)
+        self.report.check(
+            "VESC link survives noise",
+            lost is None,
+            self.eng.guest_s(),
+            lost.text if lost else "",
+        )
+
     def jam(self):
         """Propeller blocked: firmware detects the jam and goes to standby."""
         self.eng.vesc.load_percent = 0.0
@@ -569,6 +583,7 @@ def stress(eng, http, report, rng, minutes):
         ("vesc_link", ride.vesc_link_drop),
         ("leak", ride.leak_and_reset),
         ("jam", ride.jam),
+        ("vesc_noise", ride.vesc_noise),
     ]
     counts = {}
     round_no = 0
@@ -758,6 +773,8 @@ def main():
             ride.ensure_awake()
             ride.lamp()
             ride.drive(4.0)
+            ride.vesc_noise()
+            ride.ensure_awake()
             ride.api_tour()
             eng.sleep(args.minutes * 60)
         else:

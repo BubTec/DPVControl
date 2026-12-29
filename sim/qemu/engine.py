@@ -6,7 +6,7 @@ loaded in this process instead of as a subprocess:
 
 - Its event function `_emit` is replaced, so UART bytes are handled without a JSON pipe.
 - The simulated VESC answers on UART1 directly inside the QEMU UART callback, so the reply
-  arrives within the 30 ms timeout of the firmware (VescUart busy-waits for it).
+  arrives within the reply timeout of the firmware (kReplyTimeoutMs in src/vescProtocol.h).
 - Guest time comes from qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL). With -icount it is driven by
   the executed instructions, so scenario timings (lever clicks, holds) use guest time.
 
@@ -99,6 +99,7 @@ class Vesc:
         self.temp_motor = 22.0
         self.fault = 0
         self.responding = True
+        self.noise_bytes = 0  # Garbage sent before every reply (disturbed UART line)
         self.internal_resistance = 0.08  # Ohm, voltage sag under load
         # Battery model (off: `voltage` is set by the scenario or the panel). On, the drawn
         # charge lowers the state of charge and `voltage` follows the cell curve.
@@ -209,7 +210,7 @@ class Vesc:
         p += struct.pack(">i", 0) + bytes([0])
         crc = crc16(p)
         frame = bytes([0x02, len(p)]) + bytes(p) + bytes([crc >> 8, crc & 0xFF, 0x03])
-        self._send(frame)
+        self._send(b"\xff" * self.noise_bytes + frame)
 
 
 class Line:

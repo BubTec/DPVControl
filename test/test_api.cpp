@@ -452,6 +452,7 @@ void runLedBarTests();        // test_ledbar.cpp
 void runFlashPolicyTests();   // test_flash_policy.cpp
 void runMotorCommandTests();  // test_motor_command.cpp
 void runVescCommandTests();   // test_vesc_command.cpp
+void runVescProtocolTests();  // test_vesc_protocol.cpp
 void runVescBridgeTests();    // test_vesc_bridge.cpp
 void runBatteryTests();       // test_battery.cpp
 void runStorageTests();       // test_storage.cpp
@@ -493,6 +494,7 @@ int main(int argc, char** argv) {
   runFlashPolicyTests();
   runMotorCommandTests();
   runVescCommandTests();
+  runVescProtocolTests();
   runVescBridgeTests();
   runBatteryTests();
   runStorageTests();

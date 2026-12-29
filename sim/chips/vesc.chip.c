@@ -1,6 +1,6 @@
 // Wokwi custom chip: minimal VESC motor controller for the DPVControl simulation.
 //
-// Speaks the VESC UART protocol used by the VescUart library (short frames only):
+// Speaks the VESC UART protocol (src/vescProtocol.h, short frames only):
 //   0x02 <len> <payload...> <crc16 hi> <crc16 lo> 0x03
 // Handles:
 //   COMM_SET_RPM (8)    -> stores the commanded eRPM

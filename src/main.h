@@ -1,6 +1,6 @@
 #ifndef all_h
 #define all_h
-#include <VescUart.h>
+#include <Arduino.h>
 #include "DHTesp.h"
 
 // Include FreeRTOS for multi-core functionality

@@ -103,7 +103,7 @@ Use `make` without arguments to list all available targets.
 All required libraries are automatically managed through `platformio.ini`:
 - ArduinoJson, ESP32Servo, OneWire, DallasTemperature
 - DHT sensor library, Adafruit NeoPixel
-- VescUart, ClickButton, Uptime Library
+- ClickButton, Uptime Library
 
 No manual library installation required!
 
