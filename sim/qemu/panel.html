@@ -22,6 +22,9 @@
   button.on { background:var(--acc); border-color:var(--acc); color:#001626; }
   button.wet.on { background:var(--warn); border-color:var(--warn); }
   button:disabled { opacity:.45; cursor:default; }
+  button.danger { border-color:#7a3a33; }
+  button.danger:hover { background:#5a2a25; }
+  header button { padding:4px 12px; }
   .levers { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .lever { height:90px; font-size:16px; }
   .lever small { display:block; color:var(--dim); font-size:11px; }
@@ -56,7 +59,10 @@
   <span class="pill">guest <b id="guest">-</b></span>
   <span class="pill">speed <b id="rate">-</b> of real time</span>
   <span class="pill">reboots <b id="reboots">0</b></span>
+  <span class="pill">boot <b id="boot">-</b></span>
   <span class="pill" id="alive">starting</span>
+  <button id="restart" title="Power cycle: settings, sessions, stored alarms, VESC and DHT values are kept">Restart</button>
+  <button id="reset" class="danger" title="Clean start: empty flash, default values, log cleared">Reset (clean)</button>
   <a href="http://localhost:8180/" target="_blank">Scooter web UI (localhost:8180)</a>
 </header>
 <main>
@@ -165,7 +171,7 @@ const COLORS = { W:'#ffffff', O:'#ffa31a', P:'#c040ff', C:'#20e0e0', R:'#ff2a2a'
 const TELEMETRY = /^(eRPM:|inpVoltage|ampHours|tempMo|wattHours|avg|dutyCycle|---|bat lvl|up \d+ days|Temp:|Humidity:|Fast States|Datapoint #|Datalogger task alive|Request: GET \/api\/status|Host: |API \/api\/status called|targetMotorSpeed:)/;
 const ERROR = /(ERROR|Guru|task_wdt|Rebooting|LEAK|JAMMED|failed|WARNING)/i;
 const KEY = /(standby|speed (up|down)|cruise|turbo|Reverse|LED_State|flash|battery info|Click|VESC link)/;
-let since = 0, logLines = [], lastGuest = null, lastWall = null, editing = {};
+let since = 0, logLines = [], lastGuest = null, lastWall = null, editing = {}, boot = null, powerAction = null;
 
 const post = (body) => fetch('/input', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) }).catch(()=>{});
 
@@ -212,6 +218,13 @@ document.querySelectorAll('[data-leak]').forEach(b => b.addEventListener('click'
   n.addEventListener('change', () => { r.value = n.value; send(n.value); });
   [r, n].forEach(el => { el.addEventListener('focus', () => editing[id] = true); el.addEventListener('blur', () => editing[id] = false); });
 });
+function power(action) {
+  if (action === 'reset' && !confirm('Clean reset: erase the flash (settings, sessions, stored leak alarm) and start with default values?')) return;
+  powerAction = action;
+  post({ power: action });
+}
+document.getElementById('restart').addEventListener('click', () => power('restart'));
+document.getElementById('reset').addEventListener('click', () => power('reset'));
 let responding = true;
 document.getElementById('responding').addEventListener('click', () => post({ vesc: { responding: !responding } }));
 document.getElementById('jam').addEventListener('click', () => post({ vesc: { load_percent: 0 } }));
@@ -253,7 +266,15 @@ function setSlider(id, v) {
 
 async function tick() {
   try {
-    const s = await (await fetch('/state?since=' + since)).json();
+    let s = await (await fetch('/state?since=' + since)).json();
+    if (boot !== null && s.boot !== boot) {
+      // New QEMU start: the log of the previous run is gone
+      logLines = []; since = 0; lastGuest = null; powerAction = null;
+      document.getElementById('status').innerHTML = '<span>-</span><span>waiting for the webserver</span>';
+      s = await (await fetch('/state?since=0')).json();
+    }
+    boot = s.boot;
+    document.getElementById('boot').textContent = s.boot;
     document.getElementById('guest').textContent = s.guest_s.toFixed(1) + ' s';
     if (lastGuest !== null && s.wall_s > lastWall) {
       const r = (s.guest_s - lastGuest) / (s.wall_s - lastWall);
@@ -315,7 +336,9 @@ async function tick() {
     }
   } catch (e) {
     const alive = document.getElementById('alive');
-    alive.textContent = 'panel not reachable'; alive.classList.add('dead');
+    alive.textContent = powerAction ? (powerAction === 'reset' ? 'resetting…' : 'restarting…') : 'panel not reachable';
+    alive.classList.toggle('dead', !powerAction);
+    if (powerAction === 'reset') boot = 0;  // Reset starts again at boot 1: clear in any case
   }
   setTimeout(tick, 250);
 }

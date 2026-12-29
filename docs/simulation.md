@@ -224,6 +224,14 @@ The panel offers:
 - lamp, beeper and power bank outputs;
 - the `/api/status` values and the filterable serial log.
 
+Two buttons in the header start the scooter again:
+- **Restart** is a power cycle. The NVS and LittleFS partitions are kept, so settings, sessions and the
+  stored leak alarm survive, and so do the VESC and DHT values. The current build of env `qemu` is
+  loaded, so a rebuilt firmware is picked up.
+- **Reset (clean)** starts with an empty flash and default values and clears the log.
+
+Both end the container with exit code 10 or 11, and `sim-qemu.ps1` starts it again
+(files `flash.bin` and `panel_state.json` in `.pio/qemu/interactive/`).
 The serial log is written to `.pio/qemu/interactive/serial.log`. The emulation runs slower than real time
 (the header shows the rate). Own lever clicks are timed in real time, so press calmly or use the patterns.
 

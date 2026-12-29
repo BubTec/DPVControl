@@ -23,6 +23,7 @@ import re
 import runpy
 import struct
 import sys
+import tempfile
 import threading
 import time
 
@@ -192,6 +193,7 @@ class Engine:
         http_port=8080,
         dht_temperature=22.0,
         dht_humidity=45.0,
+        serial_append=False,
     ):
         self.out_dir = out_dir
         self.http_port = http_port
@@ -207,7 +209,9 @@ class Engine:
         self.ledc = {}  # Last PWM duty in percent per LEDC channel
         self._uart0 = bytearray()
         self._serial_log = open(
-            os.path.join(out_dir, "serial.log"), "w", encoding="utf-8"
+            os.path.join(out_dir, "serial.log"),
+            "a" if serial_append else "w",
+            encoding="utf-8",
         )
         self.vesc = Vesc(self.guest_ns, self._vesc_send)
         self._firmware_path = firmware_path
@@ -293,6 +297,20 @@ class Engine:
             target=main, name="velxio-worker", daemon=True
         )
         self._worker_thread.start()
+
+    def flash_image(self):
+        """Current content of the emulated 4 MB flash (the worker's temporary image file)."""
+        size = os.path.getsize(self._firmware_path)
+        tmp = tempfile.gettempdir()
+        files = [
+            os.path.join(tmp, n)
+            for n in os.listdir(tmp)
+            if n.endswith(".bin") and os.path.getsize(os.path.join(tmp, n)) == size
+        ]
+        if not files:
+            return None
+        with open(max(files, key=os.path.getmtime), "rb") as f:
+            return f.read()
 
     def alive(self):
         return self._worker_thread is not None and self._worker_thread.is_alive()

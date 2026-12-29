@@ -78,12 +78,19 @@ try {
     $ErrorActionPreference = 'Continue'
     docker rm -f $container 2>&1 | Out-Null
     Write-Step 'Live panel: http://localhost:8190   scooter web UI: http://localhost:8180   (Ctrl+C stops)'
-    # QEMU writes its messages to stderr; they must not stop the script
-    docker run --rm --name $container -p 8190:8190 -p 8180:8180 `
-      -v "${SimDir}:/sim:ro" -v "${buildDir}:/fw:ro" -v "${outDir}:/out" `
-      --entrypoint python3 $Image -u /sim/panel.py `
-      --firmware /fw/firmware.merged.bin --out /out --icount "$Icount"
-    exit $LASTEXITCODE
+    # QEMU writes its messages to stderr; they must not stop the script.
+    # The panel ends with exit code 10 (restart, flash data kept) or 11 (clean reset); both start
+    # the container again, so the page stays usable.
+    while ($true) {
+      docker run --rm --name $container -p 8190:8190 -p 8180:8180 `
+        -v "${SimDir}:/sim:ro" -v "${buildDir}:/fw:ro" -v "${outDir}:/out" `
+        --entrypoint python3 $Image -u /sim/panel.py `
+        --firmware /fw/firmware.merged.bin --out /out --icount "$Icount"
+      $code = $LASTEXITCODE
+      if ($code -eq 10) { Write-Step 'Restart (flash data kept)'; continue }
+      if ($code -eq 11) { Write-Step 'Reset (clean flash)'; continue }
+      exit $code
+    }
   }
 
   $runs = @()

@@ -33,6 +33,14 @@ PIN_LAMP = 25
 PIN_BEEP = 18
 PIN_POWERBANK = 13
 
+# Exit codes for scripts/sim-qemu.ps1: start the container again
+EXIT_RESTART = 10  # Power cycle, flash data kept
+EXIT_RESET = 11  # Clean start: empty flash, default values
+FLASH_FILE = "flash.bin"  # Flash saved by a restart
+STATE_FILE = "panel_state.json"  # VESC and DHT values saved by a restart
+# (offset, size) of nvs and spiffs (LittleFS) in ota_dual.csv: kept by a restart
+DATA_PARTITIONS = [(0x9000, 0x5000), (0x390000, 0x60000)]
+
 PRESS_S = 0.10  # Lever held per click (guest time)
 GAP_S = 0.15  # Lever released between clicks
 
@@ -60,8 +68,11 @@ VESC_FIELDS = {
 
 
 class Panel:
-    def __init__(self, eng):
+    def __init__(self, eng, boots=1, flash_path=None, state_path=None):
         self.eng = eng
+        self.boots = boots
+        self.flash_path = flash_path
+        self.state_path = state_path
         self.lock = threading.Lock()
         self.pattern = None  # Name of the running click pattern
         self.hold = (
@@ -122,6 +133,39 @@ class Panel:
         if right:
             self.set_lever("right", pressed)
 
+    def power(self, action):
+        """restart: power cycle keeping the flash data; reset: clean start."""
+        if action == "restart":
+            image = self.eng.flash_image()
+            if image is not None:
+                with open(self.flash_path, "wb") as f:
+                    f.write(image)
+            v = self.eng.vesc
+            state = {
+                "boots": self.boots,
+                "vesc": {k: getattr(v, k) for k in VESC_FIELDS},
+                "dht": self.eng.dht(),
+            }
+            with open(self.state_path, "w") as f:
+                json.dump(state, f)
+            code = EXIT_RESTART
+        elif action == "reset":
+            for path in (self.flash_path, self.state_path):
+                if os.path.exists(path):
+                    os.remove(path)
+            code = EXIT_RESET
+        else:
+            return False
+        print("Panel: %s" % action, flush=True)
+        self.eng.flush()
+
+        def leave():
+            time.sleep(0.3)  # Let the HTTP reply go out
+            os._exit(code)
+
+        threading.Thread(target=leave, daemon=True).start()
+        return True
+
     def set_vesc(self, values):
         for key, kind in VESC_FIELDS.items():
             if key in values:
@@ -166,6 +210,7 @@ class Panel:
             "guest_s": round(guest, 2),
             "wall_s": round(wall, 1),
             "reboots": eng.reboots,
+            "boot": self.boots,
             "levers": self.levers,
             "leak": self.leak,
             "pattern": self.pattern,
@@ -246,6 +291,8 @@ def make_panel_handler(panel, html_path):
                 ok = panel.start_pattern(
                     body["pattern"], bool(body.get("pressed", True))
                 )
+            elif "power" in body:
+                ok = panel.power(body["power"])
             elif "dht" in body and isinstance(body["dht"], dict):
                 try:
                     panel.eng.set_dht(body["dht"].get("temperature"), body["dht"].get("humidity"))
@@ -318,6 +365,24 @@ def serve(port, handler):
     ).start()
 
 
+def splice_flash(firmware, saved):
+    """New firmware image with the data partitions (NVS, LittleFS) of the saved flash."""
+    image = bytearray(firmware)
+    if len(saved) != len(image):
+        return bytes(image)
+    for start, size in DATA_PARTITIONS:
+        image[start:start + size] = saved[start:start + size]
+    return bytes(image)
+
+
+def load_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--firmware", default="/fw/firmware.merged.bin")
@@ -329,18 +394,43 @@ def main():
 
     os.makedirs(args.out, exist_ok=True)
     html_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel.html")
+    flash_path = os.path.join(args.out, FLASH_FILE)
+    state_path = os.path.join(args.out, STATE_FILE)
+    saved_state = load_json(state_path)
+    boots = int(saved_state.get("boots", 0)) + 1
+
+    with open(args.firmware, "rb") as f:
+        firmware = f.read()
+    kept = os.path.exists(flash_path)
+    if kept:
+        with open(flash_path, "rb") as f:
+            firmware = splice_flash(firmware, f.read())
+    boot_image = os.path.join(args.out, "boot.bin")
+    with open(boot_image, "wb") as f:
+        f.write(firmware)
+
+    dht = saved_state.get("dht", {})
     eng = Engine(
-        args.firmware,
+        boot_image,
         args.out,
         icount_shift=args.icount,
         http_port=FIRMWARE_PORT,
-        dht_temperature=args.temperature,
-        dht_humidity=args.humidity,
+        dht_temperature=float(dht.get("temperature", args.temperature)),
+        dht_humidity=float(dht.get("humidity", args.humidity)),
+        serial_append=boots > 1,
     )
-    panel = Panel(eng)
+    panel = Panel(eng, boots, flash_path, state_path)
+    try:
+        panel.set_vesc(saved_state.get("vesc", {}))
+    except (TypeError, ValueError):
+        pass
     serve(PANEL_PORT, make_panel_handler(panel, html_path))
     serve(PROXY_PORT, ProxyHandler)
-    print("Starting QEMU (icount %d)" % args.icount, flush=True)
+    print(
+        "Starting QEMU (icount %d, boot %d, %s)"
+        % (args.icount, boots, "data kept" if kept else "clean flash"),
+        flush=True,
+    )
     eng.start()
     print(
         "Panel: http://localhost:%d  Scooter web UI: http://localhost:%d"
