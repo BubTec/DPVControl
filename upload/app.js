@@ -488,9 +488,11 @@ function groupSessions(files) {
         // When storage runs low the oldest parts are deleted first: part 0 missing = start cut off
         group.truncated = !!group.number && !group.parts.some(p => !p.splitInfo);
         if (group.number) {
-            // A row is saved at least once a minute: a single row means less than a minute
-            const duration = group.datapoints > 1 ? formatDuration(group.durationSeconds)
-                : (group.datapoints === 1 && !group.isCurrent ? '< 1 min' : '');
+            // A row is saved at least once a minute: a single row means less than a minute.
+            // The live session is still growing, so it gets no duration.
+            const duration = group.isCurrent ? ''
+                : (group.datapoints > 1 ? formatDuration(group.durationSeconds)
+                    : (group.datapoints === 1 ? '< 1 min' : ''));
             group.label = 'Session ' + group.number + (duration ? ' · ' + duration : '') +
                 (group.isCurrent ? ' (Live)' : '') +
                 (group.truncated ? ' (gekürzt)' : '');
