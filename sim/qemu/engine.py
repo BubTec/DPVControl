@@ -40,6 +40,32 @@ PIN_LEAK_BACK = 33
 PIN_DHT = 14
 VESC_UART = 1
 
+# Open circuit voltage per Li-ion cell over the state of charge, the curve of kVoltToSoc in
+# src/batteryLogic.h: (volt, soc percent), highest first
+CELL_CURVE = [
+    (4.18, 100),
+    (4.10, 96),
+    (3.99, 82),
+    (3.85, 68),
+    (3.77, 58),
+    (3.58, 34),
+    (3.42, 20),
+    (3.33, 14),
+    (3.21, 8),
+    (3.00, 2),
+    (2.87, 0),
+]
+
+
+def cell_voltage(soc):
+    """Open circuit voltage of one cell at `soc` percent."""
+    soc = max(0.0, min(100.0, soc))
+    for (v_hi, s_hi), (v_lo, s_lo) in zip(CELL_CURVE, CELL_CURVE[1:]):
+        if soc >= s_lo:
+            return v_lo + (soc - s_lo) / (s_hi - s_lo) * (v_hi - v_lo)
+    return CELL_CURVE[-1][0]
+
+
 COMM_GET_VALUES = 4
 COMM_SET_CURRENT = 6
 COMM_SET_RPM = 8
@@ -74,6 +100,14 @@ class Vesc:
         self.fault = 0
         self.responding = True
         self.internal_resistance = 0.08  # Ohm, voltage sag under load
+        # Battery model (off: `voltage` is set by the scenario or the panel). On, the drawn
+        # charge lowers the state of charge and `voltage` follows the cell curve.
+        # drain_factor > 1 speeds up the discharge, so a short session shows a whole ride.
+        self.battery_model = False
+        self.cells = 13
+        self.capacity_ah = 10.0
+        self.drain_factor = 1.0
+        self.soc = 100.0
         self.target_rpm = 0.0
         self.rpm = 0.0
         self.amp_hours = 0.0
@@ -107,6 +141,10 @@ class Vesc:
         cur = self.current()
         self.amp_hours += cur * dt / 3600.0
         self.watt_hours += cur * self.voltage * dt / 3600.0
+        if self.battery_model and self.capacity_ah > 0:
+            used = cur * dt / 3600.0 * self.drain_factor
+            self.soc = max(0.0, self.soc - used / self.capacity_ah * 100.0)
+            self.voltage = round(self.cells * cell_voltage(self.soc), 2)
         self.tachometer += self.rpm / 60.0 * dt * 6.0
 
     def feed(self, byte):

@@ -220,6 +220,9 @@ The panel offers:
 - leak sensors;
 - DHT22 temperature and humidity (sliders, applied while the firmware runs);
 - the simulated VESC: voltage, load (0 = jammed propeller), temperatures, fault code, link drop;
+- a battery model (off by default): the charge drawn by the motor lowers the state of charge and the
+  voltage follows the cell curve of `src/batteryLogic.h`; capacity, cells and a drain speed factor are
+  adjustable, so a short session can show a whole ride down to an empty battery;
 - the LED bar, battery strip (S2) on top, drawn from the `LEDBAR S1=/S2=` debug lines;
 - lamp, beeper and power bank outputs;
 - a level chart of the beeper (GPIO 18) over the last 15 guest seconds, with the length of each pulse

@@ -160,6 +160,24 @@
   </section>
 
   <section>
+    <h2>Battery model</h2>
+    <div class="grid2">
+      <button id="batteryModel">Battery drain: off</button>
+      <button id="charge">Charge full</button>
+    </div>
+    <div class="lbl" style="margin-top:8px">State of charge <b id="socText">-</b> · pack <b id="packText">-</b></div>
+    <div class="meter"><div id="socBar" style="background:var(--ok)"></div></div>
+    <label class="row">State of charge % <input type="range" id="soc" min="0" max="100" step="1"><input type="number" id="socN"></label>
+    <label class="row">Capacity Ah <input type="range" id="capacity_ah" min="1" max="40" step="0.5"><input type="number" id="capacity_ahN" step="0.5"></label>
+    <label class="row">Drain speed × <input type="range" id="drain_factor" min="1" max="300" step="1"><input type="number" id="drain_factorN"></label>
+    <label class="row">Cells in series <input type="range" id="cells" min="10" max="16" step="1"><input type="number" id="cellsN"></label>
+    <div class="hint">On: the charge drawn by the motor lowers the state of charge, and the battery
+      voltage follows the cell curve of src/batteryLogic.h (sag under load included). Drain speed
+      ×60 turns one minute of riding into one hour. Moving the voltage slider switches the model off.
+      Cells must match the scooter setting "cellsInSeries".</div>
+  </section>
+
+  <section>
     <h2>Firmware /api/status</h2>
     <div class="kv" id="status"><span>-</span><span>waiting for the webserver</span></div>
   </section>
@@ -213,7 +231,7 @@ document.querySelectorAll('[data-pattern]').forEach(b => {
 let leakState = { front:false, back:false };
 document.querySelectorAll('[data-leak]').forEach(b => b.addEventListener('click', () => post({ leak: b.dataset.leak, wet: !leakState[b.dataset.leak] })));
 
-['voltage','load_percent','temp_mosfet','temp_motor','fault'].forEach(id => {
+['voltage','load_percent','temp_mosfet','temp_motor','fault','soc','capacity_ah','drain_factor','cells'].forEach(id => {
   const r = document.getElementById(id), n = document.getElementById(id + 'N');
   const send = (v) => post({ vesc: { [id]: Number(v) } });
   r.addEventListener('input', () => { n.value = r.value; send(r.value); });
@@ -237,6 +255,9 @@ document.getElementById('reset').addEventListener('click', () => power('reset'))
 let responding = true;
 document.getElementById('responding').addEventListener('click', () => post({ vesc: { responding: !responding } }));
 document.getElementById('jam').addEventListener('click', () => post({ vesc: { load_percent: 0 } }));
+let batteryModel = false;
+document.getElementById('batteryModel').addEventListener('click', () => post({ vesc: { battery_model: !batteryModel } }));
+document.getElementById('charge').addEventListener('click', () => post({ vesc: { soc: 100 } }));
 document.getElementById('clear').addEventListener('click', () => { logLines = []; renderLog(); });
 ['hideTelemetry','filter'].forEach(id => document.getElementById(id).addEventListener('input', renderLog));
 
@@ -378,6 +399,16 @@ async function tick() {
     if (s.dht) { setSlider('temperature', s.dht.temperature); setSlider('humidity', s.dht.humidity); }
     document.getElementById('dhtFw').textContent = st.temperature == null ? '-' : `${st.temperature} °C, ${st.humidity} %`;
     document.getElementById('humWarn').textContent = st.humidityWarning == null ? '-' : String(st.humidityWarning);
+    batteryModel = v.battery_model;
+    const bm = document.getElementById('batteryModel');
+    bm.classList.toggle('on', batteryModel); bm.textContent = `Battery drain: ${batteryModel ? 'on' : 'off'}`;
+    setSlider('soc', Math.round(v.soc)); setSlider('capacity_ah', v.capacity_ah);
+    setSlider('drain_factor', v.drain_factor); setSlider('cells', v.cells);
+    document.getElementById('socText').textContent = `${v.soc.toFixed(1)} %`;
+    document.getElementById('packText').textContent = `${v.voltage} V (${(v.voltage / v.cells).toFixed(2)} V/cell)`;
+    const sb = document.getElementById('socBar');
+    sb.style.width = v.soc + '%';
+    sb.style.background = v.soc < 15 ? 'var(--warn)' : v.soc < 35 ? '#ffd166' : 'var(--ok)';
     responding = v.responding;
     const rb = document.getElementById('responding');
     rb.classList.toggle('on', responding); rb.textContent = responding ? 'VESC answers' : 'VESC silent';

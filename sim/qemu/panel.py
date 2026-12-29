@@ -24,7 +24,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from engine import Engine  # noqa: E402
+from engine import Engine, cell_voltage  # noqa: E402
 
 PANEL_PORT = 8190
 PROXY_PORT = 8180
@@ -65,6 +65,11 @@ VESC_FIELDS = {
     "temp_motor": float,
     "fault": int,
     "responding": bool,
+    "battery_model": bool,
+    "cells": int,
+    "capacity_ah": float,
+    "drain_factor": float,
+    "soc": float,
 }
 
 
@@ -170,9 +175,15 @@ class Panel:
         return True
 
     def set_vesc(self, values):
+        v = self.eng.vesc
         for key, kind in VESC_FIELDS.items():
             if key in values:
-                setattr(self.eng.vesc, key, kind(values[key]))
+                setattr(v, key, kind(values[key]))
+        v.soc = max(0.0, min(100.0, v.soc))
+        if v.battery_model and "voltage" in values and "soc" not in values:
+            v.battery_model = False  # A voltage set by hand ends the battery model
+        if v.battery_model:
+            v.voltage = round(v.cells * cell_voltage(v.soc), 2)
 
     # --- state ----------------------------------------------------------------------------
 
@@ -248,6 +259,11 @@ class Panel:
                 "responding": v.responding,
                 "amp_hours": round(v.amp_hours, 4),
                 "packets": v.packets,
+                "battery_model": v.battery_model,
+                "cells": v.cells,
+                "capacity_ah": v.capacity_ah,
+                "drain_factor": v.drain_factor,
+                "soc": round(v.soc, 2),
             },
             "status": self.status,
             "status_age_s": round(time.time() - self.status_time, 1)
