@@ -6,6 +6,7 @@
 #include "ledBar.h"
 #include "battery.h"
 #include "log.h"
+#include "leverLogic.h"
 
 /**
 * Control of the two levers.
@@ -72,7 +73,7 @@ void buttonLoop() {
 
 void updateButtonState() {
   // LEFT BUTTON
-  leftButton.Update();
+  lever::update(leftButton);
   leftButtonState = digitalRead(PIN_LEFT_BUTTON);
   if (leftButtonState == PRESSED) {
     if (leftButtonHeldSince == NOT_HELD) {
@@ -84,7 +85,7 @@ void updateButtonState() {
   updateLastClick(lastLeftClick, leftButton);
 
   // RIGHT BUTTON
-  rightButton.Update();
+  lever::update(rightButton);
   rightButtonState = digitalRead(PIN_RIGHT_BUTTON);
   if (rightButtonState == PRESSED) {
     if (rightButtonHeldSince == NOT_HELD) {
