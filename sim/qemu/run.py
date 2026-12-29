@@ -46,7 +46,6 @@ WARNING_PATTERNS = [
     r"WARNING: VESC command gap",
     r"ERROR",
     r"Loop took",
-    r"Motor target timeout",
     r"failed",
     r"Failed",
 ]
@@ -718,9 +717,12 @@ def scan_log(eng, report):
     boot = eng.find(r"Booting finished!")
     warnings = {}
     fatal_lines = []
+    target_timeouts = []
     for line in eng.lines:
         if boot is not None and line.guest_s < boot.guest_s:
             continue
+        if "Motor target timeout; motor released" in line.text:
+            target_timeouts.append("%.1fs" % line.guest_s)
         for regex in fatal:
             if regex.search(line.text):
                 fatal_lines.append("%.1fs %s" % (line.guest_s, line.text))
@@ -735,6 +737,12 @@ def scan_log(eng, report):
         not fatal_lines,
         eng.guest_s(),
         "; ".join(fatal_lines[:5]),
+    )
+    report.check(
+        "no motor target timeout",
+        not target_timeouts,
+        eng.guest_s(),
+        ", ".join(target_timeouts),
     )
     return warnings, fatal_lines
 
@@ -869,6 +877,17 @@ def main():
         if args.scenario == "smoke":
             ride = Ride(eng, http, report, rng)
             ride.ensure_awake()
+            # Keep driving across the first periodic health report (60 s firmware uptime).
+            eng.sleep(max(0.0, 57.0 - eng.guest_s()))
+            start = eng.guest_s()
+            mark = eng.mark()
+            ride.drive(8.0)
+            health = eng.find(HEALTH_RE.pattern, mark)
+            report.check(
+                "health report while driving",
+                health is not None and start + 1.5 <= health.guest_s < start + 8.0,
+                eng.guest_s(),
+            )
             ride.lamp()
             ride.drive(4.0)
             ride.vesc_link_drop(during_start=True)

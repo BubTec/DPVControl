@@ -164,7 +164,7 @@ void loop() {
   // WiFi lifetime handler (Core 1). Do not touch LED hardware here.
   handleWifiLifetime();
 
-  healthLoop();  // Heap/stack report, OTA image confirmation
+  healthLoop();  // Heap guard and OTA image confirmation
 
   // Performance monitoring
   long loopEnd = millis();

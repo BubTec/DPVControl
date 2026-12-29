@@ -21,6 +21,7 @@ static const uint32_t kHeapCheckIntervalMs = 1000;
 static health::ResetReason resetReason = health::kResetUnknown;
 static uint32_t unexpectedResets = 0;
 static health::HeapGuard heapGuard;
+static TaskHandle_t mainLoopTask = nullptr;
 
 // New OTA images stay "pending" until healthLoop() confirms them after a stable uptime.
 // A crash or watchdog reset before that makes the bootloader return to the previous image.
@@ -56,6 +57,8 @@ static health::ResetReason mapResetReason(esp_reset_reason_t reason) {
 }
 
 void healthBootInit() {
+  // setup() and loop() share this task. Capture it before starting the datalogger.
+  mainLoopTask = xTaskGetCurrentTaskHandle();
   resetReason = mapResetReason(esp_reset_reason());
 
   Preferences prefs;
@@ -102,7 +105,7 @@ static uint32_t stackHighWater(TaskHandle_t task) {
 }
 
 static void reportHealth() {
-  uint32_t loopStack = uxTaskGetStackHighWaterMark(nullptr);
+  uint32_t loopStack = stackHighWater(mainLoopTask);
   uint32_t vescStack = stackHighWater(vescTaskHandle);
   uint32_t webStack = stackHighWater(webserverTaskHandle);
   uint32_t logStack = stackHighWater(dataloggerTaskHandle);
@@ -123,20 +126,22 @@ static void reportHealth() {
   }
 }
 
+void healthReportLoop(uint32_t now) {
+  static uint32_t lastReport = 0;
+  if (now - lastReport >= health::kReportIntervalMs) {
+    lastReport = now;
+    reportHealth();
+  }
+}
+
 void healthLoop() {
   static bool stableHandled = false;
-  static uint32_t lastReport = 0;
   static uint32_t lastHeapCheck = 0;
   uint32_t now = millis();
 
   if (!stableHandled && now >= health::kStableUptimeMs) {
     stableHandled = true;
     healthConfirmFirmware();
-  }
-
-  if (now - lastReport >= health::kReportIntervalMs) {
-    lastReport = now;
-    reportHealth();
   }
 
   if (now - lastHeapCheck >= kHeapCheckIntervalMs) {

@@ -17,7 +17,10 @@ void healthStartWatchdog();
 // which would otherwise make the bootloader return to the previous image.
 void healthConfirmFirmware();
 
-// Main loop: periodic report, controlled restart on a critical heap, OTA image confirmation
+// Datalogger task: stack scans and serial reporting can block the caller.
+void healthReportLoop(uint32_t now);
+
+// Main loop: controlled restart on a critical heap, OTA image confirmation
 void healthLoop();
 
 const char* healthResetReasonName();    // Reason of the last reset (see healthLogic.h)

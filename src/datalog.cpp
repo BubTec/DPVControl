@@ -16,6 +16,7 @@
 #include "envLogic.h"
 #include "storageLogic.h"
 #include "other.h"  // leakAlarmSaveLoop()
+#include "system_health.h"
 
 // External variables
 extern int LED_State;         // From ledLamp.cpp
@@ -1235,6 +1236,8 @@ void dataloggerTask(void* pvParameters) {
       storageUsedBytes();
       lastUsageRefresh = currentTime;
     }
+
+    healthReportLoop(millis());
 
     // Keep task alive
     vTaskDelay(100 / portTICK_PERIOD_MS);
