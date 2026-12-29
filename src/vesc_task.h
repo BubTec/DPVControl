@@ -10,8 +10,8 @@ using VescData = vescproto::Values;
 // Start the VESC communication task
 void startVescTask();
 
-// Thread-safe access to VESC data
-VescData getVescData();
+// The optional sample ID belongs to the same snapshot. Zero means no valid snapshot.
+VescData getVescData(uint32_t* sampleId = nullptr);
 
 // Motor loop only. False means the previous target expired; return to standby.
 bool setVescTargetRpm(float rpm);

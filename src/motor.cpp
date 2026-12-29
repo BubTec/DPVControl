@@ -339,13 +339,16 @@ void checkJam() {
   float jamThreshold = getJamDetectionThreshold();
   float maxSpeedRpm = getMaxSpeedRpm();
 
-  // Get VESC RPM safely
-  float currentRpm = getVescData().rpm;
+  // An old RPM can look like a jam as the target rises during a link drop.
+  static vesclink::FreshSample jamSample;
+  uint32_t sampleId;
+  float currentRpm = getVescData(&sampleId).rpm;
+  bool fresh = jamSample.take(sampleId);
   float rpmEffective = fabs(currentRpm);
 
   // Without a valid VESC link the rpm is unknown (cleared to 0), which is no jam
   bool rpmValid = vesclink::motorAllowed(getVescLinkStatus());
-  if (rpmValid && motorState != jammed && currentMotorSpeed >= jamMin &&
+  if (fresh && rpmValid && motorState != jammed && currentMotorSpeed >= jamMin &&
       rpmEffective / currentMotorSpeed / maxSpeedRpm < jamThreshold) {
     log("MOTOR JAMMED!");
     beep("211");

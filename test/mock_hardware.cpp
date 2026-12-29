@@ -44,6 +44,7 @@ unsigned long mockTime = 0;
 
 // VESC Mock variables
 VescData mockVescData;
+uint32_t mockVescSampleId = 0;
 float mockVescTargetRpm = 0.0;
 
 // Helper functions
@@ -533,6 +534,7 @@ void mock_resetAllStates() {
   mockDHTError = false;
   mockDHTTimeout = false;
   mockVescData = VescData();
+  mockVescSampleId = 0;
   mockVescTargetRpm = 0.0f;
 }
 
@@ -567,8 +569,10 @@ void setMockMillis(unsigned long ms) {
 }
 
 // VESC Task Mock Implementations
-VescData getVescData() {
+VescData getVescData(uint32_t* sampleId) {
   std::lock_guard<std::mutex> lock(mockMutex);
+  if (sampleId)
+    *sampleId = mockVescSampleId;
   return mockVescData;
 }
 
@@ -585,4 +589,6 @@ void startVescTask() {
 void mock_setVescData(const VescData& data) {
   std::lock_guard<std::mutex> lock(mockMutex);
   mockVescData = data;
+  if (++mockVescSampleId == 0)
+    ++mockVescSampleId;
 }

@@ -117,6 +117,21 @@ private:
   Status reportedStatus_ = kUnknown;
 };
 
+// Use each published telemetry snapshot only once. An invalid read must not make
+// the previous snapshot eligible again.
+class FreshSample {
+ public:
+  bool take(uint32_t id) {
+    if (id == 0 || id == last_)
+      return false;
+    last_ = id;
+    return true;
+  }
+
+ private:
+  uint32_t last_ = 0;
+};
+
 }  // namespace vesclink
 
 #endif

@@ -84,6 +84,17 @@ void test_vesc_link_names() {
   TEST_ASSERT_FALSE(vesclink::isValidName(nullptr));
 }
 
+void test_vesc_jam_check_uses_each_sample_once() {
+  vesclink::FreshSample sample;
+  TEST_ASSERT_FALSE(sample.take(0));
+  TEST_ASSERT_TRUE(sample.take(1));
+  TEST_ASSERT_FALSE(sample.take(1));  // The target may rise while this RPM stays stale.
+  TEST_ASSERT_FALSE(sample.take(0));  // A missed read must not re-enable the old sample.
+  TEST_ASSERT_FALSE(sample.take(1));
+  TEST_ASSERT_TRUE(sample.take(UINT32_MAX));
+  TEST_ASSERT_TRUE(sample.take(1));  // The publisher skips zero when the counter wraps.
+}
+
 void test_vesc_link_block_notice_once_per_press() {
   vesclink::BlockNotice notice;
   TEST_ASSERT_TRUE(notice.update(true, vesclink::kNoBattery));
@@ -296,6 +307,7 @@ void runStabilityTests() {
   RUN_TEST(test_vesc_link_battery_threshold);
   RUN_TEST(test_vesc_link_names);
   RUN_TEST(test_vesc_link_block_notice_once_per_press);
+  RUN_TEST(test_vesc_jam_check_uses_each_sample_once);
   RUN_TEST(test_health_unexpected_resets);
   RUN_TEST(test_health_reset_reason_names);
   RUN_TEST(test_health_heap_guard_restarts_only_in_standby_after_hold);

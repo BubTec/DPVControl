@@ -384,10 +384,23 @@ class Ride:
 
     # --- disturbances ---------------------------------------------------------------------
 
-    def vesc_link_drop(self):
+    def vesc_link_drop(self, during_start=False):
         """VESC stops answering while driving: motor must stop, then work again."""
         self.eng.levers(right=True)
-        self.eng.sleep(1.5)
+        if during_start:
+            # Cut telemetry during the ramp, while the last RPM still reads near zero.
+            deadline = self.eng.guest_s() + 2.0
+            while not self.eng.vesc.target_rpm and self.eng.guest_s() < deadline:
+                self.eng.sleep(0.01)
+            rpm = abs(self.eng.vesc.target_rpm)
+            self.report.check(
+                "VESC link cut at low starting RPM",
+                0 < rpm < 1500,
+                self.eng.guest_s(),
+                "VESC target %.0f" % rpm,
+            )
+        else:
+            self.eng.sleep(1.5)
         mark = self.eng.mark()
         self.eng.vesc.responding = False
         self._check_line("VESC link lost", r"VESC link: lost", mark, 5.0)
@@ -397,6 +410,13 @@ class Ride:
             abs(self.eng.vesc.target_rpm) < 1,
             self.eng.guest_s(),
             "VESC target %.0f" % self.eng.vesc.target_rpm,
+        )
+        jam = self.eng.find(r"MOTOR JAMMED!", mark)
+        self.report.check(
+            "VESC link drop is not a jam",
+            jam is None,
+            self.eng.guest_s(),
+            jam.text if jam else "",
         )
         mark = self.eng.mark()
         self.eng.vesc.responding = True
@@ -856,6 +876,9 @@ def main():
             ride.ensure_awake()
             ride.lamp()
             ride.drive(4.0)
+            ride.vesc_link_drop(during_start=True)
+            ride.jam()
+            ride.ensure_awake()
             ride.vesc_noise()
             ride.vesc_fault()
             ride.ensure_awake()

@@ -191,7 +191,7 @@ The script prints a summary per run. Results in `.pio/qemu/<scenario>-s<seed>/`:
 
 | Scenario | Content |
 |---|---|
-| `smoke` | Boot, wake up, lamp, short drive, drive with garbage bytes on the VESC UART, short VESC fault, web API tour, then idle |
+| `smoke` | Boot, wake up, lamp, short drive, VESC link drop during startup, jammed propeller, drive with garbage bytes on the VESC UART, short VESC fault, web API tour, then idle |
 | `stress` | Rounds of all rider actions in random order (seeded): driving, lamp, speed +/-, cruise, turbo, reverse ride, flash, battery info, API tour (sessions, chart data, CSV, settings, lamp, data), remote control with keepalives, short leak spike. Every second round one of: VESC link drop while driving, real leak with reset via API, jammed propeller, garbage bytes on the VESC UART, short VESC fault. Every third round idle until standby. The VESC voltage falls from 54 V to 43 V over the ride |
 
 Every action checks the reaction of the firmware (log line or commanded eRPM of the simulated VESC).

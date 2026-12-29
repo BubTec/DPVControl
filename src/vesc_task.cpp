@@ -16,6 +16,7 @@ static const UBaseType_t VESC_TASK_PRIORITY = 3;
 // Thread-safe data storage
 SemaphoreHandle_t vescDataMutex = NULL;
 VescData protectedVescData;
+static uint32_t publishedSampleId = 0;  // Protected by vescDataMutex
 static portMUX_TYPE targetMux = portMUX_INITIALIZER_UNLOCKED;
 static vesccmd::TargetWatchdog target;
 static vesclink::Monitor linkMonitor;
@@ -30,8 +31,12 @@ static std::atomic<uint8_t> unloggedFault(vescfault::kNone);
 TaskHandle_t vescTaskHandle = NULL;
 
 static void publishData(const VescData& data) {
+  static uint32_t nextSampleId = 0;
   if (xSemaphoreTake(vescDataMutex, 10 / portTICK_PERIOD_MS) == pdTRUE) {
+    if (++nextSampleId == 0)
+      ++nextSampleId;
     protectedVescData = data;
+    publishedSampleId = nextSampleId;
     xSemaphoreGive(vescDataMutex);
   }
 }
@@ -48,6 +53,7 @@ static void clearLiveData() {
     protectedVescData.avgInputCurrent = 0;
     protectedVescData.dutyCycleNow = 0;
     protectedVescData.rpm = 0;
+    publishedSampleId = 0;
     xSemaphoreGive(vescDataMutex);
   }
 }
@@ -177,12 +183,16 @@ void startVescTask() {
                           0);  // Core 0
 }
 
-VescData getVescData() {
+VescData getVescData(uint32_t* sampleId) {
   VescData dataCopy;  // All fields zero if the mutex is not ready
+  if (sampleId)
+    *sampleId = 0;
 
   if (vescDataMutex != NULL) {
     if (xSemaphoreTake(vescDataMutex, 5 / portTICK_PERIOD_MS) == pdTRUE) {
       dataCopy = protectedVescData;
+      if (sampleId)
+        *sampleId = publishedSampleId;
       xSemaphoreGive(vescDataMutex);
     }
   }

@@ -88,7 +88,6 @@ std::string mockHandleApiStatus();
 bool mockIsInputValid(const std::string& input);
 
 // VESC Task Mocks
-VescData getVescData();
 bool setVescTargetRpm(float rpm);
 void startVescTask();
 
