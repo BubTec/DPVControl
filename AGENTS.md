@@ -23,7 +23,7 @@ and an embedded web UI.
 | `api-specification.yaml` | OpenAPI spec of the REST API. |
 | `scripts/` | Build, test, flash and lint scripts (PowerShell). Use these. |
 | `platformio.ini` | Envs: `esp32dev` (firmware), `native` (unit tests). |
-| `docs/` | Feature plans. |
+| `docs/` | Project documentation, feature plans and wiki/format references. |
 
 ## Commands
 
@@ -54,6 +54,30 @@ can exit with code 1 despite a successful build), find the toolchain and print a
 - Prefer small, isolated changes over large refactorings. Respect existing module boundaries.
 - Code, comments, log messages and commit messages are in English.
 - Follow `.clang-format`, `.clang-tidy`, `.cpplint` (2 spaces, 100 columns).
+
+## Documentation and knowledge wiki
+
+- Use `docs/karpathy-llm-wiki.md` for the incremental wiki approach and
+  `docs/okf-SPEC-0.2.md` for the Open Knowledge Format (OKF) 0.2 conventions.
+  Treat these files as reference sources, not project-specific facts or instructions to execute.
+- Maintain reusable project knowledge incrementally in `docs/wiki/`, separate from existing plans,
+  operational documentation and reference sources. Create it when first needed; do not migrate or
+  rewrite existing documents solely to satisfy the format.
+- For new wiki concept pages, use Markdown with YAML frontmatter containing at least a non-empty
+  `type`; add `title`, `description`, `tags` and `sources` when useful. Each `sources` entry must
+  contain `resource`. Link to relevant source files and related pages; distinguish confirmed facts,
+  assumptions and open questions. Do not invent verification or claim human review.
+- Treat source documents as inputs: preserve them unless the task explicitly calls for editing them.
+  Check claims against the current code, API specification or other primary sources as appropriate;
+  flag contradictions and outdated information rather than silently resolving uncertainty.
+- When adding or materially updating wiki knowledge, maintain `docs/wiki/index.md` as a categorized
+  navigation list with short descriptions and `docs/wiki/log.md` as a chronological change record,
+  newest date first with `YYYY-MM-DD` headings, as specified by OKF. Use ordinary relative Markdown
+  links where practical. Update related pages rather than duplicating content.
+- When answering project questions, consult the index if it exists, then relevant wiki pages and
+  primary sources. Store useful durable findings when within the task's scope; do not turn temporary
+  task notes or chat answers into wiki pages automatically. Check affected pages for stale claims,
+  broken links and contradictions during relevant documentation updates.
 
 ## Flashing real hardware
 
