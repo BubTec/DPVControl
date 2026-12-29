@@ -705,6 +705,7 @@ function loadVersionInfo() {
 }
 
 let latestReleaseCache = null;
+let otherReleasesCache = [];
 
 function setUpdateUi(latestVersionText, statusText) {
     if (latestVersionText !== undefined) setText('latestVersion', latestVersionText);
@@ -739,24 +740,84 @@ async function checkForUpdates() {
     }
 }
 
+function releaseFirmwareAsset(release) {
+    if (!release || !Array.isArray(release.assets)) return null;
+    return release.assets.find(a => a && a.name && a.name.toLowerCase() === 'firmware.bin' &&
+        a.browser_download_url) || null;
+}
+
+function isSupportedRelease(release) {
+    const match = /^v(\d{1,5})\.(\d{1,5})\.(\d{1,5})$/.exec(release.tag_name || '');
+    if (!match) return false;
+    const [, major, minor, patch] = match.map(Number);
+    const asset = releaseFirmwareAsset(release);
+    return (major > 3 || (major === 3 && (minor > 0 || patch >= 5))) && !!asset &&
+        asset.browser_download_url ===
+            `https://github.com/BubTec/DPVControl/releases/download/${release.tag_name}/firmware.bin`;
+}
+
+async function loadOtherReleases() {
+    const container = document.getElementById('otherReleases');
+    const select = document.getElementById('releaseSelect');
+    container.hidden = false;
+    select.replaceChildren(new Option('Select a release', ''));
+    otherReleasesCache = [];
+    try {
+        setUpdateUi(undefined, 'Loading recent releases...');
+        const res = await fetch('https://api.github.com/repos/BubTec/DPVControl/releases?per_page=10', {
+            headers: { 'Accept': 'application/vnd.github+json' }
+        });
+        if (!res.ok) throw new Error(`GitHub API error: ${res.status}`);
+        const releases = await res.json();
+        if (!Array.isArray(releases)) throw new Error('Invalid release list');
+        otherReleasesCache = releases;
+        releases.forEach((release, index) => {
+            const supported = isSupportedRelease(release);
+            const label = (release.tag_name || release.name || 'Unknown release') +
+                (release.prerelease ? ' (pre-release)' : '') + (supported ? '' : ' (not supported)');
+            const option = new Option(label, String(index));
+            option.disabled = !supported;
+            select.add(option);
+        });
+        setUpdateUi(undefined, releases.length ? 'Recent releases loaded' : 'No releases found');
+    } catch (err) {
+        console.error('Loading releases failed:', err);
+        setUpdateUi(undefined, `Loading releases failed: ${err.message}`);
+    }
+}
+
+async function installSelectedRelease() {
+    const value = document.getElementById('releaseSelect').value;
+    const release = value === '' ? null : otherReleasesCache[Number(value)];
+    if (!release || !isSupportedRelease(release)) {
+        setUpdateUi(undefined, 'Select a supported release first');
+        return;
+    }
+    await installFirmwareRelease(release);
+}
+
 async function autoUpdateFirmware() {
     try {
         setUpdateUi(undefined, 'Preparing auto-update...');
         if (!latestReleaseCache) {
             await checkForUpdates();
         }
-        const release = latestReleaseCache;
-        if (!release || !Array.isArray(release.assets)) {
-            throw new Error('No release assets found');
-        }
+        await installFirmwareRelease(latestReleaseCache);
+    } catch (err) {
+        console.error('Auto-update failed:', err);
+        setUpdateUi(undefined, `Auto-update failed: ${err.message}`);
+    }
+}
 
-        // The release contains bootloader.bin, firmware.bin and partitions.bin. Only
-        // firmware.bin is a full OTA image the device can flash.
-        const asset = release.assets.find(a => (a && a.name && a.name.toLowerCase() === 'firmware.bin'));
+async function installFirmwareRelease(release) {
+    try {
+        // Only firmware.bin is a full OTA image the device can flash.
+        const asset = releaseFirmwareAsset(release);
         if (!asset || !asset.browser_download_url) {
-            throw new Error('No firmware.bin asset found in latest release');
+            throw new Error('No firmware.bin asset found in this release');
         }
-        if (!confirm('Install ' + (release.tag_name || 'the latest release') + ' now? The device restarts after the update.')) {
+        if (!confirm('Install ' + (release.tag_name || 'the selected release') +
+            ' now? Older versions may not be compatible with current settings. The device restarts after the update.')) {
             setUpdateUi(undefined, 'Auto-update cancelled');
             return;
         }

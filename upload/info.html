@@ -63,7 +63,17 @@
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top: 10px;">
             <button class="button" onclick="checkForUpdates()">Check for Updates</button>
             <button class="button" onclick="autoUpdateFirmware()">Auto-Update</button>
+            <button class="button" onclick="loadOtherReleases()">Other Releases</button>
             <button class="button" onclick="window.open('/update', '_blank')">Open Update Page</button>
+        </div>
+        <div id="otherReleases" hidden style="margin-top: 15px;">
+            <label for="releaseSelect">Recent releases:</label>
+            <select id="releaseSelect" style="padding: 6px; background-color: #4a4a4a; color: #e0e0e0;">
+                <option value="">Select a release</option>
+            </select>
+            <button class="button" onclick="installSelectedRelease()">Install Selected Release</button>
+            <p style="color: #b0b0b0;">Only releases from v3.0.5 with a firmware.bin can be installed.
+                Installing an older version may affect settings compatibility.</p>
         </div>
     </div>
     
