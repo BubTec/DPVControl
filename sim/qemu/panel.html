@@ -87,10 +87,10 @@
 
   <section>
     <h2>LED bar</h2>
-    <div class="lbl">Strip 1 (speed / standby / modes)</div>
-    <div class="bar" id="strip1"></div>
-    <div class="lbl">Strip 2 (battery)</div>
+    <div class="lbl">Strip 2, top (battery)</div>
     <div class="bar" id="strip2"></div>
+    <div class="lbl">Strip 1, bottom (speed / standby / modes)</div>
+    <div class="bar" id="strip1"></div>
     <div class="hint">Drawn from the LEDBAR debug lines of the firmware.</div>
   </section>
 
@@ -108,6 +108,18 @@
       <button class="wet" data-leak="front">Leak front: dry</button>
       <button class="wet" data-leak="back">Leak back: dry</button>
     </div>
+  </section>
+
+  <section>
+    <h2>Environment (DHT22)</h2>
+    <label class="row">Temperature °C <input type="range" id="temperature" min="-10" max="60" step="0.5"><input type="number" id="temperatureN" step="0.5"></label>
+    <label class="row">Humidity % <input type="range" id="humidity" min="0" max="100" step="1"><input type="number" id="humidityN"></label>
+    <div class="kv" style="margin-top:8px">
+      <span>firmware reads</span><span id="dhtFw">-</span>
+      <span>humidity warning</span><span id="humWarn">-</span>
+    </div>
+    <div class="hint">The firmware reads the sensor every few seconds; the humidity warning needs the
+      level and delay set in the scooter settings.</div>
   </section>
 
   <section>
@@ -193,6 +205,13 @@ document.querySelectorAll('[data-leak]').forEach(b => b.addEventListener('click'
   n.addEventListener('change', () => { r.value = n.value; send(n.value); });
   [r, n].forEach(el => { el.addEventListener('focus', () => editing[id] = true); el.addEventListener('blur', () => editing[id] = false); });
 });
+['temperature','humidity'].forEach(id => {
+  const r = document.getElementById(id), n = document.getElementById(id + 'N');
+  const send = (v) => post({ dht: { [id]: Number(v) } });
+  r.addEventListener('input', () => { n.value = r.value; send(r.value); });
+  n.addEventListener('change', () => { r.value = n.value; send(n.value); });
+  [r, n].forEach(el => { el.addEventListener('focus', () => editing[id] = true); el.addEventListener('blur', () => editing[id] = false); });
+});
 let responding = true;
 document.getElementById('responding').addEventListener('click', () => post({ vesc: { responding: !responding } }));
 document.getElementById('jam').addEventListener('click', () => post({ vesc: { load_percent: 0 } }));
@@ -274,6 +293,9 @@ async function tick() {
     document.getElementById('pk').textContent = `values ${v.packets.get_values}, rpm ${v.packets.set_rpm}, current ${v.packets.set_current}, crc ${v.packets.crc}`;
     setSlider('voltage', v.voltage); setSlider('load_percent', v.load_percent);
     setSlider('temp_mosfet', v.temp_mosfet); setSlider('temp_motor', v.temp_motor); setSlider('fault', v.fault);
+    if (s.dht) { setSlider('temperature', s.dht.temperature); setSlider('humidity', s.dht.humidity); }
+    document.getElementById('dhtFw').textContent = st.temperature == null ? '-' : `${st.temperature} °C, ${st.humidity} %`;
+    document.getElementById('humWarn').textContent = st.humidityWarning == null ? '-' : String(st.humidityWarning);
     responding = v.responding;
     const rb = document.getElementById('responding');
     rb.classList.toggle('on', responding); rb.textContent = responding ? 'VESC answers' : 'VESC silent';

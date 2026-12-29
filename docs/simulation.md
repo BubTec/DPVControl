@@ -218,8 +218,9 @@ The panel offers:
 - click patterns timed in guest time: wake up, lamp, speed +/-, flash, battery info, reverse, cruise,
   and turbo while held;
 - leak sensors;
+- DHT22 temperature and humidity (sliders, applied while the firmware runs);
 - the simulated VESC: voltage, load (0 = jammed propeller), temperatures, fault code, link drop;
-- the LED bar, drawn from the `LEDBAR S1=/S2=` debug lines;
+- the LED bar, battery strip (S2) on top, drawn from the `LEDBAR S1=/S2=` debug lines;
 - lamp, beeper and power bank outputs;
 - the `/api/status` values and the filterable serial log.
 

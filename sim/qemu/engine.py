@@ -379,6 +379,25 @@ class Engine:
         if right is not None:
             self.set_pin(PIN_RIGHT, 0 if right else 1)
 
+    def set_dht(self, temperature=None, humidity=None):
+        """Change the DHT22 reading; the firmware sees it on its next read."""
+        t, h = self._dht
+        self._dht = (
+            t if temperature is None else float(temperature),
+            h if humidity is None else float(humidity),
+        )
+        self._command(
+            {
+                "cmd": "sensor_update",
+                "pin": PIN_DHT,
+                "temperature": self._dht[0],
+                "humidity": self._dht[1],
+            }
+        )
+
+    def dht(self):
+        return {"temperature": self._dht[0], "humidity": self._dht[1]}
+
     def leak(self, front=None, back=None):
         if front is not None:
             self.set_pin(PIN_LEAK_FRONT, 0 if front else 1)

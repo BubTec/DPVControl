@@ -176,6 +176,7 @@ class Panel:
                 "powerbank": eng.gpio.get(PIN_POWERBANK),
             },
             "ledc": eng.ledc,
+            "dht": eng.dht(),
             "vesc": {
                 "target_rpm": round(v.target_rpm),
                 "rpm": round(v.rpm),
@@ -199,7 +200,7 @@ class Panel:
         }
 
 
-def make_panel_handler(panel, html):
+def make_panel_handler(panel, html_path):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -215,7 +216,9 @@ def make_panel_handler(panel, html):
 
         def do_GET(self):
             if self.path in ("/", "/index.html"):
-                self._send(200, html, "text/html; charset=utf-8")
+                # Read on every request, so panel.html changes need no restart
+                with open(html_path, "rb") as f:
+                    self._send(200, f.read(), "text/html; charset=utf-8")
             elif self.path.startswith("/state"):
                 since = 0
                 if "since=" in self.path:
@@ -243,6 +246,11 @@ def make_panel_handler(panel, html):
                 ok = panel.start_pattern(
                     body["pattern"], bool(body.get("pressed", True))
                 )
+            elif "dht" in body and isinstance(body["dht"], dict):
+                try:
+                    panel.eng.set_dht(body["dht"].get("temperature"), body["dht"].get("humidity"))
+                except (TypeError, ValueError):
+                    ok = False
             elif "vesc" in body and isinstance(body["vesc"], dict):
                 try:
                     panel.set_vesc(body["vesc"])
@@ -320,10 +328,7 @@ def main():
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
-    with open(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel.html"), "rb"
-    ) as f:
-        html = f.read()
+    html_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel.html")
     eng = Engine(
         args.firmware,
         args.out,
@@ -333,7 +338,7 @@ def main():
         dht_humidity=args.humidity,
     )
     panel = Panel(eng)
-    serve(PANEL_PORT, make_panel_handler(panel, html))
+    serve(PANEL_PORT, make_panel_handler(panel, html_path))
     serve(PROXY_PORT, ProxyHandler)
     print("Starting QEMU (icount %d)" % args.icount, flush=True)
     eng.start()
