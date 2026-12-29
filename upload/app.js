@@ -453,6 +453,57 @@ function formatTime(milliseconds) {
     return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
 }
 
+// Duration for the session list: "45 s", "12 min", "2 h 05 min"
+function formatDuration(seconds) {
+    if (seconds < 60) return seconds + ' s';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return minutes + ' min';
+    return Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0') + ' min';
+}
+
+function partIndex(part) {
+    return Number(part.splitInfo) || 0;
+}
+
+// The device stores long sessions in parts of 64 KiB; the UI shows every session as one entry
+function groupSessions(files) {
+    const groups = new Map();
+    files.forEach(file => {
+        const key = file.sessionNumber || file.filename;
+        if (!groups.has(key)) {
+            groups.set(key, { key: key, number: file.sessionNumber, parts: [], isCurrent: false });
+        }
+        const group = groups.get(key);
+        group.parts.push(file);
+        if (file.isCurrent) group.isCurrent = true;
+    });
+    const list = Array.from(groups.values());
+    list.forEach(group => {
+        group.parts.sort((a, b) => partIndex(a) - partIndex(b));
+        const withData = group.parts.filter(p => p.datapoints > 0);
+        group.startMs = withData.length ? Math.min(...withData.map(p => p.startMs)) : 0;
+        group.endMs = withData.length ? Math.max(...withData.map(p => p.endMs)) : 0;
+        group.durationSeconds = Math.max(0, Math.round((group.endMs - group.startMs) / 1000));
+        group.datapoints = withData.reduce((sum, p) => sum + p.datapoints, 0);
+        // When storage runs low the oldest parts are deleted first: part 0 missing = start cut off
+        group.truncated = !!group.number && !group.parts.some(p => !p.splitInfo);
+        if (group.number) {
+            group.label = 'Session ' + group.number +
+                (group.datapoints > 0 ? ' · ' + formatDuration(group.durationSeconds) : '') +
+                (group.isCurrent ? ' (Live)' : '') +
+                (group.truncated ? ' (gekürzt)' : '');
+        } else {
+            group.label = group.parts[0].displayName || group.key;
+        }
+    });
+    list.sort((a, b) => (b.isCurrent - a.isCurrent) || ((Number(b.number) || 0) - (Number(a.number) || 0)));
+    return list;
+}
+
+function findSession(key) {
+    return availableSessions.find(s => s.key === key);
+}
+
 function fillSessionSelect(sessions, wanted) {
     const select = document.getElementById('sessionSelect');
     if (!select) return false;
@@ -460,9 +511,9 @@ function fillSessionSelect(sessions, wanted) {
     let found = false;
     sessions.forEach(session => {
         const option = document.createElement('option');
-        option.value = session.filename;
-        option.text = session.displayName;
-        if (session.filename === wanted) {
+        option.value = session.key;
+        option.text = session.label;
+        if (session.key === wanted) {
             option.selected = true;
             found = true;
         }
@@ -474,9 +525,9 @@ function fillSessionSelect(sessions, wanted) {
 function loadSessionList() {
     fetchJson('/api/sessions')
         .then(sessions => {
-            availableSessions = Array.isArray(sessions) ? sessions : [];
+            availableSessions = groupSessions(Array.isArray(sessions) ? sessions : []);
             const current = availableSessions.find(s => s.isCurrent) || availableSessions[0];
-            selectedSession = current ? current.filename : null;
+            selectedSession = current ? current.key : null;
             fillSessionSelect(availableSessions, selectedSession);
             resetChartZoom(false);
             loadChartData();
@@ -490,11 +541,11 @@ function loadSessionList() {
 function refreshSessionListQuietly() {
     fetchJson('/api/sessions')
         .then(sessions => {
-            availableSessions = Array.isArray(sessions) ? sessions : [];
+            availableSessions = groupSessions(Array.isArray(sessions) ? sessions : []);
             if (!fillSessionSelect(availableSessions, selectedSession)) {
                 const current = availableSessions.find(s => s.isCurrent);
                 if (current) {
-                    selectedSession = current.filename;
+                    selectedSession = current.key;
                     fillSessionSelect(availableSessions, selectedSession);
                     resetChartZoom(false);
                     loadChartData();
@@ -507,17 +558,41 @@ function refreshSessionListQuietly() {
 }
 
 function isLiveSessionSelected() {
-    const session = availableSessions.find(s => s.filename === selectedSession);
+    const session = findSession(selectedSession);
     return !!(session && session.isCurrent);
 }
 
+// Chart data of all parts of a session, joined in recording order
+async function loadSessionData(session) {
+    const data = [];
+    let totalDatapoints = 0;
+    // One request at a time: the device handles a single client connection per loop
+    for (const part of session.parts.filter(p => p.datapoints > 0)) {
+        const result = await fetchJson('/api/sessions/' + part.filename + '/data');
+        if (result && Array.isArray(result.data)) data.push(...result.data);
+        if (result && result.meta) totalDatapoints += result.meta.totalDatapoints || 0;
+    }
+    return {
+        data: data,
+        meta: {
+            realDurationSeconds: session.durationSeconds,
+            totalDatapoints: totalDatapoints,
+            chartDatapoints: data.length
+        }
+    };
+}
+
+let chartLoadToken = 0; // Ignores responses for a session that is no longer selected
+
 function loadChartData() {
     if (!selectedSession) return;
+    const token = ++chartLoadToken;
 
     // The live session is read from the RAM buffer (its file may not exist yet)
     if (isLiveSessionSelected()) {
         fetchJson('/api/data?count=' + LIVE_DATA_POINTS)
             .then(data => {
+                if (token !== chartLoadToken) return;
                 allDataPoints = Array.isArray(data) ? data : [];
                 sessionMetadata = {
                     isLiveData: true,
@@ -532,10 +607,13 @@ function loadChartData() {
         return;
     }
 
-    fetchJson('/api/sessions/' + selectedSession + '/data')
-        .then(data => {
-            sessionMetadata = data.meta;
-            allDataPoints = data.data || [];
+    const session = findSession(selectedSession);
+    if (!session) return;
+    loadSessionData(session)
+        .then(result => {
+            if (token !== chartLoadToken) return;
+            sessionMetadata = result.meta;
+            allDataPoints = result.data;
             updateChartData();
         })
         .catch(error => {
@@ -1212,20 +1290,45 @@ function deleteAllSessions() {
         });
 }
 
+function sessionCsvName(session) {
+    return session.number ? 'session_' + session.number + '.csv' : session.key.replace('.bin', '.csv');
+}
+
+// Complete session as one CSV: the device streams every part, the header is kept once and the
+// comment lines (skipped rows, limits) are moved to the end
+async function fetchSessionCsv(session) {
+    const parts = session.parts.filter(p => p.datapoints > 0);
+    if (!parts.length) throw new Error('No data');
+    let header = '';
+    const rows = [];
+    const notes = [];
+    for (const part of parts) {
+        const response = await fetch(`/api/sessions/${part.filename}/csv`);
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const lines = (await response.text()).split(/\r?\n/);
+        lines.forEach((line, i) => {
+            if (i === 0) {
+                header = header || line;
+            } else if (line.startsWith('#')) {
+                notes.push(parts.length > 1 ? line + ' (' + part.filename + ')' : line);
+            } else if (line) {
+                rows.push(line);
+            }
+        });
+    }
+    return [header, ...rows, ...notes].join('\r\n') + '\r\n';
+}
+
 function exportCurrentViewAsCSV() {
-    if (!selectedSession) {
+    const session = findSession(selectedSession);
+    if (!session) {
         alert('No session selected');
         return;
     }
-    const filename = selectedSession.replace('.bin', '.csv');
+    const filename = sessionCsvName(session);
 
-    // The device streams the complete session as CSV
-    fetch(`/api/sessions/${selectedSession}/csv`)
-        .then(response => {
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            return response.blob();
-        })
-        .then(blob => downloadBlob(blob, filename))
+    fetchSessionCsv(session)
+        .then(csv => downloadBlob(new Blob([csv], { type: 'text/csv' }), filename))
         .catch(error => {
             console.error('Error exporting session CSV:', error);
             alert('Error exporting session data. Falling back to the data shown in the chart.');
@@ -1244,7 +1347,8 @@ function exportCurrentViewAsCSV() {
 }
 
 async function exportAllSessionsAsZip() {
-    if (!availableSessions || availableSessions.length === 0) {
+    const sessions = (availableSessions || []).filter(s => s.datapoints > 0);
+    if (sessions.length === 0) {
         alert('No sessions available');
         return;
     }
@@ -1257,21 +1361,19 @@ async function exportAllSessionsAsZip() {
     const failed = [];
     const info = document.getElementById('sessionDurationInfo');
     // One request at a time: the device handles a single client connection per loop
-    for (let i = 0; i < availableSessions.length; i++) {
-        const session = availableSessions[i];
-        if (info) info.textContent = `Exporting ${i + 1}/${availableSessions.length}...`;
+    for (let i = 0; i < sessions.length; i++) {
+        const session = sessions[i];
+        if (info) info.textContent = `Exporting ${i + 1}/${sessions.length}...`;
         try {
-            const response = await fetch(`/api/sessions/${session.filename}/csv`);
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            zip.file(session.filename.replace('.bin', '.csv'), await response.text());
+            zip.file(sessionCsvName(session), await fetchSessionCsv(session));
         } catch (error) {
-            console.error('Error exporting session ' + session.filename + ':', error);
-            failed.push(session.filename);
+            console.error('Error exporting session ' + session.key + ':', error);
+            failed.push(session.label);
         }
     }
     updateSessionDurationInfo();
 
-    if (failed.length === availableSessions.length) {
+    if (failed.length === sessions.length) {
         alert('Export failed for all sessions.');
         return;
     }

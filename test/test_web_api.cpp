@@ -48,6 +48,62 @@ void test_api_csv_footer_reports_limit() {
       buf);
 }
 
+static void parseSessionInfo(JsonDocument& doc, const char* name, bool current, long startMs,
+                             long endMs, long datapoints) {
+  char buf[384];
+  TEST_ASSERT_TRUE(
+      webapi::sessionInfoJson(buf, sizeof(buf), name, current, startMs, endMs, datapoints) > 0);
+  TEST_ASSERT_FALSE(deserializeJson(doc, buf));
+  const char* fields[] = {"filename", "displayName", "sessionNumber", "splitInfo"};
+  for (const char* field : fields) {
+    TEST_ASSERT_TRUE(doc[field].is<const char*>());
+  }
+  TEST_ASSERT_TRUE(doc["isCurrent"].is<bool>());
+  const char* numbers[] = {"startMs", "endMs", "durationSeconds", "datapoints"};
+  for (const char* field : numbers) {
+    TEST_ASSERT_TRUE(doc[field].is<long>());
+    TEST_ASSERT_TRUE(doc[field].as<long>() >= 0);
+  }
+}
+
+void test_api_session_info_part() {
+  JsonDocument doc;
+  // Part 02 of session 5: 64 KiB of rows over 70 minutes
+  parseSessionInfo(doc, "session_0005-02.bin", false, 3600000, 7800000, 819);
+  TEST_ASSERT_EQUAL_STRING("session_0005-02.bin", doc["filename"]);
+  TEST_ASSERT_EQUAL_STRING("Session 0005 (Part 02)", doc["displayName"]);
+  TEST_ASSERT_EQUAL_STRING("0005", doc["sessionNumber"]);
+  TEST_ASSERT_EQUAL_STRING("02", doc["splitInfo"]);
+  TEST_ASSERT_FALSE(doc["isCurrent"].as<bool>());
+  TEST_ASSERT_EQUAL(3600000, doc["startMs"].as<long>());
+  TEST_ASSERT_EQUAL(7800000, doc["endMs"].as<long>());
+  TEST_ASSERT_EQUAL(4200, doc["durationSeconds"].as<long>());
+  TEST_ASSERT_EQUAL(819, doc["datapoints"].as<long>());
+}
+
+void test_api_session_info_current_without_rows() {
+  // The current session file does not exist until the first row is written
+  JsonDocument doc;
+  parseSessionInfo(doc, "session_0006.bin", true, 123, 456, 0);
+  TEST_ASSERT_EQUAL_STRING("Session 0006 (Current)", doc["displayName"]);
+  TEST_ASSERT_EQUAL_STRING("", doc["splitInfo"]);
+  TEST_ASSERT_TRUE(doc["isCurrent"].as<bool>());
+  TEST_ASSERT_EQUAL(0, doc["startMs"].as<long>());
+  TEST_ASSERT_EQUAL(0, doc["durationSeconds"].as<long>());
+}
+
+void test_api_session_info_rejects_inconsistent_span() {
+  JsonDocument doc;
+  parseSessionInfo(doc, "session_0001.bin", false, 9000, 1000, 2);
+  TEST_ASSERT_EQUAL(0, doc["durationSeconds"].as<long>());
+}
+
+void test_api_session_info_buffer_too_small() {
+  char buf[16];
+  TEST_ASSERT_EQUAL(
+      -1, webapi::sessionInfoJson(buf, sizeof(buf), "session_0001.bin", false, 0, 1000, 1));
+}
+
 void test_env_valid_reading() {
   TEST_ASSERT_TRUE(env::isValidReading(21.5, 46.8));
   TEST_ASSERT_TRUE(env::isValidReading(-5.0, 30.0));
@@ -76,6 +132,10 @@ void runWebApiTests() {
   RUN_TEST(test_api_csv_footer_empty_when_complete);
   RUN_TEST(test_api_csv_footer_reports_skipped_rows);
   RUN_TEST(test_api_csv_footer_reports_limit);
+  RUN_TEST(test_api_session_info_part);
+  RUN_TEST(test_api_session_info_current_without_rows);
+  RUN_TEST(test_api_session_info_rejects_inconsistent_span);
+  RUN_TEST(test_api_session_info_buffer_too_small);
   RUN_TEST(test_env_valid_reading);
   RUN_TEST(test_env_invalid_readings);
   RUN_TEST(test_env_change_detection);

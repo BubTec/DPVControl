@@ -86,9 +86,29 @@ static String envJson(float value, bool valid) {
   return valid ? String(value) : String("null");
 }
 
+// Timestamps of the first and last row of a session file in /datalog (unchanged if unreadable)
+static void readSessionSpan(const String& name, long& startMs, long& endMs, long& datapoints) {
+  File file = LittleFS.open("/datalog/" + name, "r");
+  if (!file)
+    return;
+  size_t rows = file.size() / sizeof(LogdataRow);
+  LogdataRow row;
+  if (rows > 0 &&
+      file.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow)) == sizeof(LogdataRow)) {
+    startMs = row.timestamp;
+    endMs = row.timestamp;
+    datapoints = static_cast<long>(rows);
+    if (rows > 1 && file.seek((rows - 1) * sizeof(LogdataRow)) &&
+        file.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow)) == sizeof(LogdataRow)) {
+      endMs = row.timestamp;
+    }
+  }
+  file.close();
+}
+
 /**
- * Generate JSON list of all available sessions sorted with newest first
- * Groups session splits together for better organization
+ * Generate JSON list of all available sessions sorted with newest first.
+ * Every part is listed with its time span; the web UI joins the parts of a session.
  */
 String generateSessionListJson() {
   log("generateSessionListJson called");
@@ -152,45 +172,21 @@ String generateSessionListJson() {
   }
 
   String json = "[";
+  bool first = true;
   for (int i = 0; i < count; i++) {
-    if (i > 0)
+    long startMs = 0;
+    long endMs = 0;
+    long datapoints = 0;
+    readSessionSpan(sessions[i], startMs, endMs, datapoints);
+
+    char entry[384];
+    if (webapi::sessionInfoJson(entry, sizeof(entry), sessions[i].c_str(),
+                                sessions[i] == currentSession, startMs, endMs, datapoints) < 0)
+      continue;
+    if (!first)
       json += ",";
-
-    // Extract display name for session splits
-    String displayName = sessions[i];
-    String sessionNumber = "";
-    String splitInfo = "";
-
-    // Parse session filename like "session_0001.bin" or "session_0001-02.bin"
-    if (displayName.startsWith("session_") && displayName.endsWith(".bin")) {
-      String numberPart = displayName.substring(8);                   // Remove "session_"
-      numberPart = numberPart.substring(0, numberPart.length() - 4);  // Remove ".bin"
-
-      int dashPos = numberPart.indexOf('-');
-      if (dashPos != -1) {
-        sessionNumber = numberPart.substring(0, dashPos);
-        splitInfo = numberPart.substring(dashPos + 1);
-        displayName = "Session " + sessionNumber + " (Part " + splitInfo + ")";
-      } else {
-        sessionNumber = numberPart;
-        displayName = "Session " + sessionNumber;
-      }
-    }
-
-    // Add current session indicator
-    bool isCurrent = (sessions[i] == currentSession);
-    if (isCurrent) {
-      displayName += " (Current)";
-    }
-
-    // Create an object with filename, display name and current flag
-    json += "{";
-    json += "\"filename\":\"" + sessions[i] + "\",";
-    json += "\"displayName\":\"" + displayName + "\",";
-    json += "\"sessionNumber\":\"" + sessionNumber + "\",";
-    json += "\"splitInfo\":\"" + splitInfo + "\",";
-    json += "\"isCurrent\":" + String(isCurrent ? "true" : "false");
-    json += "}";
+    json += entry;
+    first = false;
   }
   json += "]";
 

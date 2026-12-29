@@ -6,7 +6,7 @@ info:
     Every unknown /api/ path (or a path with an unsupported method) answers
     404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
     captive portal at http://4.3.2.1/.
-  version: 1.11.0
+  version: 1.12.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -475,6 +475,10 @@ paths:
       description: |
         Retrieve a list of all recorded session files with metadata.
         Sessions are sorted with newest first and grouped by session number.
+        A long session is stored in parts of up to 64 KiB ("session_0002.bin",
+        "session_0002-01.bin", ...). Parts share sessionNumber; clients join them to one session
+        (start = smallest startMs, end = largest endMs of the parts with datapoints). When storage
+        runs low the oldest parts are deleted, so part 0 of a session can be missing.
       responses:
         '200':
           description: Array of available sessions
@@ -490,11 +494,28 @@ paths:
                   sessionNumber: "0003"
                   splitInfo: ""
                   isCurrent: true
-                - filename: "session_0002-02.bin"
-                  displayName: "Session 0002 (Part 02)"
+                  startMs: 0
+                  endMs: 0
+                  durationSeconds: 0
+                  datapoints: 0
+                - filename: "session_0002-01.bin"
+                  displayName: "Session 0002 (Part 01)"
                   sessionNumber: "0002"
-                  splitInfo: "02"
+                  splitInfo: "01"
                   isCurrent: false
+                  startMs: 4215000
+                  endMs: 8410000
+                  durationSeconds: 4195
+                  datapoints: 819
+                - filename: "session_0002.bin"
+                  displayName: "Session 0002"
+                  sessionNumber: "0002"
+                  splitInfo: ""
+                  isCurrent: false
+                  startMs: 12000
+                  endMs: 4210000
+                  durationSeconds: 4198
+                  datapoints: 819
 
   /api/sessions/{filename}/data:
     get:
@@ -1357,12 +1378,36 @@ components:
           type: boolean
           description: Whether this is the currently active session
           example: true
+        startMs:
+          type: integer
+          minimum: 0
+          description: Timestamp (ms since boot) of the first row, 0 if the file has no rows yet
+          example: 12000
+        endMs:
+          type: integer
+          minimum: 0
+          description: Timestamp (ms since boot) of the last row, 0 if the file has no rows yet
+          example: 4210000
+        durationSeconds:
+          type: integer
+          minimum: 0
+          description: (endMs - startMs) / 1000 of this file, 0 if it has no rows
+          example: 4198
+        datapoints:
+          type: integer
+          minimum: 0
+          description: Number of rows in this file
+          example: 819
       required:
         - filename
         - displayName
         - sessionNumber
         - splitInfo
         - isCurrent
+        - startMs
+        - endMs
+        - durationSeconds
+        - datapoints
 
     ApiResponse:
       type: object
