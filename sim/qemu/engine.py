@@ -35,6 +35,11 @@ QEMU_CLOCK_VIRTUAL = 1
 # GPIOs (src/constants.h, docs/simulation.md)
 PIN_LEFT = 26
 PIN_RIGHT = 27
+
+# Give the emulated loop time to sample and debounce both edges (observed stall:
+# 227 ms, debounce: 20 ms). Keep the press below the 300 ms motor start delay.
+CLICK_PRESS_S = 0.27
+CLICK_GAP_S = 0.27
 PIN_LEAK_FRONT = 32
 PIN_LEAK_BACK = 33
 PIN_DHT = 14

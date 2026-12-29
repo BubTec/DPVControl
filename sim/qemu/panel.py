@@ -24,7 +24,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from engine import Engine, cell_voltage  # noqa: E402
+from engine import CLICK_GAP_S, CLICK_PRESS_S, Engine, cell_voltage  # noqa: E402
 
 PANEL_PORT = 8190
 PROXY_PORT = 8180
@@ -42,8 +42,6 @@ STATE_FILE = "panel_state.json"  # VESC and DHT values saved by a restart
 # (offset, size) of nvs and spiffs (LittleFS) in ota_dual.csv: kept by a restart
 DATA_PARTITIONS = [(0x9000, 0x5000), (0x390000, 0x60000)]
 
-PRESS_S = 0.20  # Lever held per click (guest time), same as sim/qemu/run.py
-GAP_S = 0.20  # Lever released between clicks
 
 # name: (left, right, clicks, hold) like sim/chips/mode-button.chip.c
 PATTERNS = {
@@ -123,9 +121,9 @@ class Panel:
         try:
             for _ in range(clicks):
                 self._both(left, right, True)
-                self.eng.sleep(PRESS_S)
+                self.eng.sleep(CLICK_PRESS_S)
                 self._both(left, right, False)
-                self.eng.sleep(GAP_S)
+                self.eng.sleep(CLICK_GAP_S)
             if hold and self.hold.is_set():
                 self._both(left, right, True)
                 while self.hold.is_set() and self.eng.alive():

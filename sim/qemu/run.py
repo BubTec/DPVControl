@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from engine import Engine  # noqa: E402
+from engine import CLICK_GAP_S, CLICK_PRESS_S, Engine  # noqa: E402
 
 # Serial output that always fails the run
 FATAL_PATTERNS = [
@@ -200,11 +200,6 @@ class Monitor(threading.Thread):
 class Ride:
     """Lever patterns and API calls of a rider; every action checks the firmware's reaction."""
 
-    # Lever held / released per click. The emulated main loop takes up to ~200 ms while it
-    # prints debug output (forced on in simulation builds), so a 100 ms press was sometimes
-    # not seen at all; a rider presses longer than that anyway.
-    PRESS_S = 0.20
-    GAP_S = 0.20
     SETTLE_S = 0.9  # > MULTICLICK_TIME (600 ms): the click count is evaluated
 
     def __init__(self, eng, http, report, rng):
@@ -230,11 +225,11 @@ class Ride:
     def clicks(self, left, right, count):
         for _ in range(count):
             self.eng.levers(left=True if left else None, right=True if right else None)
-            self.eng.sleep(self.PRESS_S)
+            self.eng.sleep(CLICK_PRESS_S)
             self.eng.levers(
                 left=False if left else None, right=False if right else None
             )
-            self.eng.sleep(self.GAP_S)
+            self.eng.sleep(CLICK_GAP_S)
 
     def in_standby(self):
         """Last standby transition in the log; the firmware boots into standby."""
@@ -336,7 +331,7 @@ class Ride:
     def cruise(self, seconds):
         mark = self.eng.mark()
         self.eng.levers(left=True, right=True)
-        self.eng.sleep(self.PRESS_S)
+        self.eng.sleep(CLICK_PRESS_S)
         self.eng.levers(left=False, right=False)
         if not self._check_line("enter cruise", r"Entering cruise mode", mark, 2.0):
             return
@@ -356,9 +351,9 @@ class Ride:
         mark = self.eng.mark()
         for _ in range(2):
             self.eng.levers(left=True, right=True)
-            self.eng.sleep(self.PRESS_S)
+            self.eng.sleep(CLICK_PRESS_S)
             self.eng.levers(left=False, right=False)
-            self.eng.sleep(self.GAP_S)
+            self.eng.sleep(CLICK_GAP_S)
         self.eng.levers(left=True, right=True)
         ok = self._check_line("enter turbo", r"enter turbo mode", mark, 3.0)
         if ok:
@@ -882,6 +877,8 @@ def main():
             ride.vesc_noise()
             ride.vesc_fault()
             ride.ensure_awake()
+            ride.battery_info()
+            ride.remote_control(6.0)
             ride.api_tour()
             eng.sleep(args.minutes * 60)
         else:
