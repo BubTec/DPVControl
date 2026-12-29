@@ -24,7 +24,6 @@
 /*
 *  CONSTANTS
 */
-const int LEDBar_Brightness = 15;
 
 /*
 * GLOBAL VARIABLES 
@@ -175,34 +174,7 @@ static void resizeStrip(int ledBarNum) {
 // Function to calculate brightness correction based on active RGB channels
 // This ensures that all colors appear equally bright regardless of how many LEDs are active
 static int calculateBrightnessCorrectedValue(int red, int green, int blue, int targetBrightness) {
-  // Count how many channels are significantly active (above 10% of max)
-  int activeChannels = 0;
-  if (red > 25)
-    activeChannels++;  // > 10% of 255
-  if (green > 25)
-    activeChannels++;  // > 10% of 255
-  if (blue > 25)
-    activeChannels++;  // > 10% of 255
-
-  // Avoid division by zero
-  if (activeChannels == 0)
-    return targetBrightness;
-
-  // Reduce brightness proportionally to number of active channels
-  // Single channel (R, G, or B): 100% brightness
-  // Two channels (RG, RB, GB): ~71% brightness
-  // Three channels (RGB): ~58% brightness
-  float correctionFactor = 1.0 / sqrt(activeChannels);
-
-  int correctedBrightness = static_cast<int>(targetBrightness * correctionFactor);
-
-  // Ensure we don't go below minimum threshold or above maximum
-  if (correctedBrightness < 1)
-    correctedBrightness = 1;
-  if (correctedBrightness > 100)
-    correctedBrightness = 100;
-
-  return correctedBrightness;
+  return ledbar::correctedBrightness(red, green, blue, targetBrightness);
 }
 
 // Builds the description of one strip. Caller must hold the pixel lock.
@@ -375,11 +347,7 @@ void setBarStandby() {
   lastDisplayedMotorState = -1;
   // Don't reset lastDisplayedBattery as it's for Strip 2 and should not be affected
 
-  int brightness = getLedBarBrightnessSecond();
-  if (brightness == 0)
-    brightness = 3;  // Default brightness if settings are not loaded yet
-
-  setBar(1, activeLedBarNum, 0xe38f09, brightness, 0x000000, 0);
+  setBar(1, activeLedBarNum, 0xe38f09, getLedBarBrightnessSecond(), 0x000000, 0);
 }
 
 void setBarSpeed(int num) {
@@ -524,8 +492,6 @@ static void setBarReversePattern() {
   getStripBoundaries(1, startIndex, endIndex);
 
   int brightness = getLedBarBrightness();
-  if (brightness == 0)
-    brightness = LEDBar_Brightness;
 
   // Pre-compute brightness correction for red and blue
   int redCorrected = calculateBrightnessCorrectedValue(255, 0, 0, brightness);

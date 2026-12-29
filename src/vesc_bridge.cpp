@@ -209,9 +209,6 @@ static void updateLedBar() {
   }
   s_lastLedState = on;
   int brightness = getLedBarBrightness();
-  if (brightness == 0) {
-    brightness = 15;
-  }
   // numLEDsOn is clamped to the strip length
   setBar(1, on ? 100 : 0, vescbridge::kColor, brightness, 0x000000, 0);
 }

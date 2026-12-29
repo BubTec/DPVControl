@@ -90,12 +90,12 @@
                     <td><input type="number" id="ledBarNum" min="1" max="50" value="10"></td>
                 </tr>
                 <tr>
-                    <td><label for="ledBarBrightness">LED Bar Brightness:</label><span class="info-icon" title="Main brightness level for LED bar (1-255). Higher values = brighter display. Default: 15">?</span></td>
-                    <td><input type="number" id="ledBarBrightness" min="1" max="255" value="15"></td>
+                    <td><label for="ledBarBrightness">Active display brightness:</label><span class="info-icon" title="Brightness for speed, green battery segments, warnings and status displays.">?</span></td>
+                    <td><input type="range" id="ledBarBrightness" min="0" max="100" value="30" data-raw-value="15"><span id="ledBarBrightnessValue">30%</span><br><small>At 0%, visual leak and humidity warnings are off.</small><br><small id="ledBarBrightnessLegacy"></small></td>
                 </tr>
                 <tr>
-                    <td><label for="ledBarBrightnessSecond">LED Bar Brightness Second:</label><span class="info-icon" title="Secondary brightness level for standby/dimmed mode (1-255). Used for low-power indication. Default: 3">?</span></td>
-                    <td><input type="number" id="ledBarBrightnessSecond" min="1" max="255" value="3"></td>
+                    <td><label for="ledBarBrightnessSecond">Background &amp; standby brightness:</label><span class="info-icon" title="Brightness for standby and the red battery background.">?</span></td>
+                    <td><input type="range" id="ledBarBrightnessSecond" min="0" max="100" value="12" data-raw-value="3"><span id="ledBarBrightnessSecondValue">12%</span><br><small id="ledBarBrightnessSecondLegacy"></small></td>
                 </tr>
             </table>
         </div>

@@ -6,7 +6,7 @@ info:
     Every unknown /api/ path (or a path with an unsupported method) answers
     404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
     captive portal at http://4.3.2.1/.
-  version: 1.12.0
+  version: 1.13.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -342,8 +342,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
-              example:
-                success: true
+              examples:
+                success:
+                  value:
+                    success: true
+                validationError:
+                  value:
+                    success: false
+                    error: "Settings validation or parsing failed. See device log for details."
 
   /api/settings/restore:
     post:
@@ -1244,14 +1250,14 @@ components:
           example: 10
         ledBarBrightness:
           type: integer
-          description: LED bar brightness (1-255)
-          minimum: 1
+          description: Active LED bar brightness (0-255); 0 turns off visual warnings. The web slider uses 0-50.
+          minimum: 0
           maximum: 255
           example: 15
         ledBarBrightnessSecond:
           type: integer
-          description: LED bar secondary brightness (1-255)
-          minimum: 1
+          description: Standby and battery background brightness (0-255); 0 turns them off. The web slider uses 0-25.
+          minimum: 0
           maximum: 255
           example: 3
         ledFrequency:

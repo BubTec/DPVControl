@@ -2,6 +2,7 @@
 #define ledBarLogic_h
 
 #include <stdint.h>
+#include <math.h>
 
 /**
  * Hardware independent parts of the LED bar: when to send the strip and how to describe a frame.
@@ -12,6 +13,23 @@ namespace ledbar {
 const int kStrip2Pixels = 10;         // Battery strip (strip 2), fixed length
 const int kDefaultStrip1Pixels = 10;  // Default ledBarNum
 const int kMaxStrip1Pixels = 50;      // Upper limit of the ledBarNum setting
+
+inline bool validBrightness(int value) {
+  return value >= 0 && value <= 255;
+}
+
+inline int correctedBrightness(int red, int green, int blue, int brightness) {
+  if (brightness <= 0)
+    return 0;
+  int channels = (red > 25) + (green > 25) + (blue > 25);
+  if (channels == 0)
+    return brightness;
+  float factor = 1.0 / sqrt(channels);
+  int corrected = static_cast<int>(brightness * factor);
+  if (corrected < 1)
+    return 1;
+  return corrected > 100 ? 100 : corrected;
+}
 
 // A changed frame is sent at most this often.
 const uint32_t kMinShowIntervalMs = 100;

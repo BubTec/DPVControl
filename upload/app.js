@@ -839,6 +839,28 @@ async function installFirmwareRelease(release) {
 
 const pwmToPercent = pwm => Math.round(((pwm || 0) / 255) * 100);
 
+const ledBarSliderLimits = { ledBarBrightness: 50, ledBarBrightnessSecond: 25 };
+
+function updateLedBarSlider(id, rawValue) {
+    const input = document.getElementById(id);
+    if (!input) return;
+    const limit = ledBarSliderLimits[id];
+    input.dataset.rawValue = rawValue;
+    input.value = Math.min(100, Math.round(rawValue * 100 / limit));
+    const update = () => {
+        document.getElementById(id + 'Value').textContent = input.value + '%';
+        const legacy = document.getElementById(id + 'Legacy');
+        legacy.textContent = Number(input.dataset.rawValue) > limit
+            ? `Existing value ${input.dataset.rawValue} exceeds this slider's limit and is preserved until you move it.`
+            : '';
+    };
+    input.oninput = () => {
+        input.dataset.rawValue = Math.round(Number(input.value) * limit / 100);
+        update();
+    };
+    update();
+}
+
 // Build the lamp brightness sliders (settings tab). Without settings the current
 // slider values are kept and the level count is taken from the form.
 function updateLampBrightnessInputs(settings) {
@@ -895,7 +917,9 @@ function loadDPVSettings() {
             Object.keys(settings).forEach(key => {
                 const input = document.getElementById(key);
                 if (input && input.tagName !== 'DIV') {
-                    if (typeof settings[key] === 'boolean') {
+                    if (key in ledBarSliderLimits) {
+                        updateLedBarSlider(key, settings[key]);
+                    } else if (typeof settings[key] === 'boolean') {
                         input.checked = settings[key];
                     } else {
                         input.value = settings[key];
@@ -1083,7 +1107,7 @@ function toggleLamp() {
 
 // Settings Functions
 const intFields = ['speedSteps', 'standbyDelaySeconds', 'batteryPowerMax', 'speedUpTimeMs', 'speedDownTimeMs',
-    'maxTimeOverloadedMs', 'cellsInSeries', 'ledBarNum', 'ledBarBrightness', 'ledBarBrightnessSecond', 'ledFrequency',
+    'maxTimeOverloadedMs', 'cellsInSeries', 'ledBarNum', 'ledFrequency',
     'lampMaxLevels', 'apAutoOffMinutes', 'logLevel', 'standbyBlinkStartMinutes', 'standbyBlinkDurationSeconds',
     'humidityWarnPercent', 'humidityWarnDelaySeconds'];
 const floatFields = ['minSpeedPercent', 'maxSpeedRpm', 'jamMin', 'jamDetectionThreshold'];
@@ -1114,6 +1138,9 @@ function saveDPVSettings() {
 
     const settings = {};
     intFields.forEach(id => settings[id] = parseInt(document.getElementById(id).value));
+    Object.keys(ledBarSliderLimits).forEach(id => {
+        settings[id] = Number(document.getElementById(id).dataset.rawValue);
+    });
     floatFields.forEach(id => settings[id] = parseFloat(document.getElementById(id).value));
     textFields.forEach(id => settings[id] = document.getElementById(id).value);
     boolFields.forEach(id => settings[id] = document.getElementById(id).checked);

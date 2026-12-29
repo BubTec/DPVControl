@@ -4,6 +4,21 @@
 
 using ledbar::ShowScheduler;
 
+void test_ledbar_zero_brightness_is_off_for_all_colors() {
+  TEST_ASSERT_EQUAL_INT(0, ledbar::correctedBrightness(255, 0, 0, 0));
+  TEST_ASSERT_EQUAL_INT(0, ledbar::correctedBrightness(227, 143, 9, 0));
+  TEST_ASSERT_EQUAL_INT(0, ledbar::correctedBrightness(255, 255, 255, 0));
+  TEST_ASSERT_EQUAL_INT(1, ledbar::correctedBrightness(255, 255, 255, 1));
+  TEST_ASSERT_EQUAL_INT(15, ledbar::correctedBrightness(255, 0, 0, 15));
+}
+
+void test_ledbar_brightness_api_range() {
+  TEST_ASSERT_TRUE(ledbar::validBrightness(0));
+  TEST_ASSERT_TRUE(ledbar::validBrightness(255));
+  TEST_ASSERT_FALSE(ledbar::validBrightness(-1));
+  TEST_ASSERT_FALSE(ledbar::validBrightness(256));
+}
+
 void test_ledbar_first_frame_is_sent_immediately() {
   ShowScheduler scheduler;
   TEST_ASSERT_TRUE(scheduler.due(0));
@@ -98,6 +113,8 @@ void test_ledbar_wire_resets_at_both_ends_after_resizing() {
 }
 
 void runLedBarTests() {
+  RUN_TEST(test_ledbar_zero_brightness_is_off_for_all_colors);
+  RUN_TEST(test_ledbar_brightness_api_range);
   RUN_TEST(test_ledbar_first_frame_is_sent_immediately);
   RUN_TEST(test_ledbar_unchanged_frame_is_resent_periodically);
   RUN_TEST(test_ledbar_changed_frame_is_rate_limited);

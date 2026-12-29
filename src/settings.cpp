@@ -2,6 +2,7 @@
 #include "log.h"
 #include "flash_guard.h"
 #include "humidityLogic.h"
+#include "ledBarLogic.h"
 #include "storage.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
@@ -205,15 +206,15 @@ bool validateSettings(const DPVSettings& settings) {
     log(msg.c_str());
     return false;
   }
-  if (settings.ledBarBrightness < 1 || settings.ledBarBrightness > 255) {
+  if (!ledbar::validBrightness(settings.ledBarBrightness)) {
     String msg = "VALIDATION FAILED: ledBarBrightness " + String(settings.ledBarBrightness) +
-                 " not in range 1-255";
+                 " not in range 0-255";
     log(msg.c_str());
     return false;
   }
-  if (settings.ledBarBrightnessSecond < 1 || settings.ledBarBrightnessSecond > 255) {
+  if (!ledbar::validBrightness(settings.ledBarBrightnessSecond)) {
     String msg = "VALIDATION FAILED: ledBarBrightnessSecond " +
-                 String(settings.ledBarBrightnessSecond) + " not in range 1-255";
+                 String(settings.ledBarBrightnessSecond) + " not in range 0-255";
     log(msg.c_str());
     return false;
   }
