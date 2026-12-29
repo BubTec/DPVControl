@@ -23,19 +23,50 @@
 
 int FromTimeToTimeIntervall = 50;
 
+static leakalarm::SaveRequest leakAlarmSave;
+static const uint32_t LEAK_SAVE_RETRY_MS = 1000;
+
+static bool writeLeakAlarmFile(leakalarm::State state) {
+  String content = String(state.global()) + "\n" + String(state.front) + "\n" +
+                   String(state.back) + "\n";
+  if (!storageWriteAtomic("/leak_alarm.txt", content)) {
+    logError("ERROR: Failed to save persistent leak alarm");
+    return false;
+  }
+  String saveMsg = "Saved persistent leak alarm - Global: " + String(state.global()) +
+                   ", Front: " + String(state.front) + ", Back: " + String(state.back);
+  log(saveMsg.c_str());
+  return true;
+}
+
 /**
- * Save persistent leak alarm state to file
+ * Save persistent leak alarm state to file. The alarm itself is already set in RAM; the file is
+ * written by the datalogger task (leakAlarmSaveLoop), so the main loop is not blocked by LittleFS.
  */
 void savePersistentLeakAlarm() {
-  String content = String(leakAlarmPersistent) + "\n" + String(leakAlarmFrontPersistent) + "\n" +
-                   String(leakAlarmBackPersistent) + "\n";
-  if (storageWriteAtomic("/leak_alarm.txt", content)) {
-    String saveMsg = "Saved persistent leak alarm - Global: " + String(leakAlarmPersistent) +
-                     ", Front: " + String(leakAlarmFrontPersistent) +
-                     ", Back: " + String(leakAlarmBackPersistent);
-    log(saveMsg.c_str());
+  leakalarm::State state = {leakAlarmFrontPersistent, leakAlarmBackPersistent};
+  if (isDataloggerRunning) {
+    leakAlarmSave.request(state);
   } else {
-    logError("ERROR: Failed to save persistent leak alarm");
+    writeLeakAlarmFile(state);  // No writer task (start-up failed): write directly
+  }
+}
+
+// Datalogger task only: writes a requested leak alarm state, retries a failed write
+void leakAlarmSaveLoop() {
+  static uint32_t lastFailMs = 0;
+  static bool failed = false;
+  if (failed && millis() - lastFailMs < LEAK_SAVE_RETRY_MS) {
+    return;
+  }
+  leakalarm::State state = {0, 0};
+  if (!leakAlarmSave.take(state)) {
+    return;
+  }
+  failed = !writeLeakAlarmFile(state);
+  if (failed) {
+    lastFailMs = millis();
+    leakAlarmSave.retry(state);
   }
 }
 
