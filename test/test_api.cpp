@@ -463,6 +463,7 @@ void runReverseTests();       // test_reverse.cpp
 void runRemoteControlTests();  // test_remote_control.cpp
 void runStabilityTests();      // test_stability.cpp
 void runLeverTests();          // test_lever.cpp
+void runSessionDataTests();    // test_session_data.cpp
 
 int main(int argc, char** argv) {
   UNITY_BEGIN();
@@ -502,6 +503,7 @@ int main(int argc, char** argv) {
   runRemoteControlTests();
   runStabilityTests();
   runLeverTests();
+  runSessionDataTests();
   UNITY_END();
   return 0;
 }

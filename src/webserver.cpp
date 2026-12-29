@@ -32,6 +32,7 @@
 #include "storage.h"
 #include "storageLogic.h"
 #include "webApiLogic.h"
+#include "sessionDataLogic.h"
 #include "envLogic.h"
 #include "leakAlarmLogic.h"
 #include "system_health.h"
@@ -143,137 +144,43 @@ String generateSessionListJson() {
 }
 
 /**
- * Generate JSON data for a specific session with delta compression support and interpolation
+ * Stream the chart data of one session (GET /api/sessions/{file}/data) to the client.
+ * Written point by point with pauses, see sessionDataLogic.h.
  */
-String generateSessionDataJson(String sessionFile) {
-  // Ensure we have the full path
+void streamSessionDataJson(WiFiClient& client, const String& sessionFile) {
   String fullPath = sessionFile;
   if (!sessionFile.startsWith("/datalog/")) {
     fullPath = "/datalog/" + sessionFile;
   }
+  log(("Session data request - File: " + sessionFile + ", Full path: " + fullPath).c_str());
 
-  String pathMsg = "Session data request - File: " + sessionFile + ", Full path: " + fullPath;
-  log(pathMsg.c_str());
-
-  if (!LittleFS.exists(fullPath)) {
-    log("Session file does not exist!");
-    return "{\"data\":[],\"meta\":{\"error\":\"File not found\"}}";
-  }
-
-  File file = LittleFS.open(fullPath, "r");
+  File file = LittleFS.exists(fullPath) ? LittleFS.open(fullPath, "r") : File();
   if (!file) {
-    log("Cannot open session file!");
-    return "{\"data\":[],\"meta\":{\"error\":\"Cannot open file\"}}";
+    log("Session file not found or not readable");
+    sendHttpResponse(client, 200, "application/json",
+                     "{\"data\":[],\"meta\":{\"error\":\"File not found\"}}");
+    return;
   }
 
-  // Get file size and calculate total datapoints
-  size_t fileSize = file.size();
-  int totalDatapoints = fileSize / sizeof(LogdataRow);
+  client.println("HTTP/1.1 200 OK");
+  client.println("Content-Type: application/json");
+  client.println("Connection: close");
+  client.println();
 
-  // Read first and last datapoint for metadata
-  LogdataRow firstDataPoint, lastDataPoint;
-  long realSessionStartMs = 0;
-  long realSessionEndMs = 0;
-  int realSessionDurationSeconds = 0;
-
-  if (totalDatapoints > 0) {
-    file.seek(0);
-    file.read(reinterpret_cast<uint8_t*>(&firstDataPoint), sizeof(LogdataRow));
-    realSessionStartMs = firstDataPoint.timestamp;
-
-    file.seek((totalDatapoints - 1) * sizeof(LogdataRow));
-    file.read(reinterpret_cast<uint8_t*>(&lastDataPoint), sizeof(LogdataRow));
-    realSessionEndMs = lastDataPoint.timestamp;
-
-    realSessionDurationSeconds = (realSessionEndMs - realSessionStartMs) / 1000;
-  }
-
-  // Calculate optimal number of points based on duration
-  const int maxPoints = 500;  // Reduce to keep memory usage low for large sessions
-  int targetPoints = maxPoints;
-
-  if (realSessionDurationSeconds > 0) {
-    // One point per 3 seconds for better resolution on longer sessions
-    targetPoints = min(maxPoints, realSessionDurationSeconds / 3);
-    targetPoints = max(10, targetPoints);  // At least 10 points
-  }
-
-  // Calculate skip interval
-  int skipInterval = totalDatapoints > targetPoints ? totalDatapoints / targetPoints : 1;
-
-  // Create JSON document with fixed size
-  JsonDocument doc;
-
-  // Add metadata
-  JsonObject meta = doc["meta"].to<JsonObject>();
-  meta["realStartTimestamp"] = realSessionStartMs;
-  meta["realEndTimestamp"] = realSessionEndMs;
-  meta["realDurationSeconds"] = realSessionDurationSeconds;
-  meta["totalDatapoints"] = totalDatapoints;
-  meta["chartDatapoints"] = targetPoints;
-  meta["skipInterval"] = skipInterval;
-
-  // Add data array
-  JsonArray data = doc["data"].to<JsonArray>();
-
-  // Read and add datapoints
-  for (int i = 0; i < totalDatapoints && data.size() < targetPoints; i += skipInterval) {
-    LogdataRow row;
-    file.seek(i * sizeof(LogdataRow));
-    if (file.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow)) == sizeof(LogdataRow)) {
-      // Filter out corrupted data points with invalid boolean values
-      if (row.batteryVoltage > 20.0 && row.batteryVoltage < 100.0 &&  // Valid battery voltage range
-          (row.leftButton == 0 || row.leftButton == 1) &&             // Clean boolean values
-          (row.rightButton == 0 || row.rightButton == 1) &&
-          (row.beeperEnabled == 0 || row.beeperEnabled == 1) &&
-          (row.beeperActive == 0 || row.beeperActive == 1)) {
-        JsonObject point = data.add<JsonObject>();
-        point["timestamp"] = row.timestamp;
-        point["tempMotor"] = row.tempMotor;
-        point["tempMosfet"] = row.tempMosfet;
-        point["batteryVoltage"] = row.batteryVoltage;
-        point["current"] = row.current;
-        point["avgMotorCurrent"] = row.avgMotorCurrent;
-        point["erpm"] = row.erpm;
-        point["dutyCycle"] = row.dutyCycle;
-        if (env::isValidReading(row.temperature, row.humidity)) {
-          point["temperature"] = row.temperature;
-          point["humidity"] = row.humidity;
-        } else {
-          point["temperature"] = nullptr;
-          point["humidity"] = nullptr;
-        }
-        point["batteryLevel"] = row.batteryLevel;
-        point["leakSensorFront"] = row.leakSensorFront;          // Front sensor
-        point["leakSensorBack"] = row.leakSensorBack;            // Back sensor
-        point["leakAlarmPersistent"] = row.leakAlarmPersistent;  // Persistent alarm
-        point["ledBrightness"] = row.ledBrightness;
-        point["leftButton"] = row.leftButton;
-        point["rightButton"] = row.rightButton;
-        point["beeperEnabled"] = row.beeperEnabled;
-        point["beeperActive"] = row.beeperActive;
-        point["totalUptime"] = row.totalUptime;
-      }
-    }
-  }
-
+  int totalRows = file.size() / sizeof(LogdataRow);
+  auto readRow = [&file](int index, LogdataRow& row) {
+    return file.seek(index * sizeof(LogdataRow)) &&
+           file.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow)) == sizeof(LogdataRow);
+  };
+  auto write = [&client](const char* text, size_t length) {
+    client.write(reinterpret_cast<const uint8_t*>(text), length);
+  };
+  auto pause = []() { vTaskDelay(1); };
+  int points = sessiondata::writeSessionData<LogdataRow>(totalRows, readRow, write, pause);
   file.close();
 
-  // Serialize to string
-  String json;
-  serializeJson(doc, json);
-
-  String resultMsg = "Session data JSON generated - Length: " + String(json.length()) +
-                     ", Data points: " + String(data.size());
-  log(resultMsg.c_str());
-
-  // Log first 100 characters for debugging
-  if (json.length() > 100) {
-    String preview = "JSON preview: " + json.substring(0, 100) + "...";
-    log(preview.c_str());
-  }
-
-  return json;
+  log(("Session data sent - Rows: " + String(totalRows) + ", Data points: " + String(points))
+          .c_str());
 }
 
 // HTML files are now served from LittleFS data directory instead of embedded code
@@ -1528,8 +1435,7 @@ void handleClient(WiFiClient client) {
 
     log(("API session data request for: " + sessionFile).c_str());
 
-    String sessionData = generateSessionDataJson(sessionFile);
-    sendHttpResponse(client, 200, "application/json", sessionData.c_str());
+    streamSessionDataJson(client, sessionFile);
 
   } else if (path.startsWith("/api/sessions/") && path.endsWith("/csv") && method == "GET") {
     // API endpoint for session CSV download

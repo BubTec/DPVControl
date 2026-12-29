@@ -1,0 +1,187 @@
+#define ARDUINOJSON_ENABLE_PROGMEM 0
+#define ARDUINOJSON_ENABLE_FLASH_STRING 0
+#include <unity.h>
+#include <math.h>
+#include <string>
+#include <vector>
+#include "ArduinoJson_config.h"
+#include "ArduinoJson.h"
+#include "../src/sessionDataLogic.h"
+
+namespace {
+
+// Same fields as LogdataRow in src/datalog.h
+struct Row {
+  long timestamp;
+  float tempMotor;
+  float tempMosfet;
+  float batteryVoltage;
+  float current;
+  float avgMotorCurrent;
+  float erpm;
+  float dutyCycle;
+  float temperature;
+  float humidity;
+  int batteryLevel;
+  int leakSensorFront;
+  int leakSensorBack;
+  int leakAlarmPersistent;
+  int ledBrightness;
+  int leftButton;
+  int rightButton;
+  int beeperEnabled;
+  int beeperActive;
+  unsigned long totalUptime;
+};
+
+std::vector<Row> makeRows(int count, long intervalMs) {
+  std::vector<Row> rows;
+  for (int i = 0; i < count; i++) {
+    Row r = {};
+    r.timestamp = 5000 + i * intervalMs;
+    r.tempMotor = 20.5f + i * 0.01f;
+    r.tempMosfet = 25.25f;
+    r.batteryVoltage = 54.0f - i * 0.005f;
+    r.current = 3.3f;
+    r.avgMotorCurrent = 4.1f;
+    r.erpm = 1000.0f + i;
+    r.dutyCycle = 0.42f;
+    r.temperature = i % 7 == 0 ? NAN : 21.0f;  // Some failed DHT22 readings
+    r.humidity = 45.0f;
+    r.batteryLevel = 80;
+    r.ledBrightness = 70;
+    r.leftButton = i % 2;
+    r.beeperEnabled = 1;
+    r.totalUptime = 1000 + i;
+    if (i % 11 == 5)
+      r.leftButton = 7;  // Corrupted row
+    rows.push_back(r);
+  }
+  return rows;
+}
+
+struct Output {
+  std::string json;
+  int pauses = 0;
+  int points = 0;
+};
+
+Output run(const std::vector<Row>& rows, int failAt = -1) {
+  Output out;
+  auto readRow = [&rows, failAt](int index, Row& row) {
+    if (index < 0 || index >= static_cast<int>(rows.size()) || index == failAt)
+      return false;
+    row = rows[index];
+    return true;
+  };
+  auto write = [&out](const char* text, size_t length) { out.json.append(text, length); };
+  auto pause = [&out]() { out.pauses++; };
+  out.points = sessiondata::writeSessionData<Row>(static_cast<int>(rows.size()), readRow, write,
+                                                  pause);
+  return out;
+}
+
+// The reply of firmware <= 3.0.18, which built the whole document in RAM
+std::string previousReply(const std::vector<Row>& rows) {
+  int total = static_cast<int>(rows.size());
+  long startMs = total > 0 ? rows[0].timestamp : 0;
+  long endMs = total > 0 ? rows[total - 1].timestamp : 0;
+  int duration = static_cast<int>((endMs - startMs) / 1000);
+  int target = 500;
+  if (duration > 0) {
+    target = duration / 3 < 500 ? duration / 3 : 500;
+    target = target < 10 ? 10 : target;
+  }
+  int skip = total > target ? total / target : 1;
+  JsonDocument doc;
+  JsonObject meta = doc["meta"].to<JsonObject>();
+  meta["realStartTimestamp"] = startMs;
+  meta["realEndTimestamp"] = endMs;
+  meta["realDurationSeconds"] = duration;
+  meta["totalDatapoints"] = total;
+  meta["chartDatapoints"] = target;
+  meta["skipInterval"] = skip;
+  JsonArray data = doc["data"].to<JsonArray>();
+  for (int i = 0; i < total && static_cast<int>(data.size()) < target; i += skip) {
+    if (sessiondata::rowValid(rows[i]))
+      sessiondata::fillPoint(data.add<JsonObject>(), rows[i]);
+  }
+  std::string json;
+  serializeJson(doc, json);
+  return json;
+}
+
+}  // namespace
+
+void test_session_data_chart_plan() {
+  sessiondata::ChartPlan p = sessiondata::chartPlan(0, 0);
+  TEST_ASSERT_EQUAL(500, p.targetPoints);
+  TEST_ASSERT_EQUAL(1, p.skipInterval);
+  p = sessiondata::chartPlan(12, 5);  // Short session: at least 10 points
+  TEST_ASSERT_EQUAL(10, p.targetPoints);
+  TEST_ASSERT_EQUAL(1, p.skipInterval);
+  p = sessiondata::chartPlan(600, 1200);  // One point per 3 s
+  TEST_ASSERT_EQUAL(200, p.targetPoints);
+  TEST_ASSERT_EQUAL(6, p.skipInterval);
+  p = sessiondata::chartPlan(7200, 1440);  // 2 h at 5 s: capped
+  TEST_ASSERT_EQUAL(500, p.targetPoints);
+  TEST_ASSERT_EQUAL(2, p.skipInterval);
+}
+
+void test_session_data_same_json_as_before() {
+  std::vector<Row> rows = makeRows(1200, 500);  // Stress ride: 10 min at 0.5 s
+  Output out = run(rows);
+  TEST_ASSERT_EQUAL_STRING(previousReply(rows).c_str(), out.json.c_str());
+
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, out.json));
+  TEST_ASSERT_EQUAL(1200, doc["meta"]["totalDatapoints"].as<int>());
+  TEST_ASSERT_EQUAL(599, doc["meta"]["realDurationSeconds"].as<int>());
+  JsonArray data = doc["data"].as<JsonArray>();
+  TEST_ASSERT_EQUAL(out.points, static_cast<int>(data.size()));
+  TEST_ASSERT_TRUE(out.points > 0 && out.points <= 199);
+  for (JsonObject p : data) {
+    TEST_ASSERT_TRUE(p["leftButton"].as<int>() == 0 || p["leftButton"].as<int>() == 1);
+    TEST_ASSERT_TRUE(p["temperature"].isNull() || p["temperature"].is<float>());
+    TEST_ASSERT_TRUE(p["batteryVoltage"].as<float>() > 20.0f);
+  }
+}
+
+void test_session_data_pauses_while_reading() {
+  // Without pauses the webserver task starved the idle task and the watchdog reset the device
+  std::vector<Row> rows = makeRows(1440, 5000);
+  Output out = run(rows);
+  int read = (out.points + 9) / 10;  // Lower bound: one pause per 10 rows read
+  TEST_ASSERT_TRUE(out.pauses >= read);
+  TEST_ASSERT_TRUE(out.pauses >= 40);
+}
+
+void test_session_data_empty_session() {
+  std::vector<Row> rows;
+  Output out = run(rows);
+  TEST_ASSERT_EQUAL(0, out.points);
+  TEST_ASSERT_EQUAL_STRING(previousReply(rows).c_str(), out.json.c_str());
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, out.json));
+  TEST_ASSERT_EQUAL(0, doc["data"].as<JsonArray>().size());
+  TEST_ASSERT_EQUAL(0, doc["meta"]["totalDatapoints"].as<int>());
+}
+
+void test_session_data_skips_unreadable_rows() {
+  std::vector<Row> rows = makeRows(30, 1000);
+  Output out = run(rows, 4);
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, out.json));
+  for (JsonObject p : doc["data"].as<JsonArray>()) {
+    TEST_ASSERT_NOT_EQUAL(rows[4].timestamp, p["timestamp"].as<long>());
+  }
+  TEST_ASSERT_EQUAL(out.points, static_cast<int>(doc["data"].as<JsonArray>().size()));
+}
+
+void runSessionDataTests() {
+  RUN_TEST(test_session_data_chart_plan);
+  RUN_TEST(test_session_data_same_json_as_before);
+  RUN_TEST(test_session_data_pauses_while_reading);
+  RUN_TEST(test_session_data_empty_session);
+  RUN_TEST(test_session_data_skips_unreadable_rows);
+}
