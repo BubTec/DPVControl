@@ -29,6 +29,7 @@
 #include "wifi_manager.h"
 #include "vesc_bridge.h"
 #include "vescBridgeLogic.h"
+#include "vescFault.h"
 #include "storage.h"
 #include "storageLogic.h"
 #include "webApiLogic.h"
@@ -346,7 +347,8 @@ String generateDataLoggerJson(int count, String timeRange = "recent") {
     json += "\"rightButton\":" + String(dataPoints[i].rightButton) + ",";
     json += "\"beeperEnabled\":" + String(dataPoints[i].beeperEnabled) + ",";
     json += "\"beeperActive\":" + String(dataPoints[i].beeperActive) + ",";
-    json += "\"totalUptime\":" + String(dataPoints[i].totalUptime);
+    json += "\"totalUptime\":" + String(dataPoints[i].totalUptime) + ",";
+    json += "\"vescFault\":" + String(dataPoints[i].vescFault);
     json += "}";
   }
   json += "]";
@@ -987,7 +989,8 @@ void streamSessionCsvData(WiFiClient client, String sessionFile) {
       "Total Uptime (s),Motor Temperature (degC),MOSFET Temperature (degC),Battery Voltage "
       "(V),Input Current (A),Motor Current (A),eRPM,Duty Cycle (%),Ambient Temperature "
       "(degC),Humidity (%),Battery Level (%),Leak Sensor Front,Leak Sensor Back,Leak Alarm "
-      "Persistent,LED Brightness (%),Left Button,Right Button,Beeper Enabled,Beeper Active\r\n");
+      "Persistent,LED Brightness (%),Left Button,Right Button,Beeper Enabled,Beeper Active,VESC "
+      "Fault Code\r\n");
 
   LogdataRow dataPoint;
   int exportedPoints = 0;
@@ -1034,7 +1037,8 @@ void streamSessionCsvData(WiFiClient client, String sessionFile) {
       csvRow += String(dataPoint.leftButton) + ",";
       csvRow += String(dataPoint.rightButton) + ",";
       csvRow += String(dataPoint.beeperEnabled) + ",";
-      csvRow += String(dataPoint.beeperActive) + "\r\n";
+      csvRow += String(dataPoint.beeperActive) + ",";
+      csvRow += String(dataPoint.vescFault) + "\r\n";
 
       // Send this row immediately
       client.print(csvRow);
@@ -1393,6 +1397,12 @@ void handleClient(WiFiClient client) {
 
     // Stability diagnostics
     json += ",\"vescLink\":\"" + String(vesclink::name(getVescLinkStatus())) + "\"";
+    uint8_t vescFault = getVescFault();
+    uint8_t vescLastFault = getVescLastFault();
+    json += ",\"vescFault\":" + String(vescFault);
+    json += ",\"vescFaultName\":\"" + String(vescfault::name(vescFault)) + "\"";
+    json += ",\"vescLastFault\":" + String(vescLastFault);
+    json += ",\"vescLastFaultName\":\"" + String(vescfault::name(vescLastFault)) + "\"";
     json += ",\"resetReason\":\"" + String(healthResetReasonName()) + "\"";
     json += ",\"unexpectedResets\":" + String(healthUnexpectedResetCount());
     json += ",\"freeHeap\":" + String(healthFreeHeap());

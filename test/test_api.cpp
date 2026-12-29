@@ -13,6 +13,7 @@
 #include "../src/auto_update.h"
 #include "../src/humidityLogic.h"
 #include "../src/vescLinkLogic.h"
+#include "../src/vescFault.h"
 #include "../src/healthLogic.h"
 #include <vector>
 #include <string>
@@ -132,6 +133,30 @@ void test_status_api_stability_fields() {
         known || strcmp(reason, health::resetReasonName(static_cast<health::ResetReason>(r))) == 0;
   }
   TEST_ASSERT_TRUE(known);
+}
+
+void test_status_api_vesc_fault_fields() {
+  handleApiStatus();
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, mockResponse));
+  const char* fields[][2] = {{"vescFault", "vescFaultName"}, {"vescLastFault", "vescLastFaultName"}};
+  for (auto& field : fields) {
+    TEST_ASSERT_TRUE(doc[field[0]].is<uint8_t>());
+    TEST_ASSERT_TRUE(doc[field[1]].is<const char*>());
+    TEST_ASSERT_EQUAL_STRING(vescfault::name(doc[field[0]].as<uint8_t>()),
+                             doc[field[1]].as<const char*>());
+  }
+}
+
+void test_vesc_fault_names() {
+  TEST_ASSERT_EQUAL_STRING("NONE", vescfault::name(0));
+  TEST_ASSERT_EQUAL_STRING("ABS_OVER_CURRENT", vescfault::name(4));
+  TEST_ASSERT_EQUAL_STRING("OVER_TEMP_FET", vescfault::name(5));
+  TEST_ASSERT_EQUAL_STRING("OVER_TEMP_MOTOR", vescfault::name(6));
+  TEST_ASSERT_EQUAL_STRING("PHASE_FILTER", vescfault::name(27));
+  TEST_ASSERT_EQUAL_STRING("THROTTLE_RANGE", vescfault::name(34));
+  TEST_ASSERT_EQUAL_STRING("UNKNOWN", vescfault::name(35));
+  TEST_ASSERT_EQUAL_STRING("UNKNOWN", vescfault::name(255));
 }
 
 void test_settings_humidity_values_rejected_outside_range() {
@@ -479,6 +504,8 @@ int main(int argc, char** argv) {
   RUN_TEST(test_status_api_storage_fields);
   RUN_TEST(test_status_api_humidity_warning_field);
   RUN_TEST(test_status_api_stability_fields);
+  RUN_TEST(test_status_api_vesc_fault_fields);
+  RUN_TEST(test_vesc_fault_names);
   RUN_TEST(test_settings_humidity_values_rejected_outside_range);
   RUN_TEST(test_api_responses_are_valid_json);
   RUN_TEST(test_api_leak_alarm_reset_all);

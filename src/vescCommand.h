@@ -19,8 +19,7 @@ inline Kind forTargetRpm(float rpm) {
   return rpm != 0.0f ? kRpm : kReleaseCurrent;
 }
 
-// Allow transient loop delays (warning at 30 ms). Checked before each UART command,
-// including the first one after a blocking telemetry read.
+// Allow transient loop delays (warning at 30 ms). Checked before each UART command.
 constexpr uint32_t kTargetTimeoutMs = 250;
 
 class TargetWatchdog {

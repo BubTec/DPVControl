@@ -11,6 +11,7 @@
 #include "turboLogic.h"
 #include "reverseLogic.h"
 #include "remoteControl.h"
+#include "vescFault.h"
 
 /**
 *
@@ -465,7 +466,18 @@ static bool checkVescLink() {
   return allowed;
 }
 
+// Only reported; the VESC itself releases the motor on a fault
+static void reportVescFault() {
+  static uint8_t reported = vescfault::kNone;
+  uint8_t fault = getVescFault();
+  if (fault != reported) {
+    logError(String("VESC fault: ") + vescfault::name(fault) + " (" + String(fault) + ")");
+    reported = fault;
+  }
+}
+
 void motorLoop() {
+  reportVescFault();
   remoteControlLoop();
   if (checkVescLink()) {
     preventOverload();  // Needs the input current from the VESC

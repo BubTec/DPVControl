@@ -9,8 +9,7 @@
  * VESC UART protocol, limited to what the scooter needs. Pure logic, unit tested natively.
  *
  * Frame: 0x02 <length> <payload> <crc16 high> <crc16 low> 0x03, numbers big endian. The first
- * payload byte is the command. Long frames (start byte 0x03, payload > 255 bytes) are never
- * requested and therefore skipped.
+ * payload byte is the command. The requests here only expect short frames.
  * Reference: comm/commands.c and datatypes.h of https://github.com/vedderb/bldc
  */
 namespace vescproto {
@@ -54,8 +53,10 @@ struct CommandFrame {
   size_t length;
 };
 
-inline CommandFrame makeFrame(const uint8_t* payload, uint8_t payloadLength) {
-  CommandFrame frame;
+template <size_t payloadLength>
+CommandFrame makeFrame(const uint8_t (&payload)[payloadLength]) {
+  static_assert(payloadLength > 0 && payloadLength <= 5, "Unsupported command size");
+  CommandFrame frame{};
   uint16_t crc = crc16(payload, payloadLength);
   size_t n = 0;
   frame.bytes[n++] = kStartByte;
@@ -73,7 +74,7 @@ inline CommandFrame makeInt32Frame(CommandId command, int32_t value) {
   uint32_t v = static_cast<uint32_t>(value);
   const uint8_t payload[5] = {command, static_cast<uint8_t>(v >> 24), static_cast<uint8_t>(v >> 16),
                               static_cast<uint8_t>(v >> 8), static_cast<uint8_t>(v)};
-  return makeFrame(payload, sizeof(payload));
+  return makeFrame(payload);
 }
 
 inline CommandFrame setRpmFrame(float erpm) {
@@ -86,7 +87,7 @@ inline CommandFrame setCurrentFrame(float ampere) {
 
 inline CommandFrame getValuesFrame() {
   const uint8_t payload[1] = {kGetValues};
-  return makeFrame(payload, sizeof(payload));
+  return makeFrame(payload);
 }
 
 inline int16_t readInt16(const uint8_t* p) {
@@ -175,7 +176,8 @@ private:
 };
 
 constexpr uint32_t kPollIntervalMs = 100;
-// Shorter than the interval: a late reply is dropped instead of answering the next request
+// Allow for UART transmission and 10 ms polling. Replies outside an open request are discarded.
+// The protocol has no request ID: a reply overlapping the next request cannot be distinguished.
 constexpr uint32_t kReplyTimeoutMs = 50;
 
 /**

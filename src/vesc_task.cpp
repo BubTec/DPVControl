@@ -6,6 +6,7 @@
 #include "battery.h"  // For updateBatteryLevel
 #include "settings.h"
 #include "vescCommand.h"
+#include "vescFault.h"
 #include "vescProtocol.h"
 
 // Above the webserver and datalogger (1) so web traffic cannot delay the speed commands.
@@ -20,6 +21,10 @@ static vesccmd::TargetWatchdog target;
 static vesclink::Monitor linkMonitor;
 static std::atomic<int> linkStatus(vesclink::kUnknown);
 static std::atomic<uint32_t> maxCommandGapMs(0);
+static std::atomic<uint8_t> currentFault(vescfault::kNone);
+static std::atomic<uint8_t> lastFault(vescfault::kNone);
+// Kept until the next log row: a fault can be much shorter than the logging interval
+static std::atomic<uint8_t> unloggedFault(vescfault::kNone);
 
 // Task handle
 TaskHandle_t vescTaskHandle = NULL;
@@ -75,6 +80,11 @@ static void onTelemetry(const VescData& data) {
     updateBatteryLevel(data.inpVoltage, data.avgInputCurrent);
   }
   publishData(data);
+  if (data.fault != vescfault::kNone) {
+    lastFault = data.fault;
+    unloggedFault = data.fault;
+  }
+  currentFault = data.fault;
 }
 
 // Never waits for the VESC: takes the bytes received since the last cycle and sends the next
@@ -83,13 +93,20 @@ static void pollTelemetry() {
   static vescproto::ValuesPoller poller;
   static VescData data;
 
+  const uint32_t now = millis();
+  if (poller.timedOut(now)) {
+    linkMonitor.onFailure();
+  }
+
+  // Process only the bytes already queued, so continuous input cannot delay motor commands.
   uint8_t buffer[64];
-  int available;
-  while ((available = Serial1.available()) > 0) {
+  int available = Serial1.available();
+  while (available > 0) {
     size_t wanted = min(static_cast<size_t>(available), sizeof(buffer));
     size_t received = Serial1.read(buffer, wanted);
     if (received == 0)
       break;
+    available -= static_cast<int>(received);
     for (size_t i = 0; i < received; i++) {
       if (poller.onByte(buffer[i], data)) {
         onTelemetry(data);
@@ -97,10 +114,6 @@ static void pollTelemetry() {
     }
   }
 
-  uint32_t now = millis();
-  if (poller.timedOut(now)) {
-    linkMonitor.onFailure();
-  }
   if (poller.requestDue(now)) {
     sendFrame(vescproto::getValuesFrame());
     poller.onRequestSent(now);
@@ -178,6 +191,23 @@ VescData getVescData() {
 
 vesclink::Status getVescLinkStatus() {
   return static_cast<vesclink::Status>(linkStatus.load());
+}
+
+uint8_t getVescFault() {
+  return currentFault.load();
+}
+
+uint8_t getVescLastFault() {
+  return lastFault.load();
+}
+
+uint8_t takeVescFaultForDatalog() {
+  return unloggedFault.exchange(vescfault::kNone);
+}
+
+void retryVescFaultForDatalog(uint8_t fault) {
+  uint8_t empty = vescfault::kNone;
+  unloggedFault.compare_exchange_strong(empty, fault);  // Keep any newer fault
 }
 
 uint32_t takeMaxVescCommandGapMs() {

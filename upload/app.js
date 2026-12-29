@@ -138,7 +138,7 @@ function exportToCSV(data, filename) {
     let csv = 'Total Uptime (s),Motor Temperature (degC),MOSFET Temperature (degC),Battery Voltage (V),' +
         'Input Current (A),Motor Current (A),eRPM,Duty Cycle (%),Ambient Temperature (degC),Humidity (%),' +
         'Battery Level (%),Leak Sensor Front,Leak Sensor Back,Leak Alarm Persistent,LED Brightness (%),' +
-        'Left Button,Right Button,Beeper Enabled,Beeper Active\r\n';
+        'Left Button,Right Button,Beeper Enabled,Beeper Active,VESC Fault Code\r\n';
 
     data.forEach(item => {
         csv += [
@@ -160,7 +160,8 @@ function exportToCSV(data, filename) {
             item.leftButton ? 1 : 0,
             item.rightButton ? 1 : 0,
             item.beeperEnabled ? 1 : 0,
-            item.beeperActive ? 1 : 0
+            item.beeperActive ? 1 : 0,
+            item.vescFault || 0
         ].join(',') + '\r\n';
     });
 
@@ -185,7 +186,8 @@ const chartSeries = [
     { label: 'Leak Sensor Front', color: '255, 69, 0', axis: 'boolean', width: 4, value: d => d.leakSensorFront ? 1 : 0 },
     { label: 'Leak Sensor Back', color: '255, 140, 0', axis: 'boolean', width: 4, value: d => d.leakSensorBack ? 1 : 0 },
     { label: 'Leak Alarm Persistent', color: '178, 34, 34', axis: 'boolean', width: 5, value: d => d.leakAlarmPersistent ? 1 : 0 },
-    { label: 'LED Brightness (%)', color: '255, 255, 0', axis: 'percent', width: 3, stepped: true, value: d => d.ledBrightness || 0 }
+    { label: 'LED Brightness (%)', color: '255, 255, 0', axis: 'percent', width: 3, stepped: true, value: d => d.ledBrightness || 0 },
+    { label: 'VESC Fault', color: '255, 0, 0', axis: 'boolean', width: 4, value: d => d.vescFault ? 1 : 0 }
 ];
 
 function formatAxisTime(value) {
@@ -365,6 +367,14 @@ function renderStatus(data) {
     setText('rpm', (data.erpm || 0) + ' eRPM');
     // The VESC reports the duty cycle as a fraction (0..1)
     setText('dutyCycle', fixed((data.dutyCycle || 0) * 100, 1, ' %'));
+    // The latest fault stays visible after it is gone, until the next restart
+    const faultAvailable = data.vescLink === 'ok' || data.vescLink === 'noBattery';
+    const lastFault = data.vescLastFault
+        ? ', last: ' + data.vescLastFaultName + ' (' + data.vescLastFault + ')' : '';
+    const faultText = faultAvailable && data.vescFault
+        ? data.vescFaultName + ' (' + data.vescFault + ')'
+        : (faultAvailable ? 'OK' : 'Unavailable') + lastFault;
+    setStatusClass('vescFault', faultText, faultAvailable && !!data.vescFault);
     setText('batteryLevel', (data.batteryLevel || 0) + ' %');
 
     // Current wet state and stored (persistent) alarm are shown separately
@@ -427,6 +437,9 @@ function renderAlerts(data) {
                 .filter(Boolean).join(' and ') + '!']);
     } else if (data.leakAlarmFrontPersistent === true || data.leakAlarmBackPersistent === true) {
         alerts.push(['alarm', 'Stored leak alarm – check the housing, then reset it on the Status tab.']);
+    }
+    if (data.vescFault && (data.vescLink === 'ok' || data.vescLink === 'noBattery')) {
+        alerts.push(['alarm', 'VESC fault: ' + data.vescFaultName + ' (' + data.vescFault + ')']);
     }
     if (data.humidityWarning === true) {
         alerts.push(['warn', 'High humidity in the tail.']);

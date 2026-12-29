@@ -408,10 +408,76 @@ class Ride:
         self.eng.levers(right=False)
         self.eng.sleep(1.5)
 
+    def vesc_fault(self):
+        """Fault shorter than the logging interval: reported by log, API and session data."""
+        mark = self.eng.mark()
+        self.eng.vesc.fault = 5
+        self._check_line("VESC fault logged", r"VESC fault: OVER_TEMP_FET \(5\)", mark)
+        status, data = self.http.json("GET", "/api/status")
+        self.report.check(
+            "API active VESC fault",
+            status == 200 and isinstance(data, dict) and data.get("vescFault") == 5,
+            self.eng.guest_s(),
+            str(status),
+        )
+        self.eng.vesc.fault = 0
+        self._check_line("VESC fault cleared", r"VESC fault: NONE \(0\)", mark)
+        self.eng.sleep(6.0)  # Next log row (every 5 s)
+        status, data = self.http.json("GET", "/api/status")
+        self.report.check(
+            "API VESC fault",
+            status == 200
+            and isinstance(data, dict)
+            and data.get("vescFault") == 0
+            and data.get("vescLastFault") == 5
+            and data.get("vescLastFaultName") == "OVER_TEMP_FET",
+            self.eng.guest_s(),
+            str(status),
+        )
+        status, rows = self.http.json("GET", "/api/data?count=100")
+        self.report.check(
+            "VESC fault in data points",
+            status == 200
+            and isinstance(rows, list)
+            and any(r.get("vescFault") == 5 for r in rows),
+            self.eng.guest_s(),
+            str(status),
+        )
+        status, sessions = self.http.json("GET", "/api/sessions")
+        current = (
+            next((s for s in sessions if s.get("isCurrent")), None)
+            if status == 200 and isinstance(sessions, list)
+            else None
+        )
+        if not self.report.check(
+            "current session for VESC fault", current is not None, self.eng.guest_s()
+        ):
+            return
+        path = "/api/sessions/" + current["filename"]
+        status, session = self.http.json("GET", path + "/data")
+        self.report.check(
+            "VESC fault in session data",
+            status == 200
+            and isinstance(session, dict)
+            and any(r.get("vescFault") == 5 for r in session.get("data", [])),
+            self.eng.guest_s(),
+            str(status),
+        )
+        status, payload = self.http.call("GET", path + "/csv")
+        rows = csv.DictReader(payload.decode().splitlines()) if status == 200 else []
+        self.report.check(
+            "VESC fault in session CSV",
+            any(row.get("VESC Fault Code") == "5" for row in rows),
+            self.eng.guest_s(),
+            str(status),
+        )
+
     def vesc_noise(self):
         """Garbage bytes in front of every VESC reply: the telemetry must keep working."""
         mark = self.eng.mark()
-        self.eng.vesc.noise_bytes = 40  # Fits the 128 byte UART FIFO together with the reply
+        self.eng.vesc.noise_bytes = (
+            40  # Fits the 128 byte UART FIFO together with the reply
+        )
         self.drive(4.0)
         self.eng.vesc.noise_bytes = 0
         lost = self.eng.find(r"VESC link: lost", mark)
@@ -584,6 +650,7 @@ def stress(eng, http, report, rng, minutes):
         ("leak", ride.leak_and_reset),
         ("jam", ride.jam),
         ("vesc_noise", ride.vesc_noise),
+        ("vesc_fault", ride.vesc_fault),
     ]
     counts = {}
     round_no = 0
@@ -774,6 +841,7 @@ def main():
             ride.lamp()
             ride.drive(4.0)
             ride.vesc_noise()
+            ride.vesc_fault()
             ride.ensure_awake()
             ride.api_tour()
             eng.sleep(args.minutes * 60)

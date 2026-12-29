@@ -32,7 +32,10 @@ struct LogdataRow {
   float dutyCycle;
   float temperature;
   float humidity;
-  int batteryLevel;
+  // Both share the 32 bits of the former int batteryLevel, so the row size stays the same and
+  // older session files remain readable (their upper half is 0 = no fault).
+  int16_t batteryLevel;
+  int16_t vescFault;        // Latest VESC fault code since the previous row (0=none)
   int leakSensorFront;      // Front leak sensor state (0=OK, 1=LEAK)
   int leakSensorBack;       // Back leak sensor state (0=OK, 1=LEAK)
   int leakAlarmPersistent;  // Persistent leak alarm flag (survives reboots)
@@ -43,6 +46,8 @@ struct LogdataRow {
   int beeperActive;         // Beeper currently beeping (0=silent, 1=active)
   unsigned long totalUptime;
 };
+static_assert(sizeof(LogdataRow) == 80, "Session files are stored with this row size");
+static_assert(offsetof(LogdataRow, vescFault) == 42, "Fault code takes the old battery upper half");
 
 // Latest DHT22 reading. Only the datalogger task reads the sensor (every 30 s), everybody else
 // uses this copy so two tasks never talk to the DHT22 at the same time.

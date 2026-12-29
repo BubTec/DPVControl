@@ -6,7 +6,7 @@ info:
     Every unknown /api/ path (or a path with an unsupported method) answers
     404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
     captive portal at http://4.3.2.1/.
-  version: 1.13.0
+  version: 1.14.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -167,6 +167,28 @@ paths:
                       unknown = no reply yet after boot, noBattery = VESC answers but reports no
                       battery voltage (USB power only), lost = no valid reply for 2 s.
                     example: ok
+                  vescFault:
+                    type: integer
+                    minimum: 0
+                    maximum: 255
+                    description: |
+                      Fault code currently reported by the VESC, 0 = none (mc_fault_code in datatypes.h
+                      of the VESC firmware). Keeps its last value while vescLink is "lost".
+                    example: 0
+                  vescFaultName:
+                    type: string
+                    description: Name of vescFault without the prefix FAULT_CODE_, "UNKNOWN" for codes the firmware does not know
+                    example: NONE
+                  vescLastFault:
+                    type: integer
+                    minimum: 0
+                    maximum: 255
+                    description: Latest VESC fault code since the device started, 0 = none
+                    example: 5
+                  vescLastFaultName:
+                    type: string
+                    description: Name of vescLastFault
+                    example: OVER_TEMP_FET
                   resetReason:
                     type: string
                     enum: [unknown, powerOn, external, software, panic, interruptWatchdog, taskWatchdog, otherWatchdog, deepSleep, brownout, sdio]
@@ -249,6 +271,10 @@ paths:
                 storageUsedBytes: 245760
                 batteryLevelKnown: true
                 vescLink: ok
+                vescFault: 0
+                vescFaultName: NONE
+                vescLastFault: 5
+                vescLastFaultName: OVER_TEMP_FET
                 resetReason: powerOn
                 unexpectedResets: 0
                 freeHeap: 182344
@@ -307,6 +333,7 @@ paths:
                   rightButton: 0
                   beeperEnabled: 1
                   totalUptime: 5649
+                  vescFault: 0
 
   /api/settings:
     get:
@@ -613,9 +640,9 @@ paths:
               schema:
                 type: string
               example: |
-                Total Uptime (s),Motor Temperature (degC),MOSFET Temperature (degC),Battery Voltage (V),Input Current (A),Motor Current (A),eRPM,Duty Cycle (%),Ambient Temperature (degC),Humidity (%),Battery Level (%),Leak Sensor Front,Leak Sensor Back,Leak Alarm Persistent,LED Brightness (%),Left Button,Right Button,Beeper Enabled,Beeper Active
-                71187.0,21.7,16.3,49.38334,0.00,0.00,0.00,0.0,,,61,0,0,0,0,0,0,1,0
-                71207.0,21.2,18.0,49.38002,1.52,6.22,4087.00,32.0,15.6,49.0,61,0,0,0,0,0,1,1,0
+                Total Uptime (s),Motor Temperature (degC),MOSFET Temperature (degC),Battery Voltage (V),Input Current (A),Motor Current (A),eRPM,Duty Cycle (%),Ambient Temperature (degC),Humidity (%),Battery Level (%),Leak Sensor Front,Leak Sensor Back,Leak Alarm Persistent,LED Brightness (%),Left Button,Right Button,Beeper Enabled,Beeper Active,VESC Fault Code
+                71187.0,21.7,16.3,49.38334,0.00,0.00,0.00,0.0,,,61,0,0,0,0,0,0,1,0,0
+                71207.0,21.2,18.0,49.38002,1.52,6.22,4087.00,32.0,15.6,49.0,61,0,0,0,0,0,1,1,0,0
         '404':
           description: Session file not found (not yet written or deleted)
           content:
@@ -1161,6 +1188,12 @@ components:
           type: integer
           description: Total uptime in seconds at time of measurement
           example: 5649
+        vescFault:
+          type: integer
+          minimum: 0
+          maximum: 255
+          description: Latest VESC fault code since the previous data point (0 = none), also 0 in sessions of older firmware
+          example: 0
 
     DeviceSettings:
       type: object

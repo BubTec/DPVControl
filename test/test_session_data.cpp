@@ -22,7 +22,8 @@ struct Row {
   float dutyCycle;
   float temperature;
   float humidity;
-  int batteryLevel;
+  int16_t batteryLevel;
+  int16_t vescFault;
   int leakSensorFront;
   int leakSensorBack;
   int leakAlarmPersistent;
@@ -49,6 +50,7 @@ std::vector<Row> makeRows(int count, long intervalMs) {
     r.temperature = i % 7 == 0 ? NAN : 21.0f;  // Some failed DHT22 readings
     r.humidity = 45.0f;
     r.batteryLevel = 80;
+    r.vescFault = i == 0 ? 5 : 0;
     r.ledBrightness = 70;
     r.leftButton = i % 2;
     r.beeperEnabled = 1;
@@ -147,6 +149,24 @@ void test_session_data_same_json_as_before() {
   }
 }
 
+void test_session_data_vesc_fault() {
+  std::vector<Row> rows = makeRows(20, 5000);
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, run(rows).json));
+  TEST_ASSERT_TRUE(doc["data"][0]["vescFault"].is<int>());
+  TEST_ASSERT_EQUAL(5, doc["data"][0]["vescFault"].as<int>());
+  TEST_ASSERT_EQUAL(0, doc["data"][1]["vescFault"].as<int>());
+}
+
+void test_session_data_reads_rows_of_older_firmware() {
+  // batteryLevel was a 32 bit int before the fault code moved into its upper half
+  const int32_t oldLevel = 85;
+  Row row = {};
+  memcpy(&row.batteryLevel, &oldLevel, sizeof(oldLevel));
+  TEST_ASSERT_EQUAL(85, row.batteryLevel);
+  TEST_ASSERT_EQUAL(0, row.vescFault);
+}
+
 void test_session_data_pauses_while_reading() {
   // Without pauses the webserver task starved the idle task and the watchdog reset the device
   std::vector<Row> rows = makeRows(1440, 5000);
@@ -181,6 +201,8 @@ void test_session_data_skips_unreadable_rows() {
 void runSessionDataTests() {
   RUN_TEST(test_session_data_chart_plan);
   RUN_TEST(test_session_data_same_json_as_before);
+  RUN_TEST(test_session_data_vesc_fault);
+  RUN_TEST(test_session_data_reads_rows_of_older_firmware);
   RUN_TEST(test_session_data_pauses_while_reading);
   RUN_TEST(test_session_data_empty_session);
   RUN_TEST(test_session_data_skips_unreadable_rows);

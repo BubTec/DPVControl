@@ -660,6 +660,7 @@ LogdataRow createOptimizedDatapoint(unsigned long currentTime) {
     dp.avgMotorCurrent = vescData.avgMotorCurrent;
     dp.erpm = vescData.rpm;
     dp.dutyCycle = vescData.dutyCycleNow;
+    dp.vescFault = takeVescFaultForDatalog();
   } else {
     // Fallback values if no motor
     dp.tempMotor = 25.0;
@@ -668,6 +669,7 @@ LogdataRow createOptimizedDatapoint(unsigned long currentTime) {
     dp.avgMotorCurrent = 0.0;
     dp.erpm = 0.0;
     dp.dutyCycle = 0.0;
+    dp.vescFault = 0;
   }
 
   // Check if we need to update slow-changing data (30s interval)
@@ -1322,6 +1324,8 @@ bool shouldSaveDatapoint(const LogdataRow& newData, const LogdataRow& lastData) 
   // Check discrete values
   if (newData.batteryLevel != lastData.batteryLevel)
     return true;
+  if (newData.vescFault != lastData.vescFault)
+    return true;
   if (newData.leakSensorFront != lastData.leakSensorFront)
     return true;
   if (newData.leakSensorBack != lastData.leakSensorBack)
@@ -1395,6 +1399,7 @@ LogdataRow* interpolateData(const LogdataRow* rawData, int rawCount, int targetC
         interpolatedData[i].temperature = before.temperature;
         interpolatedData[i].humidity = before.humidity;
         interpolatedData[i].batteryLevel = before.batteryLevel;
+        interpolatedData[i].vescFault = before.vescFault;
         interpolatedData[i].leakSensorFront = before.leakSensorFront;
         interpolatedData[i].leakSensorBack = before.leakSensorBack;
         interpolatedData[i].leakAlarmPersistent = before.leakAlarmPersistent;
@@ -1412,6 +1417,7 @@ LogdataRow* interpolateData(const LogdataRow* rawData, int rawCount, int targetC
         interpolatedData[i].temperature = after.temperature;
         interpolatedData[i].humidity = after.humidity;
         interpolatedData[i].batteryLevel = after.batteryLevel;
+        interpolatedData[i].vescFault = after.vescFault;
         interpolatedData[i].leakSensorFront = after.leakSensorFront;
         interpolatedData[i].leakSensorBack = after.leakSensorBack;
         interpolatedData[i].leakAlarmPersistent = after.leakAlarmPersistent;
@@ -1447,8 +1453,11 @@ void appendToTripLogCompressed(const LogdataRow& datapoint) {
   }
 
   // Compare the next rows with the last row that actually reached the flash
-  if (!appendToTripLog(datapoint))
+  if (!appendToTripLog(datapoint)) {
+    if (datapoint.vescFault != 0)
+      retryVescFaultForDatalog(datapoint.vescFault);
     return;
+  }
   lastSavedData = datapoint;
   hasLastSavedData = true;
 

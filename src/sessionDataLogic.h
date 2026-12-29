@@ -71,6 +71,7 @@ void fillPoint(JsonObject point, const Row& row) {
   point["beeperEnabled"] = row.beeperEnabled;
   point["beeperActive"] = row.beeperActive;
   point["totalUptime"] = row.totalUptime;
+  point["vescFault"] = row.vescFault;
 }
 
 /**
