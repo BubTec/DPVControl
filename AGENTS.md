@@ -120,6 +120,14 @@ heap/stack/crash checks.
 - Manual testing: `-Interactive` serves a live panel on http://localhost:8190 (levers, patterns, leak,
   VESC model, LED bar, log) and the scooter web UI on http://localhost:8180. Run it in the background.
 
+## Android app coordination
+
+- When code changes require corresponding changes in the Android app, inform the user and describe
+  the affected app behavior or integration.
+- Only when creating a new release, provide a handoff prompt for the Android app agent covering the
+  required app changes. Base it on the relevant changes since the previous release; do not claim
+  app changes are required without evidence.
+
 ## REST API
 
 - The API is documented in `api-specification.yaml`. When API behaviour changes (any `/api/...` handler in `src/`):
