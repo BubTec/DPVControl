@@ -140,7 +140,7 @@ heap/stack/crash checks.
 ## Web UI (`upload/`)
 
 - Files in `upload/` are converted to C++ headers in `src/generated/` by `embed_webfiles.py`.
-  Every `esp32dev` and `wokwi` build runs it automatically via `extra_script.py`; never edit `src/generated/`.
+  Every `esp32dev`, `wokwi` and `qemu*` build runs it automatically via `extra_script.py`; never edit `src/generated/`.
 - Do not edit `upload/version.txt` manually; CI increments it on release branches.
 
 ## Logging
