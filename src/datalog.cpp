@@ -24,14 +24,21 @@ extern int rightButtonState;  // From button.cpp
 // Session management
 String currentSessionFile = "";
 const String SESSION_DIR = "/datalog";
-int currentSessionSplit = 0;              // Current split number (0 = no split, 1+ = split parts)
-const size_t MAX_SESSION_SIZE = 1048576;  // 1MB max per session file to prevent memory issues
+int currentSessionSplit = 0;  // Current split number (0 = no split, 1+ = split parts)
 
 /**
  * Generate a unique filename for a new session using sequential numbering
  * If splitPart > 0, creates a split session like "session_0001-02.bin"
  */
 String generateSessionFilename(int splitPart) {
+  // A split continues the current session number
+  int currentNumber = storage::sessionNumber(currentSessionFile.c_str());
+  if (splitPart > 0 && currentNumber > 0) {
+    char name[40];
+    snprintf(name, sizeof(name), "/session_%04d-%02d.bin", currentNumber, splitPart);
+    return SESSION_DIR + name;
+  }
+
   // Find the highest existing session number
   int maxSessionNumber = 0;
 
@@ -103,8 +110,8 @@ void createNewSession(bool forceNewSession) {
     }
   }
 
-  if (forceNewSession) {
-    // Create completely new session (ESP32 restart)
+  if (forceNewSession || currentSessionSplit >= storage::kMaxSessionSplit) {
+    // Create completely new session (ESP32 restart, or no split number left)
     currentSessionSplit = 0;
     currentSessionFile = generateSessionFilename();
     String msg = "Created new session: " + currentSessionFile;
@@ -743,23 +750,6 @@ void saveDatapoint(LogdataRow datapoint, File& file) {
 }
 
 /**
- * Initialize trip log file for append-only logging
- */
-void initializeTripLog() {
-  FlashWriteGuard guard;
-  log("Initializing trip log file...");
-
-  // Test if we can create/access the trip log file
-  File testFile = LittleFS.open("/trip_log.bin", "a");
-  if (testFile) {
-    testFile.close();
-    log("Trip log file ready for append-only logging");
-  } else {
-    log("Failed to access trip log file");
-  }
-}
-
-/**
  * Log current storage statistics
  */
 void logStorageStats() {
@@ -776,137 +766,44 @@ void logStorageStats() {
   String storageMsg = "Storage: " + String(freeBytes / 1024) + "KB free / " +
                       String(totalBytes / 1024) + "KB total (" + String(percentFree) + "% free)";
   log(storageMsg.c_str());
+}
 
-  if (LittleFS.exists("/trip_log.bin")) {
-    File tripFile = LittleFS.open("/trip_log.bin", "r");
-    if (tripFile) {
-      size_t fileSize = tripFile.size();
-      int datapoints = fileSize / sizeof(LogdataRow);
-      tripFile.close();
+// Duration of session writes (open, append, close), reported every kWriteStatsEvery writes
+static const uint32_t kWriteStatsEvery = 60;
+static uint32_t writeTimeSumUs = 0;
+static uint32_t writeTimeMaxUs = 0;
+static uint32_t writeTimeCount = 0;
 
-      String tripMsg = "Trip log: " + String(fileSize / 1024) + "KB, " + String(datapoints) +
-                       " datapoints (" + String((datapoints * 5) / 60) + " min)";
-      log(tripMsg.c_str());
-    }
-  }
+static void recordWriteTime(uint32_t elapsedUs) {
+  writeTimeSumUs += elapsedUs;
+  if (elapsedUs > writeTimeMaxUs)
+    writeTimeMaxUs = elapsedUs;
+  writeTimeCount++;
+  if (writeTimeCount < kWriteStatsEvery)
+    return;
+
+  String msg = "Session log: " + currentSessionFile + ", " + String(writeTimeCount) +
+               " writes, avg " + String(writeTimeSumUs / writeTimeCount / 1000.0f, 1) +
+               " ms, max " + String(writeTimeMaxUs / 1000.0f, 1) + " ms";
+  log(msg.c_str());
+  writeTimeSumUs = 0;
+  writeTimeMaxUs = 0;
+  writeTimeCount = 0;
 }
 
 /**
- * Check available storage space and clean up if necessary
+ * Append a datapoint to the current session part. Returns true if the row was written.
  */
-void checkAndCleanupStorage() {
-  size_t totalBytes = LittleFS.totalBytes();
-  size_t usedBytes = LittleFS.usedBytes();
-  size_t freeBytes = totalBytes - usedBytes;
-
-  // Keep at least 15% of total space free (minimum 100KB)
-  size_t minFreeSpace =
-      max(totalBytes / 7, static_cast<size_t>(102400));  // Changed from 10% to ~15%
-
-  if (freeBytes < minFreeSpace) {
-    log("Storage space running low, starting cleanup...");
-    logStorageStats();
-
-    // Check trip log file size
-    if (LittleFS.exists("/trip_log.bin")) {
-      File tripFile = LittleFS.open("/trip_log.bin", "r");
-      if (tripFile) {
-        size_t fileSize = tripFile.size();
-        int totalDatapoints = fileSize / sizeof(LogdataRow);
-        tripFile.close();
-
-        if (totalDatapoints > 50000) {  // Keep last 50000 datapoints (about 3+ days at 5s interval)
-          log("Trimming trip log to preserve storage space...");
-
-          // Read last datapoints in chunks to avoid memory issues
-          const int keepDatapoints = 40000;  // Keep 40000 points for safety margin (~2.3 days)
-          const int chunkSize = 1000;        // Process in 1000-point chunks
-
-          File writeFile = LittleFS.open("/trip_log_temp.bin", "w");
-          if (writeFile) {
-            File readFile = LittleFS.open("/trip_log.bin", "r");
-            if (readFile) {
-              // Start from the position of the last keepDatapoints
-              size_t startPos = (totalDatapoints - keepDatapoints) * sizeof(LogdataRow);
-              readFile.seek(startPos);
-
-              // Copy data in chunks
-              LogdataRow* chunkBuffer =
-                  static_cast<LogdataRow*>(malloc(chunkSize * sizeof(LogdataRow)));
-              if (chunkBuffer) {
-                for (int chunk = 0; chunk < keepDatapoints; chunk += chunkSize) {
-                  int pointsInChunk = min(chunkSize, keepDatapoints - chunk);
-                  size_t bytesRead = readFile.read(reinterpret_cast<uint8_t*>(chunkBuffer),
-                                                   pointsInChunk * sizeof(LogdataRow));
-
-                  if (bytesRead == pointsInChunk * sizeof(LogdataRow)) {
-                    writeFile.write(reinterpret_cast<uint8_t*>(chunkBuffer), bytesRead);
-                  } else {
-                    log("Error during chunked read in cleanup");
-                    break;
-                  }
-                }
-                free(chunkBuffer);
-
-                readFile.close();
-                writeFile.close();
-
-                // Replace original file with trimmed version
-                LittleFS.remove("/trip_log.bin");
-                LittleFS.rename("/trip_log_temp.bin", "/trip_log.bin");
-
-                String cleanupMsg = "Trip log trimmed from " + String(totalDatapoints) + " to " +
-                                    String(keepDatapoints) + " datapoints";
-                log(cleanupMsg.c_str());
-              } else {
-                log("Failed to allocate chunk buffer for cleanup");
-                readFile.close();
-                writeFile.close();
-                LittleFS.remove("/trip_log_temp.bin");
-              }
-            } else {
-              writeFile.close();
-              LittleFS.remove("/trip_log_temp.bin");
-              log("Failed to read original trip log during cleanup");
-            }
-          } else {
-            log("Failed to create temporary file for cleanup");
-          }
-        }
-      }
-    }
-
-    // Clean up other old files if they exist
-    if (LittleFS.exists("/recent_light.bin")) {
-      LittleFS.remove("/recent_light.bin");
-      log("Removed old recent_light.bin file");
-    }
-
-    // Check final free space
-    size_t finalFreeBytes = LittleFS.totalBytes() - LittleFS.usedBytes();
-    String finalMsg = "Cleanup completed. Free space: " + String(finalFreeBytes) + " bytes";
-    log(finalMsg.c_str());
-  }
-}
-
-/**
- * Append datapoint directly to trip log file (bombproof persistence)
- */
-void appendToTripLog(LogdataRow datapoint) {
+bool appendToTripLog(const LogdataRow& datapoint) {
   FlashWriteGuard guard;
-  // Check storage space every 1000 writes (more efficient)
-  static int writeCounter = 0;
-  writeCounter++;
-  if (writeCounter % 1000 == 0) {
-    checkAndCleanupStorage();
-  }
 
   // Log storage stats every 5000 writes (every ~7 hours at 5s interval)
+  static int writeCounter = 0;
+  writeCounter++;
   if (writeCounter % 5000 == 0) {
     logStorageStats();
   }
 
-  // Open current session file for each write to ensure data is saved immediately
   if (currentSessionFile == "") {
     log("No current session file - creating new session");
     createNewSession();
@@ -917,71 +814,55 @@ void appendToTripLog(LogdataRow datapoint) {
     sessionLogWriteOk = false;
     log("WARNING: Skipping trip log write due to insufficient LittleFS space or unavailable FS");
     vTaskDelay(10 / portTICK_PERIOD_MS);
-    return;
+    return false;
   }
 
-  // Check if current session file is getting too large
+  // Continue in a new part when the current one is full, so older parts can be rotated out
   if (LittleFS.exists(currentSessionFile)) {
     File sizeCheck = LittleFS.open(currentSessionFile, "r");
     if (sizeCheck) {
       size_t fileSize = sizeCheck.size();
       sizeCheck.close();
 
-      if (fileSize > MAX_SESSION_SIZE) {
+      if (storage::sessionPartFull(fileSize, sizeof(LogdataRow))) {
         String splitMsg =
-            "Session file exceeded " + String(MAX_SESSION_SIZE / 1024) + "KB, creating split";
+            "Session part full (" + String(fileSize / 1024) + "KB), starting next part";
         log(splitMsg.c_str());
-        createNewSession(false);  // Create split, not new session
+        createNewSession(false);
       }
     }
-  }
-
-  // Log session file status periodically
-  static int sessionWriteCount = 0;
-  sessionWriteCount++;
-  if (sessionWriteCount % 60 == 0) {  // Every 5 minutes at 5s intervals
-    String sessionMsg = "Session file: " + currentSessionFile +
-                        ", writes: " + String(sessionWriteCount) +
-                        ", age: " + String(millis() / 1000) + "s" +
-                        (currentSessionSplit > 0 ? ", split: " + String(currentSessionSplit) : "");
-    log(sessionMsg.c_str());
   }
 
   // Add small delay to prevent file descriptor exhaustion
   vTaskDelay(2 / portTICK_PERIOD_MS);
 
+  uint32_t startUs = micros();
   File tripFile = LittleFS.open(currentSessionFile, "a");
-  if (tripFile) {
-    size_t written =
-        tripFile.write(reinterpret_cast<const uint8_t*>(&datapoint), sizeof(LogdataRow));
-    tripFile.flush();  // Immediate write to flash
-    tripFile.close();  // Close immediately to ensure data is saved
-
-    // Small delay after closing to ensure proper cleanup
-    vTaskDelay(2 / portTICK_PERIOD_MS);
-
-    sessionLogWriteOk = (written == sizeof(LogdataRow));
-    if (written == sizeof(LogdataRow)) {
-      // Success - minimal logging to avoid stack issues
-      static int writeCount = 0;
-      writeCount++;
-      if (writeCount % 10 == 0) {
-        String writeMsg = "Session log writes: " + String(writeCount) + " to " + currentSessionFile;
-        log(writeMsg.c_str());
-      }
-    } else {
-      String errorMsg = "Failed to write to session log: " + currentSessionFile +
-                        " (wanted: " + String(sizeof(LogdataRow)) + ", wrote: " + String(written) +
-                        ")";
-      log(errorMsg.c_str());
-    }
-  } else {
+  if (!tripFile) {
     sessionLogWriteOk = false;
     String errorMsg = "Failed to open session log for writing: " + currentSessionFile;
     log(errorMsg.c_str());
     // Add longer delay when file opening fails to prevent rapid retries
     vTaskDelay(50 / portTICK_PERIOD_MS);
+    return false;
   }
+  size_t written = tripFile.write(reinterpret_cast<const uint8_t*>(&datapoint), sizeof(LogdataRow));
+  tripFile.flush();  // Immediate write to flash
+  tripFile.close();  // Close immediately to ensure data is saved
+  recordWriteTime(micros() - startUs);
+
+  // Small delay after closing to ensure proper cleanup
+  vTaskDelay(2 / portTICK_PERIOD_MS);
+
+  bool ok = written == sizeof(LogdataRow);
+  sessionLogWriteOk = ok;
+  if (!ok) {
+    String errorMsg = "Failed to write to session log: " + currentSessionFile +
+                      " (wanted: " + String(sizeof(LogdataRow)) + ", wrote: " + String(written) +
+                      ")";
+    log(errorMsg.c_str());
+  }
+  return ok;
 }
 
 /**
@@ -997,59 +878,6 @@ void addToRecentData(const LogdataRow& datapoint) {
 
   // Use delta compression for persistent storage
   appendToTripLogCompressed(datapoint);
-}
-
-/**
- * Load recent data from trip log file to populate RAM buffer
- */
-void loadRecentDataFromTripLog() {
-  log("Loading recent data from trip log...");
-
-  if (!LittleFS.exists("/trip_log.bin")) {
-    log("No trip log file found, starting fresh");
-    return;
-  }
-
-  File readFile = LittleFS.open("/trip_log.bin", "r");
-  if (!readFile) {
-    log("Failed to open trip log for reading");
-    return;
-  }
-
-  // Get file size and calculate number of datapoints
-  size_t fileSize = readFile.size();
-  int totalDatapoints = fileSize / sizeof(LogdataRow);
-
-  if (totalDatapoints == 0) {
-    log("Trip log is empty");
-    readFile.close();
-    return;
-  }
-
-  // Load last MAX_RECENT_POINTS into RAM buffer
-  int pointsToLoad = totalDatapoints > MAX_RECENT_POINTS ? MAX_RECENT_POINTS : totalDatapoints;
-  int startOffset = (totalDatapoints - pointsToLoad) * sizeof(LogdataRow);
-
-  readFile.seek(startOffset);
-
-  for (int i = 0; i < pointsToLoad; i++) {
-    if (readFile.read(reinterpret_cast<uint8_t*>(&recentData[i]), sizeof(LogdataRow)) ==
-        sizeof(LogdataRow)) {
-      // Successfully loaded
-    } else {
-      log("Error reading trip log data");
-      break;
-    }
-  }
-
-  totalRecentPoints = pointsToLoad;
-  recentIndex = pointsToLoad % MAX_RECENT_POINTS;
-
-  readFile.close();
-
-  String loadMsg = "Loaded " + String(pointsToLoad) +
-                   " datapoints from trip log (total: " + String(totalDatapoints) + ")";
-  log(loadMsg.c_str());
 }
 
 /**
@@ -1286,13 +1114,12 @@ void dataloggerTask(void* pvParameters) {
   } else {
     log("LittleFS initialized successfully");
     storageRemoveLegacyWebFiles();
+    storageRemoveLegacyDataFiles();
   }
 
   // Load persisted data
   log("Loading persisted data...");
   loadTotalUptime();
-  loadRecentDataFromTripLog();
-  initializeTripLog();
   log("Persisted data loaded");
 
   String statusMsg =
@@ -1600,8 +1427,9 @@ void appendToTripLogCompressed(const LogdataRow& datapoint) {
     return;
   }
 
-  // Save this datapoint and update last saved data
-  appendToTripLog(datapoint);
+  // Compare the next rows with the last row that actually reached the flash
+  if (!appendToTripLog(datapoint))
+    return;
   lastSavedData = datapoint;
   hasLastSavedData = true;
 

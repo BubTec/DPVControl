@@ -28,6 +28,7 @@
 #include "vesc_bridge.h"
 #include "vescBridgeLogic.h"
 #include "storage.h"
+#include "storageLogic.h"
 #include "webApiLogic.h"
 #include "envLogic.h"
 #include "leakAlarmLogic.h"
@@ -125,10 +126,11 @@ String generateSessionListJson() {
   }
 
   // Sort sessions with current session first, then newest first
-  // First, sort by filename (newest first for 4-digit numbering)
+  // First, sort newest first (session number, then split part)
   for (int i = 0; i < count - 1; i++) {
     for (int j = 0; j < count - i - 1; j++) {
-      if (sessions[j] < sessions[j + 1]) {  // Reverse order for newest first
+      if (storage::sessionOrderKey(sessions[j].c_str()) <
+          storage::sessionOrderKey(sessions[j + 1].c_str())) {
         String temp = sessions[j];
         sessions[j] = sessions[j + 1];
         sessions[j + 1] = temp;

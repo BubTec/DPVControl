@@ -70,6 +70,41 @@ void test_storage_session_order_key() {
                    storage::sessionOrderKey("session_0100.bin"));
 }
 
+void test_storage_order_key_of_other_names_is_zero() {
+  TEST_ASSERT_EQUAL_INT32(0, storage::sessionOrderKey("a.bin"));
+  TEST_ASSERT_EQUAL_INT32(0, storage::sessionOrderKey(nullptr));
+}
+
+void test_storage_session_number_of_parts() {
+  // Split parts keep the number of their session (was: next free number)
+  TEST_ASSERT_EQUAL_INT(3, storage::sessionNumber("/datalog/session_0003.bin"));
+  TEST_ASSERT_EQUAL_INT(3, storage::sessionNumber("/datalog/session_0003-02.bin"));
+  TEST_ASSERT_EQUAL_INT(0, storage::sessionNumber(""));
+  TEST_ASSERT_EQUAL_INT(0, storage::sessionNumber("/trip_log.bin"));
+}
+
+void test_storage_session_part_limit() {
+  const size_t row = 80;
+  TEST_ASSERT_FALSE(storage::sessionPartFull(0, row));
+  TEST_ASSERT_FALSE(storage::sessionPartFull(storage::kMaxSessionPartBytes - row, row));
+  TEST_ASSERT_TRUE(storage::sessionPartFull(storage::kMaxSessionPartBytes - row + 1, row));
+}
+
+void test_storage_session_part_fits_partition() {
+  // The current part is never deleted: it must leave room for rotation in the 384 KiB partition
+  const size_t partitionBytes = 384 * 1024;
+  TEST_ASSERT_TRUE(storage::kMaxSessionPartBytes + storage::kReserveBytes < partitionBytes / 2);
+}
+
+void test_storage_parts_are_deleted_oldest_first() {
+  const char* names[] = {"session_0007-01.bin", "session_0007.bin", "session_0007-02.bin"};
+  TEST_ASSERT_EQUAL_STRING("session_0007.bin",
+                           scan(names, 3, "/datalog/session_0007-02.bin").oldestDeletable());
+  const char* rest[] = {"session_0007-01.bin", "session_0007-02.bin"};
+  TEST_ASSERT_EQUAL_STRING("session_0007-01.bin",
+                           scan(rest, 2, "/datalog/session_0007-02.bin").oldestDeletable());
+}
+
 void test_storage_current_session_is_never_deleted() {
   const char* names[] = {"session_0033.bin"};
   TEST_ASSERT_EQUAL_STRING("", scan(names, 1, "/datalog/session_0033.bin").oldestDeletable());
@@ -117,6 +152,11 @@ void runStorageTests() {
   RUN_TEST(test_storage_oldest_session_is_chosen);
   RUN_TEST(test_storage_scan_has_no_file_limit);
   RUN_TEST(test_storage_session_order_key);
+  RUN_TEST(test_storage_order_key_of_other_names_is_zero);
+  RUN_TEST(test_storage_session_number_of_parts);
+  RUN_TEST(test_storage_session_part_limit);
+  RUN_TEST(test_storage_session_part_fits_partition);
+  RUN_TEST(test_storage_parts_are_deleted_oldest_first);
   RUN_TEST(test_storage_current_session_is_never_deleted);
   RUN_TEST(test_storage_other_files_are_never_deleted);
 }

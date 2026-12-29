@@ -7,6 +7,9 @@
 // versions). Call once at startup after LittleFS is mounted.
 void storageRemoveLegacyWebFiles();
 
+// Deletes data files of older firmware versions (trip_log.bin, recent_light.bin).
+void storageRemoveLegacyDataFiles();
+
 // Deletes the oldest session files (never currentSession) until storage::kReserveBytes are free.
 // Returns true if there is room for at least minBytes afterwards.
 bool storageEnsureFree(const String& currentSession, size_t minBytes);

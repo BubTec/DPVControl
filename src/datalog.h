@@ -100,10 +100,7 @@ void appendToTripLogCompressed(const LogdataRow& datapoint);
 // Optimized logging functions with multi-interval support
 LogdataRow createOptimizedDatapoint(unsigned long currentTime);
 void addToRecentData(const LogdataRow& datapoint);
-void appendToTripLog(LogdataRow datapoint);
-void initializeTripLog();
-void loadRecentDataFromTripLog();
-void checkAndCleanupStorage();
+bool appendToTripLog(const LogdataRow& datapoint);
 void logStorageStats();
 
 // Legacy functions

@@ -16,6 +16,11 @@ namespace storage {
 const size_t kReserveBytes = 64 * 1024;  // 16 LittleFS blocks
 const int kMaxDeletesPerCheck = 8;       // Bounds the time spent deleting in one call
 
+// A long session is split into parts of this size. The current part is never deleted, so it has
+// to stay well below the data partition (384 KiB): older parts can then be rotated out.
+const size_t kMaxSessionPartBytes = 64 * 1024;
+const int kMaxSessionSplit = 99;  // Split suffix has two digits (see sessionOrderKey)
+
 // Bytes that have to be freed to get back to the reserve (0 if enough is free).
 inline size_t bytesToFree(size_t totalBytes, size_t usedBytes, size_t reserveBytes) {
   size_t freeBytes = totalBytes > usedBytes ? totalBytes - usedBytes : 0;
@@ -42,6 +47,8 @@ inline const char* baseName(const char* name) {
  * "session_0003.bin" -> 300, "session_0003-02.bin" -> 302 (written after part 0).
  */
 inline long sessionOrderKey(const char* name) {
+  if (!isSessionFile(name))
+    return 0;
   const char* p = baseName(name) + 8;  // Skip "session_"
   long number = 0;
   while (*p >= '0' && *p <= '9') {
@@ -57,6 +64,16 @@ inline long sessionOrderKey(const char* name) {
     }
   }
   return number * 100 + split;
+}
+
+// Session number of "session_0003-02.bin" -> 3, 0 if name is not a session file.
+inline int sessionNumber(const char* name) {
+  return isSessionFile(name) ? static_cast<int>(sessionOrderKey(name) / 100) : 0;
+}
+
+// True if appending a row of rowBytes would grow the current part beyond kMaxSessionPartBytes.
+inline bool sessionPartFull(size_t partBytes, size_t rowBytes) {
+  return partBytes + rowBytes > kMaxSessionPartBytes;
 }
 
 /**

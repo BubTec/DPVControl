@@ -113,6 +113,18 @@ void storageRemoveLegacyWebFiles() {
   }
 }
 
+void storageRemoveLegacyDataFiles() {
+  // Written by old firmware versions only, never read for the session log
+  static const char* const kLegacyFiles[] = {"/trip_log.bin", "/trip_log_temp.bin",
+                                             "/recent_light.bin"};
+  FlashWriteGuard guard;
+  for (const char* path : kLegacyFiles) {
+    if (LittleFS.exists(path) && LittleFS.remove(path)) {
+      log(("Removed legacy data file: " + String(path)).c_str());
+    }
+  }
+}
+
 static storage::SessionScan scanSessions(const char* currentSession) {
   storage::SessionScan scan(currentSession);
   File root = LittleFS.open("/datalog");
