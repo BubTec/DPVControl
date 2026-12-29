@@ -58,6 +58,8 @@ can exit with code 1 despite a successful build), find the toolchain and print a
 ## Flashing real hardware
 
 - Only flash (`flash-usb.ps1`, `flash-ota.ps1`) when the user explicitly asks for it in the current task.
+- After flashing, confirm that the new code runs (`/api/version`, or a changed endpoint): the device has two
+  OTA slots and can keep booting the old one.
 - Before flashing: `check.ps1` must pass. Report the version that was flashed.
 - The device controls a motor. Never change motor, speed, battery or leak-safety logic as a side effect.
 
@@ -111,6 +113,10 @@ Details: `docs/simulation.md`. Files: `wokwi.toml`, `diagram.json`, `sim/` (VESC
   Never call LED functions from FreeRTOS background tasks (core 0); this corrupts RMT output.
 - Background tasks (e.g. VESC communication) only update shared state variables; the main loop visualizes them.
 - Use `uint32_t` colors (`0xFF0000`), not `String`, to avoid heap fragmentation.
+- Web requests are handled in the main `loop()`, which also reads the buttons and drives the motor, and the
+  loop watchdog resets the device after 5 s. Handlers must stay fast: no directory scans, no opening of many
+  files and no `LittleFS.usedBytes()` (traverses the whole file system). Compute such values in the datalogger
+  task and serve them from RAM (see `sessionIndex*` and `storageUsedBytesCached()` in `src/storage.h`).
 
 ## Git
 
