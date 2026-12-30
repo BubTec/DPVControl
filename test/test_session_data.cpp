@@ -7,6 +7,7 @@
 #include "ArduinoJson_config.h"
 #include "ArduinoJson.h"
 #include "../src/sessionDataLogic.h"
+#include "../src/recentRow.h"
 
 namespace {
 
@@ -198,6 +199,44 @@ void test_session_data_skips_unreadable_rows() {
   TEST_ASSERT_EQUAL(out.points, static_cast<int>(doc["data"].as<JsonArray>().size()));
 }
 
+void test_recent_row_keeps_all_values() {
+  std::vector<Row> rows = makeRows(20, 5000);
+  for (int bit = 0; bit < 7; bit++) {  // One flag at a time, so swapped fields are found
+    Row& r = rows[bit];
+    r.leakSensorFront = bit == 0;
+    r.leakSensorBack = bit == 1;
+    r.leakAlarmPersistent = bit == 2;
+    r.leftButton = bit == 3;
+    r.rightButton = bit == 4;
+    r.beeperEnabled = bit == 5;
+    r.beeperActive = bit == 6;
+  }
+  rows[1].current = -12.345f;
+  rows[1].erpm = -15800.5f;
+  rows[1].batteryLevel = -1;
+  rows[1].ledBrightness = 100;
+  rows[1].timestamp = 2147483647L;
+  rows[1].totalUptime = 4294967295UL;
+
+  std::vector<Row> unpacked;
+  for (const Row& row : rows) {
+    unpacked.push_back(unpackRow<Row>(packRow(row)));
+  }
+  rows[16].leftButton = 1;  // Was 7 (corrupted): every value except 0 counts as on
+  for (size_t i = 0; i < rows.size(); i++) {
+    JsonDocument before;
+    JsonDocument after;
+    sessiondata::fillPoint(before.to<JsonObject>(), rows[i]);
+    sessiondata::fillPoint(after.to<JsonObject>(), unpacked[i]);
+    std::string expected;
+    std::string actual;
+    serializeJson(before, expected);
+    serializeJson(after, actual);
+    TEST_ASSERT_EQUAL_STRING(expected.c_str(), actual.c_str());
+  }
+  TEST_ASSERT_TRUE(isnan(unpacked[0].temperature));  // Failed DHT22 reading
+}
+
 void runSessionDataTests() {
   RUN_TEST(test_session_data_chart_plan);
   RUN_TEST(test_session_data_same_json_as_before);
@@ -206,4 +245,5 @@ void runSessionDataTests() {
   RUN_TEST(test_session_data_pauses_while_reading);
   RUN_TEST(test_session_data_empty_session);
   RUN_TEST(test_session_data_skips_unreadable_rows);
+  RUN_TEST(test_recent_row_keeps_all_values);
 }

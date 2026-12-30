@@ -15,6 +15,7 @@
 #include "storage.h"
 #include "envLogic.h"
 #include "storageLogic.h"
+#include "recentRow.h"
 #include "other.h"  // leakAlarmSaveLoop()
 #include "system_health.h"
 
@@ -211,7 +212,7 @@ TaskHandle_t dataloggerTaskHandle = NULL;
 File csvFile;
 
 // Simple append-only data storage
-LogdataRow recentData[MAX_RECENT_POINTS];  // RAM buffer for live display
+static RecentRow recentData[MAX_RECENT_POINTS];  // RAM buffer for live display
 
 int recentIndex = 0;
 int totalRecentPoints = 0;
@@ -881,7 +882,7 @@ bool appendToTripLog(const LogdataRow& datapoint) {
  */
 void addToRecentData(const LogdataRow& datapoint) {
   // Add to RAM buffer for live display (always keep full resolution in RAM)
-  recentData[recentIndex] = datapoint;
+  recentData[recentIndex] = packRow(datapoint);
   recentIndex = (recentIndex + 1) % MAX_RECENT_POINTS;
   if (totalRecentPoints < MAX_RECENT_POINTS) {
     totalRecentPoints++;
@@ -918,7 +919,8 @@ void saveLightweightData() {
       // Write only the last N points in correct chronological order
       for (int i = 0; i < pointsToSave; i++) {
         int idx = (recentIndex - pointsToSave + i + MAX_RECENT_POINTS) % MAX_RECENT_POINTS;
-        recentFile.write(reinterpret_cast<const uint8_t*>(&recentData[idx]), sizeof(LogdataRow));
+        LogdataRow row = unpackRow<LogdataRow>(recentData[idx]);
+        recentFile.write(reinterpret_cast<const uint8_t*>(&row), sizeof(LogdataRow));
       }
       recentFile.close();
 
@@ -954,7 +956,9 @@ void loadLightweightData() {
       if (bytesRead == sizeof(int) && savedPoints > 0 && savedPoints <= 30) {
         // Load points in correct order
         for (int i = 0; i < savedPoints; i++) {
-          recentFile.read(reinterpret_cast<uint8_t*>(&recentData[i]), sizeof(LogdataRow));
+          LogdataRow row = {};
+          recentFile.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow));
+          recentData[i] = packRow(row);
         }
 
         totalRecentPoints = savedPoints;
@@ -1077,7 +1081,7 @@ static std::unique_ptr<LogdataRow[]> getRecentData(int& count) {
   log(startMsg.c_str());
 
   for (int i = 0; i < count; i++) {
-    result[i] = recentData[(start + i) % MAX_RECENT_POINTS];
+    result[i] = unpackRow<LogdataRow>(recentData[(start + i) % MAX_RECENT_POINTS]);
   }
 
   if (count > 0) {

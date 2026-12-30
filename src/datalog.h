@@ -71,8 +71,6 @@ EnvSample getLatestEnvSample();
 #define MAX_RECENT_POINTS 200  // RAM buffer for live display
 // All data is immediately written to LittleFS for persistence
 
-extern LogdataRow recentData[MAX_RECENT_POINTS];  // RAM buffer for live display
-
 extern int recentIndex;
 extern int totalRecentPoints;
 
