@@ -36,8 +36,8 @@ extern WiFiServer server;
 void setupWebserver();
 void webserverTask(void* pvParameters);
 void handleClient(WiFiClient client);
-bool loadFromSPIFFS(WiFiClient client, String path);
-void sendHttpResponse(WiFiClient client, int statusCode, const char* contentType,
+bool loadFromSPIFFS(WiFiClient& client, const String& path);
+void sendHttpResponse(WiFiClient& client, int statusCode, const char* contentType,
                       const char* content);
 HttpRequest parseHttpRequest(WiFiClient& client);
 

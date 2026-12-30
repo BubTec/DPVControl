@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DPVControl OTA Update</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    .box { max-width: 680px; margin: 0 auto; }
+    .hint { color: #555; }
+    .row { margin: 12px 0; }
+    progress { width: 100%; height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1 data-i18n="firmwareUpdate">Firmware Update</h1>
+    <p class="hint" data-i18n="uploadHint">Upload a .bin firmware file. The device will reboot after flashing.</p>
+    <form id="fwform" method="POST" action="/update" enctype="multipart/form-data">
+      <div class="row"><input id="fwfile" type="file" name="firmware" accept=".bin" required /></div>
+      <div class="row"><button type="submit" data-i18n="uploadButton">Upload & Flash</button></div>
+      <div class="row"><progress id="p" value="0" max="100" style="display:none"></progress></div>
+      <pre id="msg"></pre>
+    </form>
+    <p><a href="/" data-i18n="back">Back</a></p>
+  </div>
+  <script>
+    const form = document.getElementById('fwform');
+    const prog = document.getElementById('p');
+    const msg = document.getElementById('msg');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const file = document.getElementById('fwfile').files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('firmware', file, file.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/update', true);
+      prog.style.display = 'block';
+      xhr.upload.onprogress = (evt) => {
+        if (!evt.lengthComputable) return;
+        prog.value = Math.round((evt.loaded / evt.total) * 100);
+      };
+      xhr.onload = () => {
+        const reply = xhr.responseText || ('HTTP ' + xhr.status);
+        const text = window.deviceText ? deviceText(reply) : reply;
+        msg.textContent = Array.isArray(text) ? t(...text) : text;
+      };
+      xhr.onerror = () => { msg.textContent = window.t ? t('uploadFailed') : 'Upload failed'; };
+      xhr.send(fd);
+    });
+  </script>
+  <!-- Optional: the page also works in English without the translations -->
+  <script src="/i18n.js"></script>
+</body>
+</html>

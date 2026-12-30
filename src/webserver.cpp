@@ -90,6 +90,44 @@ static String envJson(float value, bool valid) {
   return valid ? String(value) : String("null");
 }
 
+// Appends "key":value to a JSON object under construction. Calls to these small functions need
+// much less flash than concatenating the strings at every place.
+static void addField(String& json, const char* key, const String& value) {
+  if (json[json.length() - 1] != '{')
+    json += ',';
+  json += '"';
+  json += key;
+  json += "\":";
+  json += value;
+}
+
+template <class T>
+static void __attribute__((noinline)) addNumber(String& json, const char* key, T value) {
+  addField(json, key, String(value));
+}
+
+static void addBool(String& json, const char* key, bool value) {
+  addField(json, key, value ? "true" : "false");
+}
+
+static void addText(String& json, const char* key, const String& value) {
+  addField(json, key, "\"" + value + "\"");
+}
+
+// Appends one CSV cell with its separator
+static void addCell(String& row, const String& value) {
+  row += value;
+  row += ',';
+}
+
+static void addCell(String& row, int value) {
+  addCell(row, String(value));
+}
+
+static void addCell(String& row, float value, int decimals) {
+  addCell(row, String(value, decimals));
+}
+
 /**
  * Generate JSON list of all available sessions sorted with newest first.
  * Every part is listed with its time span; the web UI joins the parts of a session.
@@ -188,7 +226,7 @@ void streamSessionDataJson(WiFiClient& client, const String& sessionFile) {
 // HTML files are now served from LittleFS data directory instead of embedded code
 
 // Helper function to send a HTTP response
-void sendHttpResponse(WiFiClient client, int statusCode, const char* contentType,
+void sendHttpResponse(WiFiClient& client, int statusCode, const char* contentType,
                       const char* content) {
   client.print("HTTP/1.1 ");
   client.print(statusCode);
@@ -230,6 +268,59 @@ void sendHttpResponse(WiFiClient client, int statusCode, const char* contentType
   client.println(content);
 }
 
+static void sendJson(WiFiClient& client, int statusCode, const char* json) {
+  sendHttpResponse(client, statusCode, "application/json", json);
+}
+
+static void sendJson(WiFiClient& client, int statusCode, const String& json) {
+  sendJson(client, statusCode, json.c_str());
+}
+
+static void sendJsonError(WiFiClient& client, int statusCode, const String& error) {
+  sendJson(client, statusCode, "{\"success\":false,\"error\":\"" + error + "\"}");
+}
+
+// Captive portal check of a phone or computer: open the web UI
+static void sendPortalRedirect(WiFiClient& client) {
+  sendHttpResponse(client, 302, "text/html",
+                   "<html><head><meta http-equiv='refresh' content='0; "
+                   "URL=http://4.3.2.1/'></head><body>Redirecting...</body></html>");
+}
+
+/**
+ * Reads the request body. Without Content-Length it takes what arrives within fallbackDelayMs.
+ * Returns an empty string if the length is invalid or reaches the limit.
+ */
+static String readBody(WiFiClient& client, const String& contentLength, int limit,
+                       unsigned long timeoutMs, unsigned long fallbackDelayMs) {
+  String body;
+  if (contentLength.length() == 0) {
+    delay(fallbackDelayMs);
+    while (client.available()) {
+      body += static_cast<char>(client.read());
+    }
+    return body;
+  }
+
+  int length = contentLength.toInt();
+  if (length <= 0 || length >= limit) {
+    log("Request body: invalid Content-Length or too large");
+    return body;
+  }
+  body.reserve(length);
+  unsigned long start = millis();
+  while (static_cast<int>(body.length()) < length && client.connected() &&
+         millis() - start < timeoutMs) {
+    if (client.available()) {
+      body += static_cast<char>(client.read());
+    } else {
+      delay(1);
+    }
+  }
+  log("Request body: read " + String(body.length()) + " of " + String(length) + " bytes");
+  return body;
+}
+
 // The main loop (core 1) executes motor and leak alarm requests. Wait briefly so the reply and
 // the next status request show the new state.
 static void waitForMainLoop(bool (*pending)(), unsigned long timeoutMs) {
@@ -242,8 +333,14 @@ static void waitForMainLoop(bool (*pending)(), unsigned long timeoutMs) {
   }
 }
 
+static void resetLeakAlarm(WiFiClient& client, int which, const char* reply) {
+  requestLeakAlarmReset(which);
+  waitForMainLoop(isLeakAlarmResetPending, 500);
+  sendJson(client, 200, reply);
+}
+
 // Helper function to load file from embedded storage or SPIFFS fallback
-bool loadFromEmbeddedOrSPIFFS(WiFiClient client, String path) {
+bool loadFromEmbeddedOrSPIFFS(WiFiClient& client, const String& path) {
   // First try to load from embedded files
   if (serveEmbeddedFile(client, path.c_str())) {
     return true;
@@ -255,7 +352,7 @@ bool loadFromEmbeddedOrSPIFFS(WiFiClient client, String path) {
 }
 
 // Helper function to load file from SPIFFS and send to client (legacy function)
-bool loadFromSPIFFS(WiFiClient client, String path) {
+bool loadFromSPIFFS(WiFiClient& client, const String& path) {
   String dataType = "text/plain";
 
   // Set the correct dataType based on file extension
@@ -327,29 +424,30 @@ String generateDataLoggerJson(int count, String timeRange = "recent") {
   for (int i = 0; i < actualCount; i++) {
     if (i > 0)
       json += ",";
+    const LogdataRow& p = dataPoints[i];
+    bool envValid = env::isValidReading(p.temperature, p.humidity);
     json += "{";
-    json += "\"timestamp\":" + String(dataPoints[i].timestamp) + ",";
-    json += "\"tempMotor\":" + String(dataPoints[i].tempMotor) + ",";
-    json += "\"tempMosfet\":" + String(dataPoints[i].tempMosfet) + ",";
-    json += "\"batteryVoltage\":" + String(dataPoints[i].batteryVoltage) + ",";
-    json += "\"current\":" + String(dataPoints[i].current) + ",";
-    json += "\"avgMotorCurrent\":" + String(dataPoints[i].avgMotorCurrent) + ",";
-    json += "\"erpm\":" + String(dataPoints[i].erpm) + ",";
-    json += "\"dutyCycle\":" + String(dataPoints[i].dutyCycle) + ",";
-    bool envValid = env::isValidReading(dataPoints[i].temperature, dataPoints[i].humidity);
-    json += "\"temperature\":" + envJson(dataPoints[i].temperature, envValid) + ",";
-    json += "\"humidity\":" + envJson(dataPoints[i].humidity, envValid) + ",";
-    json += "\"batteryLevel\":" + String(dataPoints[i].batteryLevel) + ",";
-    json += "\"leakSensorFront\":" + String(dataPoints[i].leakSensorFront) + ",";
-    json += "\"leakSensorBack\":" + String(dataPoints[i].leakSensorBack) + ",";
-    json += "\"leakAlarmPersistent\":" + String(dataPoints[i].leakAlarmPersistent) + ",";
-    json += "\"ledBrightness\":" + String(dataPoints[i].ledBrightness) + ",";
-    json += "\"leftButton\":" + String(dataPoints[i].leftButton) + ",";
-    json += "\"rightButton\":" + String(dataPoints[i].rightButton) + ",";
-    json += "\"beeperEnabled\":" + String(dataPoints[i].beeperEnabled) + ",";
-    json += "\"beeperActive\":" + String(dataPoints[i].beeperActive) + ",";
-    json += "\"totalUptime\":" + String(dataPoints[i].totalUptime) + ",";
-    json += "\"vescFault\":" + String(dataPoints[i].vescFault);
+    addNumber(json, "timestamp", p.timestamp);
+    addNumber(json, "tempMotor", p.tempMotor);
+    addNumber(json, "tempMosfet", p.tempMosfet);
+    addNumber(json, "batteryVoltage", p.batteryVoltage);
+    addNumber(json, "current", p.current);
+    addNumber(json, "avgMotorCurrent", p.avgMotorCurrent);
+    addNumber(json, "erpm", p.erpm);
+    addNumber(json, "dutyCycle", p.dutyCycle);
+    addField(json, "temperature", envJson(p.temperature, envValid));
+    addField(json, "humidity", envJson(p.humidity, envValid));
+    addNumber(json, "batteryLevel", p.batteryLevel);
+    addNumber(json, "leakSensorFront", p.leakSensorFront);
+    addNumber(json, "leakSensorBack", p.leakSensorBack);
+    addNumber(json, "leakAlarmPersistent", p.leakAlarmPersistent);
+    addNumber(json, "ledBrightness", p.ledBrightness);
+    addNumber(json, "leftButton", p.leftButton);
+    addNumber(json, "rightButton", p.rightButton);
+    addNumber(json, "beeperEnabled", p.beeperEnabled);
+    addNumber(json, "beeperActive", p.beeperActive);
+    addNumber(json, "totalUptime", p.totalUptime);
+    addNumber(json, "vescFault", p.vescFault);
     json += "}";
   }
   json += "]";
@@ -357,112 +455,7 @@ String generateDataLoggerJson(int count, String timeRange = "recent") {
   String jsonLengthMsg = "Generated JSON length: " + String(json.length());
   log(jsonLengthMsg.c_str());
 
-  // Debug: Show first part of JSON
-  if (json.length() > 100) {
-    String jsonPreview = "JSON preview: " + json.substring(0, 100) + "...";
-    log(jsonPreview.c_str());
-  } else {
-    String jsonFull = "JSON full: " + json;
-    log(jsonFull.c_str());
-  }
-
   return json;
-}
-
-/**
- * Generate JSON for complete trip log from LittleFS file
- */
-String generateFullTripLogJson() {
-  log("generateFullTripLogJson called");
-
-  if (!LittleFS.exists("/trip_log.bin")) {
-    log("No trip log file found");
-    return "";
-  }
-
-  File tripFile = LittleFS.open("/trip_log.bin", "r");
-  if (!tripFile) {
-    log("Failed to open trip log file");
-    return "";
-  }
-
-  size_t fileSize = tripFile.size();
-  size_t dataPointCount = fileSize / sizeof(LogdataRow);
-
-  String countMsg = "Trip log contains " + String(dataPointCount) + " data points (" +
-                    String(fileSize) + " bytes)";
-  log(countMsg.c_str());
-
-  if (dataPointCount == 0) {
-    tripFile.close();
-    return "";
-  }
-
-  // CSV Header
-  String csv =
-      "Timestamp,Motor Temperature (degC),MOSFET Temperature (degC),Battery Voltage (V),Input "
-      "Current (A),Motor Current (A),RPM,Duty Cycle (%),Ambient Temperature (degC),Humidity "
-      "(%),Battery Level (%),Leak Sensor State,LED Brightness (%),Left Button,Right Button,Beeper "
-      "Enabled,Total Uptime (s)\r\n";
-
-  LogdataRow dataPoint;
-
-  // Read and convert each data point
-  for (size_t i = 0; i < dataPointCount; i++) {
-    size_t bytesRead = tripFile.read(reinterpret_cast<uint8_t*>(&dataPoint), sizeof(LogdataRow));
-
-    if (bytesRead != sizeof(LogdataRow)) {
-      String errorMsg =
-          "Error reading data point " + String(i) + ", bytes read: " + String(bytesRead);
-      log(errorMsg.c_str());
-      break;
-    }
-
-    // Convert timestamp to ISO format
-    time_t timestamp = dataPoint.timestamp / 1000;  // Convert to seconds
-    struct tm timeinfo;
-    gmtime_r(&timestamp, &timeinfo);
-    char timeStr[30];
-    strftime(timeStr, sizeof(timeStr), "%Y-%m-%dT%H:%M:%S.000Z", &timeinfo);
-
-    // Add data row
-    csv += String(timeStr) + ",";
-    csv += String(dataPoint.tempMotor) + ",";
-    csv += String(dataPoint.tempMosfet) + ",";
-    csv += String(dataPoint.batteryVoltage) + ",";
-    csv += String(dataPoint.current) + ",";
-    csv += String(dataPoint.avgMotorCurrent) + ",";
-    csv += String(dataPoint.erpm) + ",";
-    csv += String(dataPoint.dutyCycle) + ",";
-    bool envValid = env::isValidReading(dataPoint.temperature, dataPoint.humidity);
-    csv += envCsv(dataPoint.temperature, envValid) + ",";
-    csv += envCsv(dataPoint.humidity, envValid) + ",";
-    csv += String(dataPoint.batteryLevel) + ",";
-    csv += String(dataPoint.leakSensorFront) + ",";
-    csv += String(dataPoint.leakSensorBack) + ",";
-    csv += String(dataPoint.leakAlarmPersistent) + ",";
-    csv += String(dataPoint.ledBrightness) + ",";
-    csv += String(dataPoint.leftButton) + ",";
-    csv += String(dataPoint.rightButton) + ",";
-    csv += String(dataPoint.beeperEnabled) + ",";
-    csv += String(dataPoint.beeperActive) + ",";
-    csv += String(dataPoint.totalUptime) + "\r\n";
-
-    // Prevent memory overflow for very large files
-    if (csv.length() > 50000) {  // Limit to ~50KB
-      String limitMsg = "CSV size limit reached at " + String(i + 1) + " points, truncating";
-      log(limitMsg.c_str());
-      break;
-    }
-  }
-
-  tripFile.close();
-
-  String resultMsg = "Generated full trip log CSV, length: " + String(csv.length()) + " for " +
-                     String(dataPointCount) + " points";
-  log(resultMsg.c_str());
-
-  return csv;
 }
 
 /**
@@ -531,6 +524,31 @@ String generateSettingsJson() {
   return jsonString;
 }
 
+// Takes over one setting if the JSON contains it with the right type
+template <class T>
+static void __attribute__((noinline)) updateSetting(const JsonDocument& doc, const char* key,
+                                                    T& field, int& updated) {
+  JsonVariantConst value = doc[key];
+  if (!value.is<T>())
+    return;
+  String message = "Updated " + String(key) + ": " + String(field) + " -> ";
+  field = value.as<T>();
+  log(message + String(field));
+  updated++;
+}
+
+// Same for texts. The value is not logged: it can be a password.
+static void updateTextSetting(const JsonDocument& doc, const char* key, char* field, size_t size,
+                              int& updated) {
+  JsonVariantConst value = doc[key];
+  if (!value.is<const char*>())
+    return;
+  strncpy(field, value.as<const char*>(), size - 1);
+  field[size - 1] = '\0';
+  log("Updated " + String(key));
+  updated++;
+}
+
 /**
  * Update settings from JSON string
  */
@@ -553,170 +571,50 @@ bool updateSettingsFromJson(const String& jsonString) {
   // Create temporary settings structure
   DPVSettings newSettings = currentSettings;
 
-  // Log current values before update
-  String currentMsg =
-      "Current speedSteps: " + String(currentSettings.speedSteps) +
-      ", standbyDelay: " + String(currentSettings.standbyDelaySeconds) +
-      ", beeperEnabled: " + String(currentSettings.beeperEnabled ? "true" : "false");
-  log(currentMsg.c_str());
-
-  // Update settings from JSON with detailed logging
   int updatedFields = 0;
-  if (doc["speedSteps"].is<int>()) {
-    int oldVal = newSettings.speedSteps;
-    newSettings.speedSteps = doc["speedSteps"];
-    String msg = "Updated speedSteps: " + String(oldVal) + " -> " + String(newSettings.speedSteps);
-    log(msg.c_str());
-    updatedFields++;
-  }
-  if (doc["standbyDelaySeconds"].is<int>()) {
-    int oldVal = newSettings.standbyDelaySeconds;
-    newSettings.standbyDelaySeconds = doc["standbyDelaySeconds"];
-    String msg = "Updated standbyDelaySeconds: " + String(oldVal) + " -> " +
-                 String(newSettings.standbyDelaySeconds);
-    log(msg.c_str());
-    updatedFields++;
-  }
-  if (doc["batteryPowerMax"].is<int>()) {
-    int oldVal = newSettings.batteryPowerMax;
-    newSettings.batteryPowerMax = doc["batteryPowerMax"];
-    String msg =
-        "Updated batteryPowerMax: " + String(oldVal) + " -> " + String(newSettings.batteryPowerMax);
-    log(msg.c_str());
-    updatedFields++;
-  }
-  if (doc["minSpeedPercent"].is<float>()) {
-    float oldVal = newSettings.minSpeedPercent;
-    newSettings.minSpeedPercent = doc["minSpeedPercent"];
-    String msg = "Updated minSpeedPercent: " + String(oldVal, 3) + " -> " +
-                 String(newSettings.minSpeedPercent, 3);
-    log(msg.c_str());
-    updatedFields++;
-  }
-  if (doc["maxSpeedRpm"].is<float>()) {
-    float oldVal = newSettings.maxSpeedRpm;
-    newSettings.maxSpeedRpm = doc["maxSpeedRpm"];
-    String msg =
-        "Updated maxSpeedRpm: " + String(oldVal, 1) + " -> " + String(newSettings.maxSpeedRpm, 1);
-    log(msg.c_str());
-    updatedFields++;
-  }
-  if (doc["speedUpTimeMs"].is<int>()) {
-    int oldVal = newSettings.speedUpTimeMs;
-    newSettings.speedUpTimeMs = doc["speedUpTimeMs"];
-    String msg =
-        "Updated speedUpTimeMs: " + String(oldVal) + " -> " + String(newSettings.speedUpTimeMs);
-    log(msg.c_str());
-    updatedFields++;
-  }
-  if (doc["speedDownTimeMs"].is<int>()) {
-    int oldVal = newSettings.speedDownTimeMs;
-    newSettings.speedDownTimeMs = doc["speedDownTimeMs"];
-    String msg =
-        "Updated speedDownTimeMs: " + String(oldVal) + " -> " + String(newSettings.speedDownTimeMs);
-    log(msg.c_str());
-    updatedFields++;
-  }
-  if (doc["maxTimeOverloadedMs"].is<long>()) {
-    long oldVal = newSettings.maxTimeOverloadedMs;
-    newSettings.maxTimeOverloadedMs = doc["maxTimeOverloadedMs"];
-    String msg = "Updated maxTimeOverloadedMs: " + String(oldVal) + " -> " +
-                 String(newSettings.maxTimeOverloadedMs);
-    log(msg.c_str());
-    updatedFields++;
-  }
+  updateSetting(doc, "speedSteps", newSettings.speedSteps, updatedFields);
+  updateSetting(doc, "standbyDelaySeconds", newSettings.standbyDelaySeconds, updatedFields);
+  updateSetting(doc, "batteryPowerMax", newSettings.batteryPowerMax, updatedFields);
+  updateSetting(doc, "minSpeedPercent", newSettings.minSpeedPercent, updatedFields);
+  updateSetting(doc, "maxSpeedRpm", newSettings.maxSpeedRpm, updatedFields);
+  updateSetting(doc, "speedUpTimeMs", newSettings.speedUpTimeMs, updatedFields);
+  updateSetting(doc, "speedDownTimeMs", newSettings.speedDownTimeMs, updatedFields);
+  updateSetting(doc, "maxTimeOverloadedMs", newSettings.maxTimeOverloadedMs, updatedFields);
+  updateSetting(doc, "jamMin", newSettings.jamMin, updatedFields);
+  updateSetting(doc, "jamDetectionThreshold", newSettings.jamDetectionThreshold, updatedFields);
+  updateSetting(doc, "cellsInSeries", newSettings.cellsInSeries, updatedFields);
+  updateSetting(doc, "ledBarNum", newSettings.ledBarNum, updatedFields);
+  updateSetting(doc, "ledBarBrightness", newSettings.ledBarBrightness, updatedFields);
+  updateSetting(doc, "ledBarBrightnessSecond", newSettings.ledBarBrightnessSecond, updatedFields);
+  updateSetting(doc, "ledFrequency", newSettings.ledFrequency, updatedFields);
+  updateSetting(doc, "lampMaxLevels", newSettings.lampMaxLevels, updatedFields);
 
-  if (doc["jamMin"].is<float>())
-    newSettings.jamMin = doc["jamMin"];
-  if (doc["jamDetectionThreshold"].is<float>())
-    newSettings.jamDetectionThreshold = doc["jamDetectionThreshold"];
-
-  if (doc["cellsInSeries"].is<int>())
-    newSettings.cellsInSeries = doc["cellsInSeries"];
-
-  if (doc["ledBarNum"].is<int>())
-    newSettings.ledBarNum = doc["ledBarNum"];
-  if (doc["ledBarBrightness"].is<int>())
-    newSettings.ledBarBrightness = doc["ledBarBrightness"];
-  if (doc["ledBarBrightnessSecond"].is<int>())
-    newSettings.ledBarBrightnessSecond = doc["ledBarBrightnessSecond"];
-  if (doc["ledFrequency"].is<int>())
-    newSettings.ledFrequency = doc["ledFrequency"];
-
-  if (doc["lampMaxLevels"].is<int>()) {
-    int oldVal = newSettings.lampMaxLevels;
-    newSettings.lampMaxLevels = doc["lampMaxLevels"];
-    String msg =
-        "Updated lampMaxLevels: " + String(oldVal) + " -> " + String(newSettings.lampMaxLevels);
-    log(msg.c_str());
-    updatedFields++;
-  }
-  if (doc["lampBrightness"].is<JsonArray>()) {
-    log("Processing lampBrightness array...");
-    JsonArray lampArray = doc["lampBrightness"];
-    String oldValues = "Old lampBrightness values: ";
-    for (int i = 0; i < 10; i++) {
-      oldValues += String(newSettings.lampBrightness[i]);
-      if (i < 9)
-        oldValues += ",";
+  JsonArrayConst lampArray = doc["lampBrightness"];
+  if (!lampArray.isNull()) {
+    String values = "Updated lampBrightness:";
+    for (size_t i = 0; i < 10; i++) {
+      if (i < lampArray.size())
+        newSettings.lampBrightness[i] = lampArray[i];
+      values += " " + String(newSettings.lampBrightness[i]);
     }
-    log(oldValues.c_str());
-
-    String arrayInfo = "JSON lampBrightness array size: " + String(lampArray.size());
-    log(arrayInfo.c_str());
-
-    for (int i = 0; i < 10 && i < lampArray.size(); i++) {
-      int oldVal = newSettings.lampBrightness[i];
-      newSettings.lampBrightness[i] = lampArray[i];
-      String msg = "Updated lampBrightness[" + String(i) + "]: " + String(oldVal) + " -> " +
-                   String(newSettings.lampBrightness[i]);
-      log(msg.c_str());
-    }
-
-    String newValues = "New lampBrightness values: ";
-    for (int i = 0; i < 10; i++) {
-      newValues += String(newSettings.lampBrightness[i]);
-      if (i < 9)
-        newValues += ",";
-    }
-    log(newValues.c_str());
+    log(values);
     updatedFields++;
   }
 
-  if (doc["wifiSSID"].is<const char*>()) {
-    strncpy(newSettings.wifiSSID, doc["wifiSSID"], sizeof(newSettings.wifiSSID) - 1);
-    newSettings.wifiSSID[sizeof(newSettings.wifiSSID) - 1] = '\0';
-  }
-  if (doc["wifiPassword"].is<const char*>()) {
-    strncpy(newSettings.wifiPassword, doc["wifiPassword"], sizeof(newSettings.wifiPassword) - 1);
-    newSettings.wifiPassword[sizeof(newSettings.wifiPassword) - 1] = '\0';
-  }
-
-  if (doc["staSSID"].is<const char*>()) {
-    strncpy(newSettings.staSSID, doc["staSSID"], sizeof(newSettings.staSSID) - 1);
-    newSettings.staSSID[sizeof(newSettings.staSSID) - 1] = '\0';
-  }
-  if (doc["staPassword"].is<const char*>()) {
-    strncpy(newSettings.staPassword, doc["staPassword"], sizeof(newSettings.staPassword) - 1);
-    newSettings.staPassword[sizeof(newSettings.staPassword) - 1] = '\0';
-  }
+  updateTextSetting(doc, "wifiSSID", newSettings.wifiSSID, sizeof(newSettings.wifiSSID),
+                    updatedFields);
+  updateTextSetting(doc, "wifiPassword", newSettings.wifiPassword, sizeof(newSettings.wifiPassword),
+                    updatedFields);
+  updateTextSetting(doc, "staSSID", newSettings.staSSID, sizeof(newSettings.staSSID),
+                    updatedFields);
+  updateTextSetting(doc, "staPassword", newSettings.staPassword, sizeof(newSettings.staPassword),
+                    updatedFields);
   if (doc["apAutoOffMinutes"].is<int>()) {
     newSettings.apAutoOffMinutes = static_cast<uint16_t>(doc["apAutoOffMinutes"].as<int>());
     updatedFields++;
   }
-  if (doc["apManualOverride"].is<bool>()) {
-    newSettings.apManualOverride = doc["apManualOverride"].as<bool>();
-    updatedFields++;
-  }
-
-  if (doc["beeperEnabled"].is<bool>()) {
-    bool oldVal = newSettings.beeperEnabled;
-    newSettings.beeperEnabled = doc["beeperEnabled"];
-    String msg = "Updated beeperEnabled: " + String(oldVal ? "true" : "false") + " -> " +
-                 String(newSettings.beeperEnabled ? "true" : "false");
-    log(msg.c_str());
-    updatedFields++;
-  }
+  updateSetting(doc, "apManualOverride", newSettings.apManualOverride, updatedFields);
+  updateSetting(doc, "beeperEnabled", newSettings.beeperEnabled, updatedFields);
   if (doc["logLevel"].is<int>()) {
     newSettings.logLevel = (uint8_t)doc["logLevel"].as<int>();
     if (newSettings.logLevel > 2)
@@ -734,33 +632,13 @@ bool updateSettingsFromJson(const String& jsonString) {
     log(msg.c_str());
     updatedFields++;
   }
-  if (doc["standbyBlinkStartMinutes"].is<int>()) {
-    int oldVal = newSettings.standbyBlinkStartMinutes;
-    newSettings.standbyBlinkStartMinutes = doc["standbyBlinkStartMinutes"];
-    String msg = "Updated standbyBlinkStartMinutes: " + String(oldVal) + " -> " +
-                 String(newSettings.standbyBlinkStartMinutes);
-    log(msg.c_str());
-    updatedFields++;
-  }
-  if (doc["standbyBlinkDurationSeconds"].is<int>()) {
-    int oldVal = newSettings.standbyBlinkDurationSeconds;
-    newSettings.standbyBlinkDurationSeconds = doc["standbyBlinkDurationSeconds"];
-    String msg = "Updated standbyBlinkDurationSeconds: " + String(oldVal) + " -> " +
-                 String(newSettings.standbyBlinkDurationSeconds);
-    log(msg.c_str());
-    updatedFields++;
-  }
-  if (doc["humidityWarnPercent"].is<int>()) {
-    newSettings.humidityWarnPercent = doc["humidityWarnPercent"];
-    log(("Updated humidityWarnPercent: " + String(newSettings.humidityWarnPercent)).c_str());
-    updatedFields++;
-  }
-  if (doc["humidityWarnDelaySeconds"].is<int>()) {
-    newSettings.humidityWarnDelaySeconds = doc["humidityWarnDelaySeconds"];
-    log(("Updated humidityWarnDelaySeconds: " + String(newSettings.humidityWarnDelaySeconds))
-            .c_str());
-    updatedFields++;
-  }
+  updateSetting(doc, "standbyBlinkStartMinutes", newSettings.standbyBlinkStartMinutes,
+                updatedFields);
+  updateSetting(doc, "standbyBlinkDurationSeconds", newSettings.standbyBlinkDurationSeconds,
+                updatedFields);
+  updateSetting(doc, "humidityWarnPercent", newSettings.humidityWarnPercent, updatedFields);
+  updateSetting(doc, "humidityWarnDelaySeconds", newSettings.humidityWarnDelaySeconds,
+                updatedFields);
 
   String summaryMsg = "Total fields updated from JSON: " + String(updatedFields);
   log(summaryMsg.c_str());
@@ -787,27 +665,24 @@ bool updateSettingsFromJson(const String& jsonString) {
   }
   log(lampInfo.c_str());
 
-  // Log the new effective motor settings
-  String motorInfo = "NEW MOTOR SETTINGS APPLIED - SpeedSteps: " + String(getSpeedSteps()) +
-                     ", StandbyDelay: " + String(getStandbyDelay()) + "s" +
-                     ", BatteryMax: " + String(getBatteryPowerMax()) + "A" +
-                     ", MinSpeed: " + String(getMinSpeedPercent(), 2) +
-                     ", MaxRPM: " + String(getMaxSpeedRpm(), 0);
-  log(motorInfo.c_str());
-
-  String motorInfo2 = "MOTOR TIMING - SpeedUp: " + String(getSpeedUpTime()) + "ms" +
-                      ", SpeedDown: " + String(getSpeedDownTime()) + "ms" +
-                      ", MaxOverload: " + String(getMaxTimeOverloaded()) + "ms";
-  log(motorInfo2.c_str());
-
-  String jamInfo = "JAM DETECTION - Min: " + String(getJamMin(), 2) +
-                   ", Threshold: " + String(getJamDetectionThreshold(), 2);
-  log(jamInfo.c_str());
-
-  String otherInfo = "OTHER SETTINGS - Beeper: " + String(getBeeperEnabled() ? "ON" : "OFF") +
-                     ", Debug: " + String(getDebugLoggingEnabled() ? "ON" : "OFF") +
-                     ", LEDBar: " + String(getLedBarNum()) + " LEDs";
-  log(otherInfo.c_str());
+  // Log the new effective settings
+  char line[160];
+  snprintf(line, sizeof(line),
+           "NEW MOTOR SETTINGS APPLIED - SpeedSteps: %d, StandbyDelay: %ds, BatteryMax: %dA, "
+           "MinSpeed: %.2f, MaxRPM: %.0f",
+           getSpeedSteps(), getStandbyDelay(), getBatteryPowerMax(), getMinSpeedPercent(),
+           getMaxSpeedRpm());
+  log(line);
+  snprintf(line, sizeof(line), "MOTOR TIMING - SpeedUp: %dms, SpeedDown: %dms, MaxOverload: %ldms",
+           getSpeedUpTime(), getSpeedDownTime(), getMaxTimeOverloaded());
+  log(line);
+  snprintf(line, sizeof(line), "JAM DETECTION - Min: %.2f, Threshold: %.2f", getJamMin(),
+           getJamDetectionThreshold());
+  log(line);
+  snprintf(line, sizeof(line), "OTHER SETTINGS - Beeper: %s, Debug: %s, LEDBar: %d LEDs",
+           getBeeperEnabled() ? "ON" : "OFF", getDebugLoggingEnabled() ? "ON" : "OFF",
+           getLedBarNum());
+  log(line);
 
   // Apply settings changes at runtime (no reboot required)
   log("Applying settings changes at runtime...");
@@ -816,129 +691,6 @@ bool updateSettingsFromJson(const String& jsonString) {
 
   log("Settings updated and saved successfully - changes applied immediately");
   return true;
-}
-
-/**
- * Generate CSV data for a specific session file
- */
-String generateSessionCsvData(String sessionFile) {
-  log(("Starting CSV generation for session: " + sessionFile).c_str());
-
-  // Ensure we have the full path
-  String fullPath = sessionFile;
-  if (!sessionFile.startsWith("/datalog/")) {
-    fullPath = "/datalog/" + sessionFile;
-  }
-
-  String pathMsg = "CSV generation - File: " + sessionFile + ", Full path: " + fullPath;
-  log(pathMsg.c_str());
-
-  // Try to open the session file
-  File file = LittleFS.open(fullPath, "r");
-  if (!file) {
-    String errorMsg = "Failed to open session file: " + sessionFile + " at " + fullPath;
-    log(errorMsg.c_str());
-    return "Error: Could not open session file " + sessionFile;
-  }
-
-  // Calculate how many data points we have
-  size_t fileSize = file.size();
-  size_t dataPointCount = fileSize / sizeof(LogdataRow);
-
-  String fileSizeMsg = "Session file size: " + String(fileSize) + " bytes, estimated " +
-                       String(dataPointCount) + " data points";
-  log(fileSizeMsg.c_str());
-
-  // Build CSV header with Total Uptime as primary time reference
-  String csv =
-      "Total Uptime (s),Motor Temperature (degC),MOSFET Temperature (degC),Battery Voltage "
-      "(V),Input Current (A),Motor Current (A),eRPM,Duty Cycle (%),Ambient Temperature "
-      "(degC),Humidity (%),Battery Level (%),Leak Sensor State,LED Brightness (%),Left "
-      "Button,Right Button,Beeper Enabled,Beeper Active\r\n";
-
-  LogdataRow dataPoint;
-  int exportedPoints = 0;
-  int maxPoints = 1000;  // Reasonable limit for ESP32 memory
-
-  // Read and convert each data point
-  for (size_t i = 0; i < dataPointCount && exportedPoints < maxPoints; i++) {
-    size_t bytesRead = file.read(reinterpret_cast<uint8_t*>(&dataPoint), sizeof(LogdataRow));
-
-    if (bytesRead != sizeof(LogdataRow)) {
-      String errorMsg = "Error reading data point " + String(i) + " from session " + sessionFile +
-                        ", bytes read: " + String(bytesRead);
-      log(errorMsg.c_str());
-      break;
-    }
-
-    // Filter out corrupted data points with invalid boolean values
-    if (dataPoint.batteryVoltage > 20.0 &&
-        dataPoint.batteryVoltage < 100.0 &&                          // Valid battery voltage range
-        (dataPoint.leftButton == 0 || dataPoint.leftButton == 1) &&  // Clean boolean values
-        (dataPoint.rightButton == 0 || dataPoint.rightButton == 1) &&
-        (dataPoint.beeperEnabled == 0 || dataPoint.beeperEnabled == 1) &&
-        (dataPoint.beeperActive == 0 || dataPoint.beeperActive == 1)) {
-      // totalUptime is already in seconds
-      float totalUptimeSeconds = dataPoint.totalUptime;
-
-      // Build CSV row with Total Uptime first
-      csv += String(totalUptimeSeconds, 1) + ",";
-      csv += String(dataPoint.tempMotor, 1) + ",";
-      csv += String(dataPoint.tempMosfet, 1) + ",";
-      csv += String(dataPoint.batteryVoltage, 5) + ",";
-      csv += String(dataPoint.current, 2) + ",";
-      csv += String(dataPoint.avgMotorCurrent, 2) + ",";
-      csv += String(dataPoint.erpm) + ",";
-      csv += String(dataPoint.dutyCycle * 100, 1) + ",";
-      bool envValid = env::isValidReading(dataPoint.temperature, dataPoint.humidity);
-      csv += envCsv(dataPoint.temperature, envValid) + ",";
-      csv += envCsv(dataPoint.humidity, envValid) + ",";
-      csv += String(dataPoint.batteryLevel) + ",";
-      csv += String(dataPoint.leakSensorFront) + ",";
-      csv += String(dataPoint.leakSensorBack) + ",";
-      csv += String(dataPoint.leakAlarmPersistent) + ",";
-      csv += String(dataPoint.ledBrightness) + ",";
-      csv += String(dataPoint.leftButton) + ",";
-      csv += String(dataPoint.rightButton) + ",";
-      csv += String(dataPoint.beeperEnabled) + ",";
-      csv += String(dataPoint.beeperActive) + "\r\n";
-
-      exportedPoints++;
-    }
-
-    // Check memory usage more frequently
-    if (csv.length() > 400000) {  // 400KB limit for ESP32 safety
-      String limitMsg = "Session CSV memory limit reached at " + String(exportedPoints) +
-                        " points for " + sessionFile + ", exported " +
-                        String(static_cast<float>(exportedPoints) / dataPointCount * 100, 1) +
-                        "% of session";
-      log(limitMsg.c_str());
-      break;
-    }
-
-    // Give other tasks time to run
-    if (i % 10 == 0) {
-      vTaskDelay(1 / portTICK_PERIOD_MS);
-    }
-  }
-
-  file.close();
-
-  String resultMsg = "Generated session CSV for " + sessionFile + " with " +
-                     String(exportedPoints) + "/" + String(dataPointCount) +
-                     " points, size: " + String(csv.length()) + " bytes";
-  log(resultMsg.c_str());
-
-  // Add summary footer if truncated
-  if (exportedPoints < dataPointCount) {
-    csv += "\r\n# Note: Session truncated due to memory limits\r\n";
-    csv += "# Exported " + String(exportedPoints) + " of " + String(dataPointCount) +
-           " total points (" +
-           String(static_cast<float>(exportedPoints) / dataPointCount * 100, 1) + "%)\r\n";
-    csv += "# Use session data API for complete dataset\r\n";
-  }
-
-  return csv;
 }
 
 /**
@@ -1009,36 +761,29 @@ void streamSessionCsvData(WiFiClient client, String sessionFile) {
     }
 
     // Filter out corrupted data points with invalid boolean values
-    if (dataPoint.batteryVoltage > 20.0 &&
-        dataPoint.batteryVoltage < 100.0 &&                          // Valid battery voltage range
-        (dataPoint.leftButton == 0 || dataPoint.leftButton == 1) &&  // Clean boolean values
-        (dataPoint.rightButton == 0 || dataPoint.rightButton == 1) &&
-        (dataPoint.beeperEnabled == 0 || dataPoint.beeperEnabled == 1) &&
-        (dataPoint.beeperActive == 0 || dataPoint.beeperActive == 1)) {
-      // totalUptime is already in seconds
-      float totalUptimeSeconds = dataPoint.totalUptime;
-
+    if (sessiondata::rowValid(dataPoint)) {
       // Build and send CSV row directly (small string, immediately sent)
-      String csvRow = String(totalUptimeSeconds, 1) + ",";
-      csvRow += String(dataPoint.tempMotor, 1) + ",";
-      csvRow += String(dataPoint.tempMosfet, 1) + ",";
-      csvRow += String(dataPoint.batteryVoltage, 5) + ",";
-      csvRow += String(dataPoint.current, 2) + ",";
-      csvRow += String(dataPoint.avgMotorCurrent, 2) + ",";
-      csvRow += String(dataPoint.erpm) + ",";
-      csvRow += String(dataPoint.dutyCycle * 100, 1) + ",";
       bool envValid = env::isValidReading(dataPoint.temperature, dataPoint.humidity);
-      csvRow += envCsv(dataPoint.temperature, envValid) + ",";
-      csvRow += envCsv(dataPoint.humidity, envValid) + ",";
-      csvRow += String(dataPoint.batteryLevel) + ",";
-      csvRow += String(dataPoint.leakSensorFront) + ",";
-      csvRow += String(dataPoint.leakSensorBack) + ",";
-      csvRow += String(dataPoint.leakAlarmPersistent) + ",";
-      csvRow += String(dataPoint.ledBrightness) + ",";
-      csvRow += String(dataPoint.leftButton) + ",";
-      csvRow += String(dataPoint.rightButton) + ",";
-      csvRow += String(dataPoint.beeperEnabled) + ",";
-      csvRow += String(dataPoint.beeperActive) + ",";
+      String csvRow;
+      addCell(csvRow, static_cast<float>(dataPoint.totalUptime), 1);  // Already in seconds
+      addCell(csvRow, dataPoint.tempMotor, 1);
+      addCell(csvRow, dataPoint.tempMosfet, 1);
+      addCell(csvRow, dataPoint.batteryVoltage, 5);
+      addCell(csvRow, dataPoint.current, 2);
+      addCell(csvRow, dataPoint.avgMotorCurrent, 2);
+      addCell(csvRow, dataPoint.erpm, 2);
+      addCell(csvRow, dataPoint.dutyCycle * 100, 1);
+      addCell(csvRow, envCsv(dataPoint.temperature, envValid));
+      addCell(csvRow, envCsv(dataPoint.humidity, envValid));
+      addCell(csvRow, dataPoint.batteryLevel);
+      addCell(csvRow, dataPoint.leakSensorFront);
+      addCell(csvRow, dataPoint.leakSensorBack);
+      addCell(csvRow, dataPoint.leakAlarmPersistent);
+      addCell(csvRow, dataPoint.ledBrightness);
+      addCell(csvRow, dataPoint.leftButton);
+      addCell(csvRow, dataPoint.rightButton);
+      addCell(csvRow, dataPoint.beeperEnabled);
+      addCell(csvRow, dataPoint.beeperActive);
       csvRow += String(dataPoint.vescFault) + "\r\n";
 
       // Send this row immediately
@@ -1202,73 +947,17 @@ void handleClient(WiFiClient client) {
   bool isCaptivePortalRequest = request.isCaptivePortalRequest;
 
   // Handle the request based on the path
-  if (path == "/" || path == "/index.html") {
-    // Root path - serve HTML from embedded files or LittleFS fallback
-    if (loadFromEmbeddedOrSPIFFS(client, "/index.html")) {
-      log("Served index.html from embedded files or LittleFS");
+  if (path == "/" || path == "/index.html" || path == "/info.html" || path == "/remote.html" ||
+      path == "/settings.html" || (path == "/update" && method == "GET")) {
+    // Pages: embedded files or LittleFS fallback
+    String file = path == "/" ? String("/index.html") : path;
+    if (path == "/update")
+      file += ".html";
+    if (loadFromEmbeddedOrSPIFFS(client, file)) {
+      log("Served " + file);
     } else {
-      sendHttpResponse(client, 404, "text/plain", "index.html not found");
+      sendHttpResponse(client, 404, "text/plain", "Page not found");
     }
-  } else if (path == "/update" && method == "GET") {
-    const char* html = R"rawliteral(
-<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DPVControl OTA Update</title>
-  <style>
-    body { font-family: Arial, sans-serif; margin: 20px; }
-    .box { max-width: 680px; margin: 0 auto; }
-    .hint { color: #555; }
-    .row { margin: 12px 0; }
-    progress { width: 100%; height: 18px; }
-  </style>
-</head>
-<body>
-  <div class="box">
-    <h1 data-i18n="firmwareUpdate">Firmware Update</h1>
-    <p class="hint" data-i18n="uploadHint">Upload a .bin firmware file. The device will reboot after flashing.</p>
-    <form id="fwform" method="POST" action="/update" enctype="multipart/form-data">
-      <div class="row"><input id="fwfile" type="file" name="firmware" accept=".bin" required /></div>
-      <div class="row"><button type="submit" data-i18n="uploadButton">Upload & Flash</button></div>
-      <div class="row"><progress id="p" value="0" max="100" style="display:none"></progress></div>
-      <pre id="msg"></pre>
-    </form>
-    <p><a href="/" data-i18n="back">Back</a></p>
-  </div>
-  <script>
-    const form = document.getElementById('fwform');
-    const prog = document.getElementById('p');
-    const msg = document.getElementById('msg');
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const file = document.getElementById('fwfile').files[0];
-      if (!file) return;
-      const fd = new FormData();
-      fd.append('firmware', file, file.name);
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/update', true);
-      prog.style.display = 'block';
-      xhr.upload.onprogress = (evt) => {
-        if (!evt.lengthComputable) return;
-        prog.value = Math.round((evt.loaded / evt.total) * 100);
-      };
-      xhr.onload = () => {
-        const reply = xhr.responseText || ('HTTP ' + xhr.status);
-        const text = window.deviceText ? deviceText(reply) : reply;
-        msg.textContent = Array.isArray(text) ? t(...text) : text;
-      };
-      xhr.onerror = () => { msg.textContent = window.t ? t('uploadFailed') : 'Upload failed'; };
-      xhr.send(fd);
-    });
-  </script>
-  <!-- Optional: the page also works in English without the translations -->
-  <script src="/i18n.js"></script>
-</body>
-</html>
-)rawliteral";
-    sendHttpResponse(client, 200, "text/html", html);
 
   } else if (path == "/update" && method == "POST") {
 #ifdef UNITTEST
@@ -1333,7 +1022,7 @@ void handleClient(WiFiClient client) {
     }
 
     String jsonData = generateDataLoggerJson(count, range);
-    sendHttpResponse(client, 200, "application/json", jsonData.c_str());
+    sendJson(client, 200, jsonData);
 
   } else if (path == "/api/status") {
     // API endpoint for system status
@@ -1343,87 +1032,78 @@ void handleClient(WiFiClient client) {
     VescData vescData = getVescData();
 
     String json = "{";
-    json += "\"status\":\"ok\",";
-    json += "\"uptime\":" + String(millis()) + ",";
-    json += "\"totalUptime\":" + String(getTotalUptime()) + ",";
-    json += "\"dataPoints\":" + String(getTotalDataPoints("recent")) + ",";
-    json += "\"motor\":" + String(motorState == on ? "true" : "false") + ",";
-    json += "\"lamp\":" + String(LED_State > 0 ? "true" : "false") + ",";
-    json += "\"lampLevel\":" + String(LED_State) + ",";
-    json += "\"beeper\":" + String(getBeeperEnabled() ? "true" : "false") + ",";
-    json += "\"beeperEnabled\":" + String(getBeeperEnabled() ? "true" : "false") + ",";
-    json += "\"beeperActive\":" + String(isBeeperActive() ? "true" : "false") + ",";
-    json += "\"erpm\":" + String(vescData.rpm) + ",";
-    json += "\"leftButton\":" + String(leftButtonState == PRESSED ? "true" : "false") + ",";
-    json += "\"rightButton\":" + String(rightButtonState == PRESSED ? "true" : "false") + ",";
-    json += "\"waterSensorFront\":" + String(leakSensorFront == 1 ? "true" : "false") + ",";
-    json += "\"waterSensorBack\":" + String(leakSensorBack == 1 ? "true" : "false") + ",";
-    json += "\"leakAlarmPersistent\":" + String(leakAlarmPersistent == 1 ? "true" : "false") + ",";
-    json +=
-        "\"leakAlarmFrontPersistent\":" + String(leakAlarmFrontPersistent == 1 ? "true" : "false") +
-        ",";
-    json +=
-        "\"leakAlarmBackPersistent\":" + String(leakAlarmBackPersistent == 1 ? "true" : "false") +
-        ",";
-    json += "\"loggingActive\":" + String(sessionLogWriteOk.load() ? "true" : "false") + ",";
-    json += "\"storageTotalBytes\":" + String(storageTotalBytes()) + ",";
-    json += "\"storageUsedBytes\":" + String(storageUsedBytesCached()) + ",";
+    addText(json, "status", "ok");
+    addNumber(json, "uptime", millis());
+    addNumber(json, "totalUptime", getTotalUptime());
+    addNumber(json, "dataPoints", getTotalDataPoints("recent"));
+    addBool(json, "motor", motorState == on);
+    addBool(json, "lamp", LED_State > 0);
+    addNumber(json, "lampLevel", LED_State);
+    addBool(json, "beeper", getBeeperEnabled());
+    addBool(json, "beeperEnabled", getBeeperEnabled());
+    addBool(json, "beeperActive", isBeeperActive());
+    addNumber(json, "erpm", vescData.rpm);
+    addBool(json, "leftButton", leftButtonState == PRESSED);
+    addBool(json, "rightButton", rightButtonState == PRESSED);
+    addBool(json, "waterSensorFront", leakSensorFront == 1);
+    addBool(json, "waterSensorBack", leakSensorBack == 1);
+    addBool(json, "leakAlarmPersistent", leakAlarmPersistent == 1);
+    addBool(json, "leakAlarmFrontPersistent", leakAlarmFrontPersistent == 1);
+    addBool(json, "leakAlarmBackPersistent", leakAlarmBackPersistent == 1);
+    addBool(json, "loggingActive", sessionLogWriteOk.load());
+    addNumber(json, "storageTotalBytes", storageTotalBytes());
+    addNumber(json, "storageUsedBytes", storageUsedBytesCached());
 
     // Add sensor data for status display
     if (HAS_MOTOR) {
-      json += "\"batteryVoltage\":" + String(vescData.inpVoltage) + ",";
-      json += "\"motorTemperature\":" + String(vescData.tempMotor) + ",";
-      json += "\"mosfetTemperature\":" + String(vescData.tempMosfet) + ",";
-      json += "\"current\":" + String(vescData.avgInputCurrent) + ",";
-      json += "\"motorCurrent\":" + String(vescData.avgMotorCurrent) + ",";
-      json += "\"dutyCycle\":" + String(vescData.dutyCycleNow) + ",";
-      json += "\"erpm\":" + String(vescData.rpm);
+      addNumber(json, "batteryVoltage", vescData.inpVoltage);
+      addNumber(json, "motorTemperature", vescData.tempMotor);
+      addNumber(json, "mosfetTemperature", vescData.tempMosfet);
+      addNumber(json, "current", vescData.avgInputCurrent);
+      addNumber(json, "motorCurrent", vescData.avgMotorCurrent);
+      addNumber(json, "dutyCycle", vescData.dutyCycleNow);
+      addNumber(json, "erpm", vescData.rpm);
     } else {
       // Fallback values if no motor
-      json += "\"batteryVoltage\":48.0,";
-      json += "\"motorTemperature\":25.0,";
-      json += "\"mosfetTemperature\":30.0,";
-      json += "\"current\":0.0,";
-      json += "\"motorCurrent\":0.0,";
-      json += "\"dutyCycle\":0.0,";
-      json += "\"erpm\":0";
+      json +=
+          ",\"batteryVoltage\":48.0,\"motorTemperature\":25.0,\"mosfetTemperature\":30.0,"
+          "\"current\":0.0,\"motorCurrent\":0.0,\"dutyCycle\":0.0,\"erpm\":0";
     }
 
     // Add environmental sensor data
     EnvSample envData = getLatestEnvSample();
     bool envValid = envData.valid && env::isValidReading(envData.temperature, envData.humidity);
-    json += ",\"temperature\":" + envJson(envData.temperature, envValid);
-    json += ",\"humidity\":" + envJson(envData.humidity, envValid);
-    json += ",\"humidityWarning\":" + String(isHumidityWarningActive() ? "true" : "false");
+    addField(json, "temperature", envJson(envData.temperature, envValid));
+    addField(json, "humidity", envJson(envData.humidity, envValid));
+    addBool(json, "humidityWarning", isHumidityWarningActive());
 
-    // Add battery level
-    json += ",\"batteryLevel\":" + String(batteryLevel.load());
-    json += ",\"batteryLevelKnown\":" + String(isBatteryLevelKnown() ? "true" : "false");
+    addNumber(json, "batteryLevel", batteryLevel.load());
+    addBool(json, "batteryLevelKnown", isBatteryLevelKnown());
 
     // Stability diagnostics
-    json += ",\"vescLink\":\"" + String(vesclink::name(getVescLinkStatus())) + "\"";
+    addText(json, "vescLink", vesclink::name(getVescLinkStatus()));
     uint8_t vescFault = getVescFault();
     uint8_t vescLastFault = getVescLastFault();
-    json += ",\"vescFault\":" + String(vescFault);
-    json += ",\"vescFaultName\":\"" + String(vescfault::name(vescFault)) + "\"";
-    json += ",\"vescLastFault\":" + String(vescLastFault);
-    json += ",\"vescLastFaultName\":\"" + String(vescfault::name(vescLastFault)) + "\"";
-    json += ",\"resetReason\":\"" + String(healthResetReasonName()) + "\"";
-    json += ",\"unexpectedResets\":" + String(healthUnexpectedResetCount());
-    json += ",\"freeHeap\":" + String(healthFreeHeap());
-    json += ",\"minFreeHeap\":" + String(healthMinFreeHeap());
+    addNumber(json, "vescFault", vescFault);
+    addText(json, "vescFaultName", vescfault::name(vescFault));
+    addNumber(json, "vescLastFault", vescLastFault);
+    addText(json, "vescLastFaultName", vescfault::name(vescLastFault));
+    addText(json, "resetReason", healthResetReasonName());
+    addNumber(json, "unexpectedResets", healthUnexpectedResetCount());
+    addNumber(json, "freeHeap", healthFreeHeap());
+    addNumber(json, "minFreeHeap", healthMinFreeHeap());
 
     // WiFi status fields
-    json += ",\"wifiMode\":\"" + getWifiModeString() + "\"";
-    json += ",\"staStatus\":\"" + getStaStatusString() + "\"";
-    json += ",\"apStatus\":\"" + getApStatusString() + "\"";
-    json += ",\"staSSID\":\"" + String(getStaSSID()) + "\"";
-    json += ",\"staIP\":\"" + getStaIpString() + "\"";
-    json += ",\"apIP\":\"" + getApIpString() + "\"";
+    addText(json, "wifiMode", getWifiModeString());
+    addText(json, "staStatus", getStaStatusString());
+    addText(json, "apStatus", getApStatusString());
+    addText(json, "staSSID", getStaSSID());
+    addText(json, "staIP", getStaIpString());
+    addText(json, "apIP", getApIpString());
 
     json += "}";
 
-    sendHttpResponse(client, 200, "application/json", json.c_str());
+    sendJson(client, 200, json);
 
   } else if (path == "/api/sessions") {
     // API endpoint for session list
@@ -1433,15 +1113,7 @@ void handleClient(WiFiClient client) {
     String sessionsMsg = "Sessions JSON generated - Length: " + String(sessionsJson.length());
     log(sessionsMsg.c_str());
 
-    if (sessionsJson.length() > 100) {
-      String preview = "Sessions preview: " + sessionsJson.substring(0, 100) + "...";
-      log(preview.c_str());
-    } else {
-      String full = "Sessions full: " + sessionsJson;
-      log(full.c_str());
-    }
-
-    sendHttpResponse(client, 200, "application/json", sessionsJson.c_str());
+    sendJson(client, 200, sessionsJson);
 
   } else if (path.startsWith("/api/sessions/") && path.endsWith("/data") && method == "GET") {
     // API endpoint for session data
@@ -1468,82 +1140,24 @@ void handleClient(WiFiClient client) {
     log("API /api/settings GET called");
 
     String settingsJson = generateSettingsJson();
-    sendHttpResponse(client, 200, "application/json", settingsJson.c_str());
+    sendJson(client, 200, settingsJson);
 
   } else if (path == "/api/settings" && method == "POST") {
     // API endpoint to save settings
     log("API /api/settings POST called");
 
-    // Read POST body if Content-Length is specified
-    String body = "";
-    if (contentLength.length() > 0) {
-      int bodyLength = contentLength.toInt();
-      if (bodyLength > 0 && bodyLength < 10240) {  // 10KB limit for settings
-        char* buffer = new char[bodyLength + 1];
-        int bytesRead = 0;
-        unsigned long startTime = millis();
-
-        // Read the exact number of bytes specified in Content-Length
-        while (bytesRead < bodyLength && client.connected() && (millis() - startTime < 3000)) {
-          if (client.available()) {
-            buffer[bytesRead] = client.read();
-            bytesRead++;
-          } else {
-            delay(1);
-          }
-        }
-
-        buffer[bytesRead] = '\0';
-        body = String(buffer);
-        delete[] buffer;
-
-        String readMsg =
-            "Settings: Read " + String(bytesRead) + " bytes of " + String(bodyLength) + " expected";
-        log(readMsg.c_str());
-      } else {
-        log("Settings: Invalid Content-Length or too large");
-      }
-    } else {
-      // Fallback: read whatever is available (old method)
-      delay(100);  // Give more time for settings data to arrive
-      while (client.available()) {
-        body += static_cast<char>(client.read());
-      }
-      log("Settings: Using fallback reading method");
-    }
-
-    String bodyMsg = "Settings POST body received, length: " + String(body.length());
-    log(bodyMsg.c_str());
-
-    if (body.length() > 100) {
-      String bodyPreview = "Settings body preview: " + body.substring(0, 100) + "...";
-      log(bodyPreview.c_str());
-    } else if (body.length() > 0) {
-      String bodyFull = "Settings body full: " + body;
-      log(bodyFull.c_str());
-    } else {
-      log("Settings: ERROR - No body data received!");
-    }
-
-    bool success = false;
-    String errorMsg = "";
-    if (body.length() > 0) {
-      success = updateSettingsFromJson(body);
-      if (!success) {
-        errorMsg = "Settings validation or parsing failed. See device log for details.";
-      }
-    } else {
+    // The body is not logged: it contains the WiFi passwords
+    String body = readBody(client, contentLength, 10240, 3000, 100);
+    if (body.length() == 0) {
       log("Settings: Cannot save - empty body");
-      errorMsg = "No settings data received.";
-    }
-
-    String response;
-    if (success) {
-      response = "{\"success\":true}";
+      const char* error = "No settings data received.";
+      sendJsonError(client, 200, error);
+    } else if (updateSettingsFromJson(body)) {
+      sendJson(client, 200, "{\"success\":true}");
     } else {
-      response = "{\"success\":false,\"error\":\"" + errorMsg + "\"}";
+      const char* error = "Settings validation or parsing failed. See device log for details.";
+      sendJsonError(client, 200, error);
     }
-    sendHttpResponse(client, 200, "application/json", response.c_str());
 
   } else if (path == "/api/settings/restore" && method == "POST") {
     // API endpoint to restore default settings
@@ -1556,15 +1170,13 @@ void handleClient(WiFiClient client) {
     applyLampSettings();    // Update lamp PWM frequency and other lamp settings
     applyLedBarSettings();  // Update LED bar settings
 
-    String response = "{\"success\":true}";
-    sendHttpResponse(client, 200, "application/json", response.c_str());
+    sendJson(client, 200, "{\"success\":true}");
 
   } else if (path == "/api/reboot" && method == "POST") {
     // API endpoint to reboot the system
     log("API /api/reboot called");
 
-    String response = "{\"success\":true,\"message\":\"Reboot initiated\"}";
-    sendHttpResponse(client, 200, "application/json", response.c_str());
+    sendJson(client, 200, "{\"success\":true,\"message\":\"Reboot initiated\"}");
 
     // Close client connection properly before rebooting
     client.stop();
@@ -1582,7 +1194,7 @@ void handleClient(WiFiClient client) {
     log("API /api/vesc-bridge called");
     bool motorIdle = (motorState == off || motorState == standby);
     vescbridge::StartReply reply = vescbridge::startReply(motorIdle);
-    sendHttpResponse(client, reply.status, "application/json", reply.body);
+    sendJson(client, reply.status, reply.body);
     if (reply.status != 200) {
       log("VESC bridge refused: motor running");
       return;
@@ -1598,79 +1210,35 @@ void handleClient(WiFiClient client) {
     // API endpoint to reset ALL persistent leak alarms
     log("API /api/leak-alarm/reset called");
 
-    requestLeakAlarmReset(leakalarm::kResetAll);
-    waitForMainLoop(isLeakAlarmResetPending, 500);
-
-    String response = "{\"success\":true,\"message\":\"All persistent leak alarms cleared\"}";
-    sendHttpResponse(client, 200, "application/json", response.c_str());
+    resetLeakAlarm(client, leakalarm::kResetAll,
+                   "{\"success\":true,\"message\":\"All persistent leak alarms cleared\"}");
 
   } else if (path == "/api/leak-alarm/reset-front" && method == "POST") {
     // API endpoint to reset front sensor persistent leak alarm
     log("API /api/leak-alarm/reset-front called");
 
-    requestLeakAlarmReset(leakalarm::kResetFront);
-    waitForMainLoop(isLeakAlarmResetPending, 500);
-
-    String response = "{\"success\":true,\"message\":\"Front sensor leak alarm cleared\"}";
-    sendHttpResponse(client, 200, "application/json", response.c_str());
+    resetLeakAlarm(client, leakalarm::kResetFront,
+                   "{\"success\":true,\"message\":\"Front sensor leak alarm cleared\"}");
 
   } else if (path == "/api/leak-alarm/reset-back" && method == "POST") {
     // API endpoint to reset back sensor persistent leak alarm
     log("API /api/leak-alarm/reset-back called");
 
-    requestLeakAlarmReset(leakalarm::kResetBack);
-    waitForMainLoop(isLeakAlarmResetPending, 500);
-
-    String response = "{\"success\":true,\"message\":\"Back sensor leak alarm cleared\"}";
-    sendHttpResponse(client, 200, "application/json", response.c_str());
+    resetLeakAlarm(client, leakalarm::kResetBack,
+                   "{\"success\":true,\"message\":\"Back sensor leak alarm cleared\"}");
 
   } else if (path == "/api/motor" && method == "POST") {
     // API endpoint for motor control
     log("API /api/motor called");
 
-    // Read POST body if Content-Length is specified
-    String body = "";
-    if (contentLength.length() > 0) {
-      int bodyLength = contentLength.toInt();
-      if (bodyLength > 0 && bodyLength < 2048) {  // Reasonable limit
-        char* buffer = new char[bodyLength + 1];
-        int bytesRead = 0;
-        unsigned long startTime = millis();
-
-        // Read the exact number of bytes specified in Content-Length
-        while (bytesRead < bodyLength && client.connected() && (millis() - startTime < 2000)) {
-          if (client.available()) {
-            buffer[bytesRead] = client.read();
-            bytesRead++;
-          } else {
-            delay(1);
-          }
-        }
-
-        buffer[bytesRead] = '\0';
-        body = String(buffer);
-        delete[] buffer;
-
-        String readMsg =
-            "Read " + String(bytesRead) + " bytes of " + String(bodyLength) + " expected";
-        log(readMsg.c_str());
-      }
-    } else {
-      // Fallback: read whatever is available
-      delay(50);  // Give time for data to arrive
-      while (client.available()) {
-        body += static_cast<char>(client.read());
-      }
-    }
-
+    String body = readBody(client, contentLength, 2048, 2000, 50);
     String bodyMsg = "Motor control body: " + body;
     log(bodyMsg.c_str());
 
     motorcmd::Command cmd = motorcmd::parse(body.c_str());
     if (cmd.kind == motorcmd::kInvalid) {
       log("Motor control: invalid request");
-      sendHttpResponse(client, 400, "application/json",
-                       "{\"success\":false,\"error\":\"Invalid motor command\"}");
+      sendJson(client, 400, "{\"success\":false,\"error\":\"Invalid motor command\"}");
       return;
     }
 
@@ -1693,46 +1261,12 @@ void handleClient(WiFiClient client) {
     String response = "{\"success\":true,\"enabled\":" + String(enabled ? "true" : "false") +
                       ",\"speed\":" + String(speedPercent) +
                       ",\"motorStep\":" + String(currentMotorStep) + "}";
-    sendHttpResponse(client, 200, "application/json", response.c_str());
+    sendJson(client, 200, response);
   } else if (path == "/api/lamp" && method == "POST") {
     // API endpoint for lamp control
     log("API /api/lamp called");
 
-    // Read POST body if Content-Length is specified
-    String body = "";
-    if (contentLength.length() > 0) {
-      int bodyLength = contentLength.toInt();
-      if (bodyLength > 0 && bodyLength < 2048) {  // Reasonable limit
-        char* buffer = new char[bodyLength + 1];
-        int bytesRead = 0;
-        unsigned long startTime = millis();
-
-        // Read the exact number of bytes specified in Content-Length
-        while (bytesRead < bodyLength && client.connected() && (millis() - startTime < 2000)) {
-          if (client.available()) {
-            buffer[bytesRead] = client.read();
-            bytesRead++;
-          } else {
-            delay(1);
-          }
-        }
-
-        buffer[bytesRead] = '\0';
-        body = String(buffer);
-        delete[] buffer;
-
-        String readMsg =
-            "Read " + String(bytesRead) + " bytes of " + String(bodyLength) + " expected";
-        log(readMsg.c_str());
-      }
-    } else {
-      // Fallback: read whatever is available
-      delay(50);  // Give time for data to arrive
-      while (client.available()) {
-        body += static_cast<char>(client.read());
-      }
-    }
-
+    String body = readBody(client, contentLength, 2048, 2000, 50);
     String bodyMsg = "Lamp control body: " + body;
     log(bodyMsg.c_str());
 
@@ -1774,7 +1308,7 @@ void handleClient(WiFiClient client) {
 
     String response = "{\"success\":true,\"level\":" + String(actualLevel) +
                       ",\"maxLevels\":" + String(maxLevels) + "}";
-    sendHttpResponse(client, 200, "application/json", response.c_str());
+    sendJson(client, 200, response);
 
   } else if (path == "/api/version") {
     // API endpoint for version information
@@ -1812,7 +1346,7 @@ void handleClient(WiFiClient client) {
     version.replace("\t", "");
 
     String jsonVersion = "{\"version\":\"" + version + "\"}";
-    sendHttpResponse(client, 200, "application/json", jsonVersion.c_str());
+    sendJson(client, 200, jsonVersion);
 
   } else if (path == "/api/delete-all-sessions" && method == "POST") {
     // API endpoint to delete all session files
@@ -1885,31 +1419,7 @@ void handleClient(WiFiClient client) {
                  errorMsg + "\"}";
     }
 
-    sendHttpResponse(client, 200, "application/json", response.c_str());
-
-  } else if (path == "/info.html") {
-    // Serve info page
-    if (loadFromEmbeddedOrSPIFFS(client, "/info.html")) {
-      log("Served info.html from embedded files or LittleFS");
-    } else {
-      sendHttpResponse(client, 404, "text/plain", "Info page not found");
-    }
-
-  } else if (path == "/remote.html") {
-    // Serve remote control page
-    if (loadFromEmbeddedOrSPIFFS(client, "/remote.html")) {
-      log("Served remote.html from embedded files or LittleFS");
-    } else {
-      sendHttpResponse(client, 404, "text/plain", "Remote control page not found");
-    }
-
-  } else if (path == "/settings.html") {
-    // Serve settings page
-    if (loadFromEmbeddedOrSPIFFS(client, "/settings.html")) {
-      log("Served settings.html from embedded files or LittleFS");
-    } else {
-      sendHttpResponse(client, 404, "text/plain", "Settings page not found");
-    }
+    sendJson(client, 200, response);
 
   } else if (path == "/api/beeper" && method == "POST") {
     // API endpoint for beeper settings (legacy compatibility)
@@ -1930,7 +1440,7 @@ void handleClient(WiFiClient client) {
 
     String response =
         "{\"success\":true,\"enabled\":" + String(getBeeperEnabled() ? "true" : "false") + "}";
-    sendHttpResponse(client, 200, "application/json", response.c_str());
+    sendJson(client, 200, response);
 
     String beeperMsg =
         "Beeper setting updated: " + String(getBeeperEnabled() ? "enabled" : "disabled");
@@ -1946,8 +1456,7 @@ void handleClient(WiFiClient client) {
     if (request.contentType != "application/json" || bodyLength <= 0 ||
         bodyLength > static_cast<int>(kMaxRequestSize) ||
         client.readBytes(body, bodyLength) != static_cast<size_t>(bodyLength)) {
-      sendHttpResponse(client, 400, "application/json",
-                       "{\"success\":false,\"error\":\"Expected a complete JSON request\"}");
+      sendJson(client, 400, "{\"success\":false,\"error\":\"Expected a complete JSON request\"}");
       return;
     }
     body[bodyLength] = '\0';
@@ -1955,28 +1464,25 @@ void handleClient(WiFiClient client) {
     String url;
     String parseError;
     if (!autoupdate::parseFirmwareUpdateRequest(body, url, parseError)) {
-      String response = "{\"success\":false,\"error\":\"" + parseError + "\"}";
-      sendHttpResponse(client, 400, "application/json", response.c_str());
+      sendJsonError(client, 400, parseError);
       return;
     }
 
     webapi::Reply motorReply =
         webapi::firmwareUpdateMotorReply(motorState == off || motorState == standby);
     if (motorReply.status != 200) {
-      sendHttpResponse(client, motorReply.status, "application/json", motorReply.body);
+      sendJson(client, motorReply.status, motorReply.body);
       return;
     }
     EspUpdateWriter writer;
     String downloadError;
     if (!autoupdate::downloadFirmwareToUpdate(url, writer, downloadError)) {
-      String response = "{\"success\":false,\"error\":\"" + downloadError + "\"}";
-      sendHttpResponse(client, 500, "application/json", response.c_str());
+      sendJsonError(client, 500, downloadError);
       return;
     }
 
     log("Firmware update OK, rebooting");
-    sendHttpResponse(client, 200, "application/json",
-                     "{\"success\":true,\"message\":\"Update OK. Rebooting...\"}");
+    sendJson(client, 200, "{\"success\":true,\"message\":\"Update OK. Rebooting...\"}");
     client.stop();
     delay(500);
     ESP.restart();
@@ -1985,16 +1491,14 @@ void handleClient(WiFiClient client) {
     // Unknown API endpoint or wrong method
     log(("Unknown API request: " + method + " " + path).c_str());
     webapi::Reply reply = webapi::notFoundReply();
-    sendHttpResponse(client, reply.status, "application/json", reply.body);
+    sendJson(client, reply.status, reply.body);
 
   } else if (path == "/generate_204" || path == "/ncsi.txt" || path == "/connecttest.txt" ||
              path == "/redirect" || path == "/hotspot-detect.html" ||
              path.indexOf("success.txt") != -1 || path.indexOf("success.html") != -1) {
     // Android/Windows/iOS captive portal detection
     log("Captive portal check detected");
-    sendHttpResponse(client, 302, "text/html",
-                     "<html><head><meta http-equiv='refresh' content='0; "
-                     "URL=http://4.3.2.1/'></head><body>Redirecting...</body></html>");
+    sendPortalRedirect(client);
 
   } else if (serveEmbeddedFile(client, path.c_str())) {
     // Served from embedded files
@@ -2005,9 +1509,7 @@ void handleClient(WiFiClient client) {
   } else if (isCaptivePortalRequest) {
     // Captive portal detection - redirect to our server
     log("Captive portal request detected");
-    sendHttpResponse(client, 302, "text/html",
-                     "<html><head><meta http-equiv='refresh' content='0; "
-                     "URL=http://4.3.2.1/'></head><body>Redirecting...</body></html>");
+    sendPortalRedirect(client);
   } else {
     // Default: redirect to root
     sendHttpResponse(client, 302, "text/plain", "Redirecting...");

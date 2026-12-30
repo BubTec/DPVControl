@@ -6,7 +6,7 @@ const vm = require('vm');
 const read = path => fs.readFileSync(path, 'utf8');
 const i18nSource = read('upload/i18n.js');
 const appSource = read('upload/app.js');
-const serverSource = read('src/webserver.cpp');
+const updatePage = read('upload/update.html');
 
 function load(browserLanguage, stored, storageBlocked) {
     const store = { dpv_language: stored };
@@ -68,8 +68,7 @@ for (const [key, entry] of Object.entries(ui.i18n)) {
 // HTML: every key exists and the English fallback text matches it
 const normalize = text => text.replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const used = new Set();
-const pages = ['index', 'remote', 'settings', 'info'].map(name => ['upload/' + name + '.html', read('upload/' + name + '.html')]);
-pages.push(['src/webserver.cpp', serverSource]);
+const pages = ['index', 'remote', 'settings', 'info', 'update'].map(name => ['upload/' + name + '.html', read('upload/' + name + '.html')]);
 for (const [name, html] of pages) {
     for (const [, key, text] of html.matchAll(/data-i18n="([^"]+)"[^>]*>([^<]*)</g)) {
         assert(ui.i18n[key], `${name}: unknown key ${key}`);
@@ -87,13 +86,13 @@ for (const [name, html] of pages) {
 
 // JavaScript: keys passed to the translation functions exist, and no entry is unused
 const calls = /\b(?:t\(|setT\('\w+', |translateElement\(\w+, |showSettingsStatus\()(?:'(\w+)'[,)]|[^'\n]*\? '(\w+)' : '(\w+)')/g;
-for (const [call, ...keys] of (appSource + serverSource).matchAll(calls)) {
+for (const [call, ...keys] of (appSource + updatePage).matchAll(calls)) {
     keys.filter(Boolean).forEach(key => assert(ui.i18n[key], 'unknown key in ' + call));
 }
 for (const key of Object.keys(ui.i18n)) {
     if (/^(device|wifi)_/.test(key) || used.has(key)) continue;
     assert(appSource.includes(`'${key}'`) || appSource.includes(`data-i18n="${key}"`) || i18nSource.includes(`['${key}'`) ||
-        serverSource.includes(`'${key}'`), 'unused key ' + key);
+        updatePage.includes(`'${key}'`), 'unused key ' + key);
 }
 
 // Error messages of the firmware that reach the UI have a translation
