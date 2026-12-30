@@ -1263,13 +1263,14 @@ void datalogSetup() {
   log("Buffer variables initialized");
 
   // Create task on Core 0 (Main loop with time-critical tasks runs on Core 1)
-  BaseType_t taskResult = xTaskCreatePinnedToCore(dataloggerTask,    // Task function
-                                                  "DataloggerTask",  // Task name
-                                                  32000,  // Stack size (bytes) - Maximum for ESP32
-                                                  NULL,   // Task parameters
-                                                  1,      // Task priority (1 is low)
-                                                  &dataloggerTaskHandle,  // Task handle
-                                                  0);                     // Core ID (0)
+  BaseType_t taskResult =
+      xTaskCreatePinnedToCore(dataloggerTask,    // Task function
+                              "DataloggerTask",  // Task name
+                              16000,             // Stack size (bytes), long rides use about 7 KB
+                              NULL,              // Task parameters
+                              1,                 // Task priority (1 is low)
+                              &dataloggerTaskHandle,  // Task handle
+                              0);                     // Core ID (0)
 
   if (taskResult == pdPASS) {
     log("Datalogger-Task SUCCESSFULLY created on Core 0");
