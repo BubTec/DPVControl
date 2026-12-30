@@ -168,7 +168,8 @@ heap/stack/crash checks.
 
 ## Git
 
-- Agents may commit and push when the user asks, or at the end of a completed, verified task.
+- Agents may commit autonomously when the user asks, or at the end of a completed, verified task.
+  Pushing always requires explicit confirmation from the user before each push.
 - One logical change per commit, imperative English subject (e.g. `Add API test for /api/status errors`).
   Mention `API` in the subject if API-visible behaviour changed.
 - Push only to the current working branch. Never push to `main` or `production_repo` without explicit
