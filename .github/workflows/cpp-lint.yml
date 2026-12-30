@@ -2,28 +2,45 @@
 name: C++ Code Quality
 
 on:
+  workflow_dispatch:
   push:
     branches: ["production_repo"]
     paths:
       - 'src/**'
       - 'test/**'
+      - '.clang-format'
+      - '.cpplint'
+      - 'check.cppcheck'
+      - 'scripts/lint-requirements.txt'
+      - '.github/workflows/cpp-lint.yml'
   pull_request:
     branches: ["production_repo"]
     paths:
       - 'src/**'
       - 'test/**'
+      - '.clang-format'
+      - '.cpplint'
+      - 'check.cppcheck'
+      - 'scripts/lint-requirements.txt'
+      - '.github/workflows/cpp-lint.yml'
 
 jobs:
   cpp-lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install clang tools
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install lint tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-format clang-tidy cppcheck
+          sudo apt-get install -y clang-tidy cppcheck
+          pip install -r scripts/lint-requirements.txt
 
       - name: Check clang-format
         run: |
@@ -46,6 +63,5 @@ jobs:
 
       - name: Run cpplint
         run: |
-          pip install cpplint
           find src -name "*.cpp" -o -name "*.h" | \
           xargs cpplint --config=.cpplint 

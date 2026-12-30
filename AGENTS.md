@@ -33,7 +33,7 @@ All scripts return exit code 0 on success. Run them from the repo root.
 |---|---|
 | Unit tests (native) | `./scripts/test.ps1` |
 | Firmware build | `./scripts/build.ps1` (`-Clean` for a clean build) |
-| Full check (tests + build) | `./scripts/check.ps1` (`-Lint` adds static analysis) |
+| Full check (tests + build + static analysis) | `./scripts/check.ps1` (`-NoLint` skips static analysis) |
 | Static analysis | `./scripts/lint.ps1` (`-Fix` applies clang-format) |
 | Flash via USB | `./scripts/flash-usb.ps1 [-Port COMx] [-NoBuild]` |
 | Flash via WiFi (OTA) | `./scripts/flash-ota.ps1 [-Target 4.3.2.1] [-NoBuild]` |

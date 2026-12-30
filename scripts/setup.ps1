@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-  One-time developer setup on Windows: PlatformIO, cpplint, g++/clang tools, git hook.
+  One-time developer setup on Windows: PlatformIO, lint tools, g++/clang tools, git hook.
 .DESCRIPTION
-  - pip installs/updates platformio and cpplint (user scope)
+  - pip installs/updates platformio, clang-format and cpplint (user scope)
   - if no g++ is found, downloads the WinLibs GCC+LLVM toolchain from GitHub into
     %LOCALAPPDATA%\Programs\winlibs (no admin rights, PATH is not modified;
     the scripts find it automatically)
@@ -21,8 +21,8 @@ param(
 . "$PSScriptRoot\_common.ps1"
 
 $python = Get-PythonCommand
-Write-Step 'Installing/updating PlatformIO and cpplint'
-& $python -m pip install --user --upgrade platformio cpplint
+Write-Step 'Installing/updating PlatformIO and lint tools'
+& $python -m pip install --user --upgrade platformio -r "$PSScriptRoot\lint-requirements.txt"
 if ($LASTEXITCODE -ne 0) {
   Write-Fail 'pip install failed'
   exit 1

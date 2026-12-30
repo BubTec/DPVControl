@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-  Full verification: unit tests + firmware build (optionally lint).
+  Full verification: unit tests + firmware build + static analysis.
   Run this before every commit that touches src/, test/, upload/ or the build setup.
 .EXAMPLE
   ./scripts/check.ps1
-  ./scripts/check.ps1 -Lint
+  ./scripts/check.ps1 -NoLint
 #>
 param(
-  [switch]$Lint
+  [switch]$NoLint
 )
 
 . "$PSScriptRoot\_common.ps1"
@@ -20,7 +20,7 @@ $results['Unit tests'] = $LASTEXITCODE
 & "$PSScriptRoot\build.ps1"
 $results['Firmware build'] = $LASTEXITCODE
 
-if ($Lint) {
+if (-not $NoLint) {
   & "$PSScriptRoot\lint.ps1"
   $results['Lint'] = $LASTEXITCODE
 }

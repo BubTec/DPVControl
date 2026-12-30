@@ -1,0 +1,4 @@
+# Lint tools for scripts/lint.ps1 and .github/workflows/cpp-lint.yml.
+# Pinned: other versions format or report differently.
+clang-format==18.1.3
+cpplint==2.0.2

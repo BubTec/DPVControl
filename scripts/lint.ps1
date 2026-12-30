@@ -2,7 +2,7 @@
 .SYNOPSIS
   Run the same static checks as the GitHub workflow cpp-lint.yml.
 .DESCRIPTION
-  Missing tools are reported and skipped.
+  Missing tools are reported and fail the check.
   -Fix applies clang-format in place instead of only checking.
   -Tidy additionally runs clang-tidy (informational only, as in CI).
 .EXAMPLE
@@ -21,10 +21,10 @@ Initialize-LintTools
 Push-Location $RepoRoot
 try {
   $failed = @()
-  $skipped = @()
+  $missing = @()
 
   $formatFiles = Get-ChildItem -Recurse -Path src, test -Include *.cpp, *.h, *.hpp |
-    Where-Object { $_.FullName -notmatch '\\generated\\' }
+    Where-Object { $_.FullName -notmatch '[\\/]generated[\\/]' }
 
   if (Get-Command clang-format -ErrorAction SilentlyContinue) {
     if ($Fix) {
@@ -44,17 +44,17 @@ try {
       }
     }
   }
-  else { $skipped += 'clang-format' }
+  else { $missing += 'clang-format' }
 
   # Without the Arduino/ESP-IDF include paths clang-tidy only reports missing headers, so it is opt-in.
   if ($Tidy) {
     if (Get-Command clang-tidy -ErrorAction SilentlyContinue) {
       Write-Step 'clang-tidy (informational)'
-      foreach ($file in (Get-ChildItem -Recurse -Path src -Include *.cpp | Where-Object { $_.FullName -notmatch '\\generated\\' })) {
+      foreach ($file in (Get-ChildItem -Recurse -Path src -Include *.cpp | Where-Object { $_.FullName -notmatch '[\\/]generated[\\/]' })) {
         & clang-tidy --quiet --config-file=.clang-tidy $file.FullName 2>$null | Select-String 'warning:|error:'
       }
     }
-    else { $skipped += 'clang-tidy' }
+    else { $missing += 'clang-tidy' }
   }
 
   if (Get-Command cppcheck -ErrorAction SilentlyContinue) {
@@ -65,19 +65,20 @@ try {
       --suppress=missingIncludeSystem --suppress=unmatchedSuppression --inline-suppr --quiet
     if ($LASTEXITCODE -ne 0) { $failed += 'cppcheck' }
   }
-  else { $skipped += 'cppcheck' }
+  else { $missing += 'cppcheck' }
 
   if (Get-Command cpplint -ErrorAction SilentlyContinue) {
     Write-Step 'cpplint'
     $lintFiles = Get-ChildItem -Recurse -Path src -Include *.cpp, *.h |
-      Where-Object { $_.FullName -notmatch '\\generated\\' } | ForEach-Object { $_.FullName }
+      Where-Object { $_.FullName -notmatch '[\\/]generated[\\/]' } | ForEach-Object { $_.FullName }
     & cpplint --quiet --config=.cpplint @lintFiles
     if ($LASTEXITCODE -ne 0) { $failed += 'cpplint' }
   }
-  else { $skipped += 'cpplint' }
+  else { $missing += 'cpplint' }
 
-  if ($skipped.Count -gt 0) {
-    Write-Host "Skipped (not installed): $($skipped -join ', '). See scripts/setup.ps1." -ForegroundColor Yellow
+  if ($missing.Count -gt 0) {
+    Write-Host "Not installed: $($missing -join ', '). See scripts/setup.ps1." -ForegroundColor Yellow
+    $failed += $missing
   }
   if ($failed.Count -gt 0) {
     Write-Fail "Lint failed: $($failed -join ', ')"

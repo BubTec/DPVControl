@@ -35,7 +35,7 @@ Requirements: Python 3 and Git.
 ```powershell
 git clone https://github.com/BubTec/DPVControl.git
 cd DPVControl
-./scripts/setup.ps1        # PlatformIO, cpplint, g++/clang toolchain (WinLibs), pre-commit hook
+./scripts/setup.ps1        # PlatformIO, lint tools, g++/clang toolchain (WinLibs), pre-commit hook
 ./scripts/check.ps1        # unit tests + firmware build
 ```
 
@@ -43,7 +43,7 @@ cd DPVControl
 |---|---|
 | Unit tests | `./scripts/test.ps1` |
 | Build firmware | `./scripts/build.ps1` (`-Clean`) |
-| Tests + build | `./scripts/check.ps1` (`-Lint`) |
+| Tests + build + static analysis | `./scripts/check.ps1` (`-NoLint`) |
 | Static analysis | `./scripts/lint.ps1` (`-Fix`) |
 | Flash via USB | `./scripts/flash-usb.ps1` (`-Port COM4`, `-NoBuild`, `-Monitor`) |
 | Flash via WiFi | `./scripts/flash-ota.ps1` (`-Target 4.3.2.1`, `-NoBuild`) |

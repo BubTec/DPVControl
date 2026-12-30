@@ -84,6 +84,12 @@ function Initialize-LintTools {
   if ((Test-Path $llvm) -and -not (Get-Command clang-format -ErrorAction SilentlyContinue)) {
     $env:Path = "$llvm;$env:Path"
   }
+  # The pinned pip versions (lint-requirements.txt) take precedence over the ones above.
+  if ($env:OS -eq 'Windows_NT') {
+    $python = Get-PythonCommand
+    $userScripts = & $python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))"
+    if ($userScripts -and (Test-Path $userScripts)) { $env:Path = "$userScripts;$env:Path" }
+  }
 }
 
 function Get-FirmwareVersion {
