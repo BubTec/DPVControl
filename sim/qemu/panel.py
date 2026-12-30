@@ -34,7 +34,8 @@ PIN_BEEP = 18
 PIN_POWERBANK = 13
 BEEP_WINDOW_S = 15.0  # Guest seconds shown in the beeper chart
 
-# Exit codes for scripts/sim-qemu.ps1: start the container again
+# Exit codes for scripts/sim-qemu.sh and .ps1: 10 and 11 start the container again, 0 ends it
+EXIT_SHUTDOWN = 0  # Stop panel, web UI proxy and QEMU
 EXIT_RESTART = 10  # Power cycle, flash data kept
 EXIT_RESET = 11  # Clean start: empty flash, default values
 FLASH_FILE = "flash.bin"  # Flash saved by a restart
@@ -140,7 +141,7 @@ class Panel:
             self.set_lever("right", pressed)
 
     def power(self, action):
-        """restart: power cycle keeping the flash data; reset: clean start."""
+        """restart: power cycle keeping the flash data; reset: clean start; shutdown: stop."""
         if action == "restart":
             image = self.eng.flash_image()
             if image is not None:
@@ -160,6 +161,8 @@ class Panel:
                 if os.path.exists(path):
                     os.remove(path)
             code = EXIT_RESET
+        elif action == "shutdown":
+            code = EXIT_SHUTDOWN
         else:
             return False
         print("Panel: %s" % action, flush=True)

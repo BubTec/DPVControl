@@ -20,7 +20,7 @@
 .NOTES
   -Interactive boots the "qemu" firmware without a scenario and serves the live panel
   (sim/qemu/panel.py) on http://localhost:8190 and the scooter web UI on http://localhost:8180.
-  It runs until Ctrl+C; the serial log goes to .pio/qemu/interactive/serial.log.
+  It runs until Ctrl+C or the Shutdown button of the panel; the serial log goes to .pio/qemu/interactive/serial.log.
 #>
 param(
   [ValidateSet('stress', 'smoke')]

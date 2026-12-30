@@ -65,6 +65,7 @@
   <span class="pill" id="alive">starting</span>
   <button id="restart" title="Power cycle: settings, sessions, stored alarms, VESC and DHT values are kept">Restart</button>
   <button id="reset" class="danger" title="Clean start: empty flash, default values, log cleared">Reset (clean)</button>
+  <button id="shutdown" class="danger" title="Stop QEMU, this panel and the scooter web UI">Shutdown</button>
   <a href="http://localhost:8180/" target="_blank">Scooter web UI (localhost:8180)</a>
 </header>
 <main>
@@ -247,11 +248,13 @@ document.querySelectorAll('[data-leak]').forEach(b => b.addEventListener('click'
 });
 function power(action) {
   if (action === 'reset' && !confirm('Clean reset: erase the flash (settings, sessions, stored leak alarm) and start with default values?')) return;
+  if (action === 'shutdown' && !confirm('Shutdown: stop QEMU, this panel and the scooter web UI? It can only be started again from the command line.')) return;
   powerAction = action;
   post({ power: action });
 }
 document.getElementById('restart').addEventListener('click', () => power('restart'));
 document.getElementById('reset').addEventListener('click', () => power('reset'));
+document.getElementById('shutdown').addEventListener('click', () => power('shutdown'));
 let responding = true;
 document.getElementById('responding').addEventListener('click', () => post({ vesc: { responding: !responding } }));
 document.getElementById('jam').addEventListener('click', () => post({ vesc: { load_percent: 0 } }));
@@ -428,9 +431,9 @@ async function tick() {
     }
   } catch (e) {
     const alive = document.getElementById('alive');
-    alive.textContent = powerAction ? (powerAction === 'reset' ? 'resetting…' : 'restarting…') : 'panel not reachable';
+    alive.textContent = powerAction ? { restart:'restarting…', reset:'resetting…', shutdown:'shut down' }[powerAction] : 'panel not reachable';
     alive.classList.toggle('dead', !powerAction);
-    if (powerAction === 'reset') boot = 0;  // Reset starts again at boot 1: clear in any case
+    if (powerAction === 'reset' || powerAction === 'shutdown') boot = 0;  // Next start is boot 1: clear in any case
   }
   setTimeout(tick, 250);
 }

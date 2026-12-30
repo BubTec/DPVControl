@@ -209,7 +209,7 @@ quarter (leak), largest heap block below 16 KB, task stack reserve below 1 KB, `
 ## Live panel (`-Interactive`)
 
 ```powershell
-./scripts/sim-qemu.ps1 -Interactive     # builds env qemu, runs until Ctrl+C
+./scripts/sim-qemu.ps1 -Interactive     # builds env qemu, runs until Ctrl+C or Shutdown
 ```
 
 Boots the firmware without a scenario and serves two pages:
@@ -243,6 +243,9 @@ Two buttons in the header start the scooter again:
 
 Both end the container with exit code 10 or 11, and `sim-qemu.ps1` starts it again
 (files `flash.bin` and `panel_state.json` in `.pio/qemu/interactive/`).
+
+**Shutdown** (asks for confirmation) stops QEMU, the panel and the web UI: the container ends with exit
+code 0 and so does the script. Start it again from the command line; that is a clean start.
 The serial log is written to `.pio/qemu/interactive/serial.log`. The emulation runs slower than real time
 (the header shows the rate). Own lever clicks are timed in real time, so press calmly or use the patterns.
 
