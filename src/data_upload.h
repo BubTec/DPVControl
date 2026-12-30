@@ -3,10 +3,7 @@
 
 // Note: Using LittleFS instead of SPIFFS
 
-// Function to initialize SPIFFS and store HTML files
+// Mount LittleFS (the web UI is embedded in the firmware, see embed_webfiles.py)
 bool initializeFileSystem();
-
-// Function to store a file in SPIFFS
-bool storeFile(const char* path, const char* content);
 
 #endif  // DATA_UPLOAD_H
