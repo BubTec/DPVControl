@@ -9,6 +9,7 @@
 #include "settings.h"
 #include "vesc_task.h"  // Include VESC task interface
 #include "turboLogic.h"
+#include "standbyLogic.h"
 #include "reverseLogic.h"
 #include "remoteControl.h"
 #include "vescFault.h"
@@ -132,9 +133,7 @@ void speedDown() {
 // Function to control standby mode
 void controlStandby() {
   if (motorState == off) {
-    unsigned long standbyDelayUs =
-        (unsigned long)getStandbyDelay() * 1000UL * 1000UL;  // Convert seconds to microseconds
-    if (lastActionTime + standbyDelayUs < micros()) {
+    if (standbylogic::shouldEnterStandby(millis(), lastActionTime, getStandbyDelay())) {
       standBy();
     }
   }
@@ -148,7 +147,7 @@ void controlStandby() {
 
 void wakeUp() {
   motorState = off;
-  lastActionTime = micros();
+  lastActionTime = millis();
   log("leaving standby");
   beep("2");
   setBarSpeed(currentMotorStep);
@@ -304,7 +303,7 @@ void enterCruiseMode() {
 void leaveCruiseMode() {
   log("leaving cruise mode", 0);
   motorState = off;
-  lastActionTime = micros();      // Prevent standby right after leaving cruise control
+  lastActionTime = millis();      // Prevent standby right after leaving cruise control
   setBarSpeed(currentMotorStep);  // Restore normal LED display
 }
 
@@ -324,7 +323,7 @@ void leaveTurboMode() {
   forceRefreshLedBar();
   setBarSpeed(currentMotorStep);
   updateBatteryDisplay(true);
-  lastActionTime = micros();  // Prevent standby right after leaving turbo
+  lastActionTime = millis();  // Prevent standby right after leaving turbo
 }
 
 /**
@@ -381,7 +380,7 @@ static void applyRemoteMotorCommand(const motorcmd::Command& cmd) {
     remoteControlActive = false;
     remoteHeartbeat.disarm();
     motorState = off;
-    lastActionTime = micros();  // Prevent immediate standby
+    lastActionTime = millis();  // Prevent immediate standby
     requestLedBarUpdate();
     log("Remote control stopped motor");
     return;
@@ -402,7 +401,7 @@ static void applyRemoteMotorCommand(const motorcmd::Command& cmd) {
   }
   // A step action on a stopped motor starts it at the current step
   motorState = on;
-  lastActionTime = micros();  // Keep motor running (simulates button press)
+  lastActionTime = millis();  // Keep motor running (simulates button press)
   requestLedBarUpdate();
   log("Remote control set motor step", currentMotorStep);
 }
@@ -419,7 +418,7 @@ static void remoteControlLoop() {
     remoteHeartbeat.disarm();
     if (motorState == on) {
       motorState = off;
-      lastActionTime = micros();
+      lastActionTime = millis();
       requestLedBarUpdate();
     }
     log("Remote control connection lost; motor stopped");
@@ -462,7 +461,7 @@ static bool checkVescLink() {
       leaveCruiseMode();
     } else {
       motorState = off;
-      lastActionTime = micros();
+      lastActionTime = millis();
       requestLedBarUpdate();
     }
   }
@@ -507,14 +506,13 @@ void setMotorSpeed(int speed) {
   setBarSpeed(currentMotorStep);
 
   // Update last action time
-  lastActionTime = micros();
+  lastActionTime = millis();
 }
 
 void updateMotorState() {
   // Check for standby timeout
   if (motorState == on && !remoteControlActive) {
-    unsigned long currentTime = micros();
-    if (currentTime - lastActionTime > getStandbyDelay() * 1000000) {
+    if (standbylogic::shouldEnterStandby(millis(), lastActionTime, getStandbyDelay())) {
       motorState = standby;
       setBarStandby();
     }

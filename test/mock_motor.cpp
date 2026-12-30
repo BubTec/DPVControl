@@ -20,14 +20,14 @@ void setMotorSpeed(int speed) {
   } else {
     motorState = off;
   }
-  lastActionTime = micros();
+  lastActionTime = millis();
 }
 
 void updateMotorState() {
-  unsigned long currentTime = micros();
+  unsigned long currentTime = millis();
 
   // Check for overload condition
-  if (motorOverload && (currentTime - lastActionTime > getMaxTimeOverloaded() * 1000)) {
+  if (motorOverload && (currentTime - lastActionTime > getMaxTimeOverloaded())) {
     motorState = off;
     currentMotorStep = 0;
     return;
@@ -35,7 +35,7 @@ void updateMotorState() {
 
   // Check for standby condition
   if (motorState == on && !remoteControlActive) {
-    if (currentTime - lastActionTime > getStandbyDelay() * 1000) {  // ms statt us
+    if (currentTime - lastActionTime > getStandbyDelay() * 1000) {
       motorState = standby;
       currentMotorStep = 0;
     }

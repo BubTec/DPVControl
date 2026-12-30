@@ -35,7 +35,7 @@ const long BOTH_HAND_CLICK_TOLERANCE = 150;  // maximum time in ms
 */
 int leftButtonState = DEPRESSED;
 int rightButtonState = DEPRESSED;
-unsigned long lastActionTime = 0;
+unsigned long lastActionTime = 0;              // Time in ms of the last lever press or motor stop
 unsigned long leftButtonHeldSince = NOT_HELD;  // Time in MS at which
 // the button was held down and has not been released since.
 unsigned long rightButtonHeldSince = NOT_HELD;  // Time in MS at which
@@ -63,7 +63,7 @@ void buttonSetup() {
   rightButton.longClickTime = LONGCLICK_TIME;
 
   // Initialize lastActionTime to current time to prevent immediate standby during boot
-  lastActionTime = micros();
+  lastActionTime = millis();
 }
 
 void buttonLoop() {
@@ -113,7 +113,7 @@ void performActions() {
     }
     // Any single press restarts the standby blink (SOS) timer without waking the motor.
     if (leftButtonState == PRESSED || rightButtonState == PRESSED) {
-      lastActionTime = micros();
+      lastActionTime = millis();
     }
   } else if (motorState == cruise) {
     if (leftButton.changed || rightButton.changed) {
@@ -162,7 +162,7 @@ void performActions() {
 
     if (leftButtonState == PRESSED || rightButtonState == PRESSED) {
       // While not in standby, any button click updates the standby counter.
-      lastActionTime = micros();
+      lastActionTime = millis();
     }
   }
 

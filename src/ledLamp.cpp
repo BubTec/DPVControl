@@ -12,6 +12,7 @@
 #include "Arduino.h"
 #include "button.h"
 #include "settings.h"
+#include "standbyLogic.h"
 
 /*
 *  CONSTANTS
@@ -23,10 +24,7 @@ const int LEDresolution = 8;  // PWM resolution (8-bit = 0-255 values)
 const int LEDchannel = 0;     // PWM channel number (0-15 available)
 const int LAMP_OFF = 0;
 const int LAMP_MAX = 4;
-const int StandbyBlinkStart =
-    15 * 60 /*s*/ * 1000 * 1000;                    // in microseconds. 15 Minutes for blink start
-const int standbyBlinkInterval = 10 * 1000 * 1000;  // microseconds between blink
-const int LAMP_BLINK_PAUSE = 400;                   // ms pause between lamp sequence blinks
+const int LAMP_BLINK_PAUSE = 400;  // ms pause between lamp sequence blinks
 
 /*
 * VARIABLES 
@@ -38,7 +36,7 @@ static bool isFlashing = false;
 static int flashStep = 0;
 static unsigned long flashStepTime = 0;
 int LED_State = LAMP_OFF;
-int lastStandbyBlinkTime = 0;  // The timestamp(ms) when we last blinked for standby-warning.
+uint32_t lastStandbyBlinkTime = 0;  // The timestamp(ms) when we last blinked for standby-warning.
 static unsigned long lastStatusChangeTime = 0;
 static bool isInStandby = false;
 static bool isStatusRestorationPending = false;  // New flag to track if restoration is pending
@@ -291,17 +289,14 @@ void blinkLED(const String& sequence) {
 }
 
 void BlinkForLongStandby() {
-  unsigned long standbyBlinkStartUs = (unsigned long)getStandbyBlinkStart() * 60UL * 1000UL *
-                                      1000UL;  // Convert minutes to microseconds
-  unsigned long standbyBlinkIntervalUs = (unsigned long)getStandbyBlinkDuration() * 1000UL *
-                                         1000UL;  // Convert seconds to microseconds
-
-  if (motorState == standby && micros() - lastActionTime >= standbyBlinkStartUs &&
-      micros() - lastStandbyBlinkTime > standbyBlinkIntervalUs) {
+  uint32_t now = millis();
+  if (motorState == standby &&
+      standbylogic::shouldBlinkSos(now, lastActionTime, lastStandbyBlinkTime,
+                                   getStandbyBlinkStart(), getStandbyBlinkDuration())) {
     blinkLED("111222111");  // SOS sequence
     beep("111222111");      // Keep this beep for SOS
     log("sos iam alone", 111222111, true);
-    lastStandbyBlinkTime = micros();  // Update the time of the last call
+    lastStandbyBlinkTime = now;  // Update the time of the last call
   }
 }
 

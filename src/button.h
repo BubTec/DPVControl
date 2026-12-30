@@ -5,7 +5,7 @@
 const int PRESSED = 0;
 const int DEPRESSED = 1;
 
-extern unsigned long lastActionTime;
+extern unsigned long lastActionTime;  // millis()
 extern int leftButtonState;
 extern int rightButtonState;
 

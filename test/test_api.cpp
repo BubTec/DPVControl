@@ -486,6 +486,7 @@ void runWebApiTests();        // test_web_api.cpp
 void runHumidityTests();      // test_humidity.cpp
 void runTurboTests();         // test_turbo.cpp
 void runReverseTests();       // test_reverse.cpp
+void runStandbyTests();       // test_standby.cpp
 
 void runRemoteControlTests();  // test_remote_control.cpp
 void runStabilityTests();      // test_stability.cpp
@@ -530,6 +531,7 @@ int main(int argc, char** argv) {
   runHumidityTests();
   runTurboTests();
   runReverseTests();
+  runStandbyTests();
   runRemoteControlTests();
   runStabilityTests();
   runLeverTests();
