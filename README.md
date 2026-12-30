@@ -154,25 +154,20 @@ The DPV Control system provides a comprehensive REST API for system monitoring, 
 
 # Click Codes
 
-| Switch 1 | Switch 2 | Function |
-|:--------:|:--------:|:--------:|
-| Hold     | Hold     | Turn motor ON |
-| Hold     |          | Turn motor ON |
-|          | Hold     | Turn motor ON |
-| 1 Click  | 1 Click  |  cruise control |
-| 1 Click  |          |           |
-|          | 1 Click  |           |
-| 2 Clicks | 2 Clicks | Boost Mode |
-| 2 Clicks |          | Reactivate |
-|          | 2 Clicks | Reactivate |
-| 2 Clicks | 	      | Stepwise slower |
-|          | 2 Clicks | Stepwise faster |
-| 3 Clicks | 3 Clicks | PowerBank ON/OFF|
-| 3 Clicks |          | Short light flash |
-|          | 3 Clicks | Light Level 1, 2, 3, 4, OFF |
-| 4 Clicks | 4 Clicks | toggle reverse drive mode (both levers 4 clicks; then left lever = backward, right lever = forward, fixed low speed) |
-| 4 Clicks |          | beep Battery level |
-|          | 4 Clicks |  |
+| Left lever | Right lever | Function |
+|:--------:|:--------:|:--------|
+| 2 clicks | or 2 clicks | Wake up from standby |
+| Hold | or hold | Motor runs while held |
+| 1 click | and 1 click | Cruise control |
+| 2 clicks, then hold | and 2 clicks, then hold | Turbo (100 %) while held |
+| 2 clicks |          | One speed level slower |
+|          | 2 clicks | One speed level faster |
+| 3 clicks |          | Short light flash |
+|          | 3 clicks | Light level 1, 2, 3, 4, OFF |
+| 4 clicks |          | Beep battery level |
+| 4 clicks | and 4 clicks | Reverse mode on / off (then left lever = backward, right lever = forward, fixed low speed) |
+
+Details and conditions: [documents/logic.md](documents/logic.md).
 
 # LED Display
 
@@ -182,7 +177,7 @@ animated and show the real colors and patterns of the firmware (`src/ledBar.cpp`
 - **Strip 2 (top row):** battery level – see below.
 - **Strip 1 (bottom row):** operating state – standby, speed, cruise, reverse, lamp level, warnings. The example images show 70 % battery.
 
-Priority: leak alarm > humidity warning > lamp level display > regular display (standby / speed).
+Priority: leak alarm > lamp level display > humidity warning > regular display (standby / speed).
 
 ## Power-on
 
@@ -241,7 +236,8 @@ when the flash sequence ends.
 
 ![Leak](./images/led/leak.gif)
 
-Steady **blue**, accompanied by the leak beep code. The alarm is stored persistently and survives a reboot.
+Steady **blue** while a sensor is wet, accompanied by the leak beep code. The alarm is stored persistently and survives a
+reboot: when the sensor is dry again, the display returns for 2 s every 10 s until the alarm is reset in the web UI.
 
 | Sensor | Display |
 |---|---|
@@ -258,29 +254,34 @@ In contrast to the leak alarm it is not steady and disappears when the humidity 
 display have priority.
 
 # Beep Codes
-1 = short beep
-2= long beep
-| Beep | Function | 
-|:--------:|:--------:|
-| 12121212 | Leak warning |
-|1|still in standby|
-|11|going to standby or wake up from standby|
-|2|10% battery left|
-|22|20% battery left|
-|222|30% battery left|
-|n*2| Get n beep for every 10% left in battery (beep Battery level)|
-|1| once after boot|
-|111|No speedup because overloaded|
-|1|speed steps exeeded|
-|12|Overloaded for too long. Lowering speed.|
-|21|No longer overloaded|
-|111222111|SOS - Long time without any action. The lamp is also activated with the same code|
+1 = short beep, 2 = long beep
+
+| Beep | Function |
+|:--------:|:--------|
+| 12121212 | Leak warning, every 10 s until reset in the web UI |
+| 1 | Ready after boot |
+| 1 | Still in standby (every 60 s) |
+| 2 | Wake up from standby |
+| 11 | Going to standby |
+| 1 | Highest or lowest speed level reached |
+| 2 / 1 | Reverse mode on / off |
+| 222 / 22 / 2 | Battery at 30 % / 20 % / 10 % |
+| n x 2 | Battery level on request: one long beep per 10 % (1 = below 10 %, 111 = unknown) |
+| 12 | Overloaded for too long, speed is lowered |
+| 21 | No longer overloaded |
+| 111 | No speedup because overloaded, or start blocked: no battery (USB power only) |
+| 2222 | Start blocked: VESC not answering |
+| 211 | Motor jammed, motor stops |
+| 121 | VESC bridge mode started |
+| 111222111 | SOS: long time in standby without any action. The lamp flashes the same code. |
 
 # Pinout
 ![ESP32](./ESP32.png)
 
 # Logic
 ![logic](./Logic.drawio.png)
+
+Explanation: [documents/logic.md](documents/logic.md). Wiring, parts list and VESC: [documents/](documents/README.md).
 
 # GUI
 ![logic](./images/GUI1.png)
