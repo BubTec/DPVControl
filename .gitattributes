@@ -1,2 +1,4 @@
 # Git hooks run through sh and need LF line endings
 scripts/hooks/* text eol=lf
+# Shell scripts need LF line endings, also when checked out on Windows
+*.sh text eol=lf

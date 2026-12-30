@@ -3,6 +3,10 @@
 The firmware can run in the [Wokwi](https://wokwi.com) ESP32 simulator, including buttons, leak sensors,
 lamp, LED bar, DHT22 and a simulated VESC. Use it to test behaviour without the scooter.
 
+All scripts exist as `.ps1` (Windows) and `.sh` (Linux/macOS) with the same behaviour. This page shows the
+PowerShell form; the shell form uses `--kebab-case` options, e.g. `./scripts/sim.sh --scenario jam --show-serial`
+for `./scripts/sim.ps1 -Scenario jam -ShowSerial`. `--help` lists the options.
+
 There are two ways to run it, both use the same `wokwi.toml` and `diagram.json`:
 
 | | Headless (agents, scripts) | Interactive view (VS Code) |
@@ -17,7 +21,8 @@ The simulated firmware is built from the PlatformIO env `wokwi` (`esp32dev` plus
 
 ## Setup (once)
 
-1. Install the CLI: `iwr https://wokwi.com/ci/install.ps1 -useb | iex` (also done by `scripts/setup.ps1`).
+1. Install the CLI: `iwr https://wokwi.com/ci/install.ps1 -useb | iex` (also done by `scripts/setup.ps1`);
+   Linux/macOS: `curl -L https://wokwi.com/ci/install.sh | sh` (also done by `scripts/setup.sh`).
 2. Create a CI token at <https://wokwi.com/dashboard/ci> and store it as user environment variable
    `WOKWI_CLI_TOKEN`. Never commit it.
 3. For the interactive view: install the VS Code extension "Wokwi Simulator" (`wokwi.wokwi-vscode`) and run
@@ -175,7 +180,8 @@ Every combination of `-Scenario` and `-Seed` runs as its own container (own flas
 A ride does not get faster, but parallel rides test more orders and timings per hour. Each run uses about
 one CPU core; `-Parallel N` limits the number of simultaneous runs (default: all).
 
-Needs Docker Desktop. The image is pinned by digest in `scripts/sim-qemu.ps1` (about 7 GB on disk
+Needs Docker (Windows: Docker Desktop). The image is pinned by digest in `scripts/sim-qemu.ps1`, `sim-qemu.sh`,
+`sim-velxio.ps1` and `sim-velxio.sh` (about 7 GB on disk
 after the first pull). Exit code 0: all checks passed, 1: a check failed, 2: a simulation could not run.
 The script prints a summary per run. Results in `.pio/qemu/<scenario>-s<seed>/`:
 

@@ -21,34 +21,47 @@ and an embedded web UI.
 | `upload/` | Web UI (HTML/CSS/JS/images) embedded into the firmware. `version.txt` is bumped by CI. |
 | `test/` | Native unit tests (Unity) and mocks for hardware/Arduino APIs. |
 | `api-specification.yaml` | OpenAPI spec of the REST API. |
-| `scripts/` | Build, test, flash and lint scripts (PowerShell). Use these. |
+| `scripts/` | Build, test, flash, lint and simulation scripts (`.ps1` for Windows, `.sh` for Linux/macOS). Use these. |
 | `platformio.ini` | Envs: `esp32dev` (firmware), `native` (unit tests). |
 | `docs/` | Project documentation, feature plans and wiki/format references. |
 
 ## Commands
 
+Every script exists twice with the same behaviour: `scripts/<name>.ps1` (Windows, PowerShell) and
+`scripts/<name>.sh` (Linux/macOS, bash). **Use the `.sh` scripts on Linux/macOS and the `.ps1` scripts on Windows.**
 All scripts return exit code 0 on success. Run them from the repo root.
 
-| Task | Command |
-|---|---|
-| Unit tests (native) | `./scripts/test.ps1` |
-| Firmware build | `./scripts/build.ps1` (`-Clean` for a clean build) |
-| Full check (tests + build + static analysis) | `./scripts/check.ps1` (`-NoLint` skips static analysis) |
-| Static analysis | `./scripts/lint.ps1` (`-Fix` applies clang-format) |
-| Flash via USB | `./scripts/flash-usb.ps1 [-Port COMx] [-NoBuild]` |
-| Flash via WiFi (OTA) | `./scripts/flash-ota.ps1 [-Target 4.3.2.1] [-NoBuild]` |
-| Serial monitor | `./scripts/monitor.ps1` (interactive, not for agents) |
-| Simulation (Wokwi) | `./scripts/sim.ps1 [-Scenario boot,controls] [-All] [-NoBuild] [-BuildOnly]` |
-| Dev setup (once) | `./scripts/setup.ps1` |
+| Task | Windows | Linux/macOS |
+|---|---|---|
+| Unit tests (native) | `./scripts/test.ps1` | `./scripts/test.sh` |
+| Firmware build | `./scripts/build.ps1` (`-Clean` for a clean build) | `./scripts/build.sh` (`--clean`) |
+| Full check (tests + build + static analysis) | `./scripts/check.ps1` (`-NoLint` skips static analysis) | `./scripts/check.sh` (`--no-lint`) |
+| Static analysis | `./scripts/lint.ps1` (`-Fix` applies clang-format) | `./scripts/lint.sh` (`--fix`) |
+| Flash via USB | `./scripts/flash-usb.ps1 [-Port COMx] [-NoBuild]` | `./scripts/flash-usb.sh [--port /dev/ttyUSB0] [--no-build]` |
+| Flash via WiFi (OTA) | `./scripts/flash-ota.ps1 [-Target 4.3.2.1] [-NoBuild]` | `./scripts/flash-ota.sh [--target 4.3.2.1] [--no-build]` |
+| Serial monitor (interactive, not for agents) | `./scripts/monitor.ps1` | `./scripts/monitor.sh` |
+| Simulation (Wokwi) | `./scripts/sim.ps1 [-Scenario boot,controls] [-All] [-NoBuild] [-BuildOnly]` | `./scripts/sim.sh [--scenario boot,controls] [--all] [--no-build] [--build-only]` |
+| Long rides (QEMU) | `./scripts/sim-qemu.ps1` | `./scripts/sim-qemu.sh` |
+| Velxio web GUI | `./scripts/sim-velxio.ps1` | `./scripts/sim-velxio.sh` |
+| Pre-commit hook | `./scripts/install-hook.ps1` | `./scripts/install-hook.sh` |
+| Dev setup (once) | `./scripts/setup.ps1` | `./scripts/setup.sh` |
 
-On Linux/macOS the `Makefile` offers `make test|build|upload|check`; the PowerShell scripts also run with `pwsh`.
-Prefer the scripts over calling `pio` directly: they fix the Windows console encoding (otherwise PlatformIO
-can exit with code 1 despite a successful build), find the toolchain and print a short result line.
+- Option names map one to one: `-NoBuild` in PowerShell is `--no-build` in the shell scripts (`--help` lists them).
+  Where this file or the docs name only a `.ps1` script, the `.sh` script applies on Linux/macOS.
+- Keep both variants in sync: a change to a `.ps1` script (behaviour, options, exit codes, pinned versions) needs the
+  same change in the `.sh` script and vice versa, in the same commit. New scripts are always added in both variants.
+  State which variant you could not run.
+- `.sh` files need LF line endings (`.gitattributes`) and the executable bit (`git add --chmod=+x`), and must run
+  with bash 3.2 (macOS): no associative arrays, `mapfile` or `wait -n`.
+- Prefer the scripts over calling `pio` directly: they find PlatformIO (`.venv` on Linux/macOS) and the toolchain, fix
+  the Windows console encoding (otherwise PlatformIO can exit with code 1 despite a successful build) and print a
+  short result line. The `Makefile` still offers `make test|build|upload`; `make check` has no static analysis,
+  so it does not replace `check.sh`.
 
 ## Required workflow
 
 - After changing anything in `src/`, `test/`, `upload/`, `platformio.ini` or the build scripts:
-  run `./scripts/check.ps1` yourself. Do not ask whether tests should run.
+  run `./scripts/check.sh` (Linux/macOS) or `./scripts/check.ps1` (Windows) yourself. Do not ask whether tests should run.
 - If tests or the build fail, fix the cause before continuing. Never commit a failing state.
 - When fixing a bug, add a test that reproduces it if none exists.
 - Prefer small, isolated changes over large refactorings. Respect existing module boundaries.
@@ -81,43 +94,43 @@ can exit with code 1 despite a successful build), find the toolchain and print a
 
 ## Flashing real hardware
 
-- Only flash (`flash-usb.ps1`, `flash-ota.ps1`) when the user explicitly asks for it in the current task.
+- Only flash (`flash-usb.*`, `flash-ota.*`) when the user explicitly asks for it in the current task.
 - After flashing, confirm that the new code runs (`/api/version`, or a changed endpoint): the device has two
   OTA slots and can keep booting the old one.
-- Before flashing: `check.ps1` must pass. Report the version that was flashed.
+- Before flashing: `check.ps1` / `check.sh` must pass. Report the version that was flashed.
 - The device controls a motor. Never change motor, speed, battery or leak-safety logic as a side effect.
 
 ## Simulation (Wokwi)
 
 Details: `docs/simulation.md`. Files: `wokwi.toml`, `diagram.json`, `sim/` (VESC chip, scenarios),
-`scripts/sim.ps1`, env `wokwi` in `platformio.ini` (adds `-DDPV_SIMULATION`).
+`scripts/sim.ps1` / `sim.sh`, env `wokwi` in `platformio.ini` (adds `-DDPV_SIMULATION`).
 
 - Use the simulation to verify behaviour without the scooter: buttons, lamp, LED bar, leak sensors,
   motor/VESC logic (jam, battery level), WiFi and webserver start-up.
-- `sim.ps1` runs in the Wokwi cloud with `WOKWI_CLI_TOKEN`. The free plan has 50 simulation minutes per
-  30 days and 5 minutes wall clock per run: run only the scenarios that cover your change, not `-All` by default.
-- Never flash the `wokwi` build to real hardware (`flash-*.ps1` always build `esp32dev`).
+- `sim.ps1` / `sim.sh` run in the Wokwi cloud with `WOKWI_CLI_TOKEN`. The free plan has 50 simulation minutes per
+  30 days and 5 minutes wall clock per run: run only the scenarios that cover your change, not `-All` / `--all` by default.
+- Never flash the `wokwi` build to real hardware (the flash scripts always build `esp32dev`).
 - `#ifdef DPV_SIMULATION` may only change defaults needed by the simulator (WiFi, logging, LED brightness), never motor,
   speed, battery or leak-safety logic.
 - New features with visible behaviour should get a scenario in `sim/scenarios/` (`<name>.yaml`, optional
   `<name>.config.json` with part `attrs` overrides and `failText`).
-- After rebuilding with `sim.ps1 -BuildOnly` an open VS Code simulator view reloads automatically.
+- After rebuilding with `sim.ps1 -BuildOnly` / `sim.sh --build-only` an open VS Code simulator view reloads automatically.
   The user may watch or operate the view; the web UI of the simulated device is `http://localhost:8180`.
 
 ## Long rides (QEMU)
 
-`./scripts/sim-qemu.ps1` (details: `docs/simulation.md`, files `sim/qemu/`, envs `qemu` and `qemu-stress`)
+`./scripts/sim-qemu.ps1` / `./scripts/sim-qemu.sh` (details: `docs/simulation.md`, files `sim/qemu/`, envs `qemu` and `qemu-stress`)
 runs a whole ride locally in Docker without time limit: levers, leak sensors, simulated VESC, web API,
 heap/stack/crash checks.
 
 - Use it after changes that can affect stability (memory, tasks, file system, webserver, datalogger):
-  `-Scenario smoke -Minutes 1` (~3 min) for a quick check, the stress ride (~45 min) before a release.
+  `-Scenario smoke -Minutes 1` / `--scenario smoke --minutes 1` (~3 min) for a quick check, the stress ride (~45 min) before a release.
   Run long rides in the background.
 - `DPV_SIM_QEMU` / `DPV_SIM_DATALOG_INTERVAL_MS` follow the same rule as `DPV_SIMULATION`: only WiFi,
   logging and other simulator defaults. Never flash the `qemu*` builds.
 - A failing check is a finding: read `report.json` and `serial.log`, fix the firmware or the scenario,
   and report firmware findings to the user before changing motor, speed, battery or leak-safety logic.
-- Manual testing: `-Interactive` serves a live panel on http://localhost:8190 (levers, patterns, leak,
+- Manual testing: `-Interactive` / `--interactive` serves a live panel on http://localhost:8190 (levers, patterns, leak,
   VESC model, LED bar, log) and the scooter web UI on http://localhost:8180. Run it in the background.
 
 ## Android app coordination
@@ -175,7 +188,7 @@ heap/stack/crash checks.
 - Push only to the current working branch. Never push to `main` or `production_repo` without explicit
   request: pushes there trigger CI that bumps the version and publishes a release.
 - Never force-push, rewrite published history or change git config.
-- The pre-commit hook (`scripts/install-hook.ps1`) runs the unit tests; do not bypass it with `--no-verify`.
+- The pre-commit hook (`scripts/install-hook.ps1` / `install-hook.sh`) runs the unit tests; do not bypass it with `--no-verify`.
 
 ## Improving these rules
 

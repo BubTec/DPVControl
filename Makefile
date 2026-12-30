@@ -23,7 +23,7 @@ endif
 .PHONY: help install venv test build check clean upload monitor hook
 
 help:
-	@echo "DPVControl Makefile (Linux/macOS; on Windows use scripts/*.ps1)"
+	@echo "DPVControl Makefile (Linux/macOS; full set of tasks: scripts/*.sh, on Windows scripts/*.ps1)"
 	@echo "Available targets:"
 	@echo "  install  - Install Python dependencies, PlatformIO, and pre-commit hook"
 	@echo "  venv     - Create Python virtual environment (Linux/macOS)"

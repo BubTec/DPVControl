@@ -82,22 +82,32 @@ on a Flipsky Mini FSESC6.7, hardware `60`). Do not update over WiFi.
 Install system dependencies first:
 ```bash
 sudo apt update
-sudo apt install python3 python3-venv git g++   # Debian/Ubuntu
+sudo apt install python3 python3-venv git g++ cppcheck curl   # Debian/Ubuntu
 ```
-### Run make
 
 Then set up the project:
 ```bash
 git clone https://github.com/BubTec/DPVControl.git
 cd DPVControl
-make install   # creates .venv, installs PlatformIO, sets up pre-commit hook
-make test      # run unit tests
-make build     # build the firmware
-make check     # unit tests + build
-make upload    # upload firmware to the ESP32 via USB
+./scripts/setup.sh        # .venv with PlatformIO and lint tools, wokwi-cli, pre-commit hook
+./scripts/check.sh        # unit tests + firmware build + static analysis
 ```
 
-Use `make` without arguments to list all available targets.
+| Task | Command |
+|---|---|
+| Unit tests | `./scripts/test.sh` |
+| Build firmware | `./scripts/build.sh` (`--clean`) |
+| Tests + build + static analysis | `./scripts/check.sh` (`--no-lint`) |
+| Static analysis | `./scripts/lint.sh` (`--fix`) |
+| Flash via USB | `./scripts/flash-usb.sh` (`--port /dev/ttyUSB0`, `--no-build`, `--monitor`) |
+| Flash via WiFi | `./scripts/flash-ota.sh` (`--target 4.3.2.1`, `--no-build`) |
+| Serial monitor | `./scripts/monitor.sh` |
+| Simulation (Wokwi) | `./scripts/sim.sh` (`--scenario controls`, `--all`, `--build-only`), see [docs/simulation.md](docs/simulation.md) |
+
+The shell scripts do the same as the PowerShell scripts; `--help` shows the options of each script.
+If the serial port is not accessible on Linux, add your user to the group `dialout` and log in again.
+
+The `Makefile` offers the basic tasks as well (`make install|test|build|check|upload`, without static analysis).
 
 ### Dependencies
 All required libraries are automatically managed through `platformio.ini`:
@@ -109,7 +119,7 @@ No manual library installation required!
 
 ### Pre-commit Hook
 
-A pre-commit hook that runs the unit tests before each commit is installed by `./scripts/setup.ps1` / `make install`. You can also install it separately with `./scripts/install-hook.ps1` or `make hook`.
+A pre-commit hook that runs the unit tests before each commit is installed by `./scripts/setup.ps1` / `./scripts/setup.sh` / `make install`. You can also install it separately with `./scripts/install-hook.ps1`, `./scripts/install-hook.sh` or `make hook`.
 
 > **Note:** The hook only works when committing from the terminal. Many GUIs like GitHub Desktop do not execute local hooks.
 

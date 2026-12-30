@@ -1,7 +1,7 @@
 ---
-description: Run the firmware in the Wokwi simulator (scripts/sim.ps1)
+description: Run the firmware in the Wokwi simulator (scripts/sim.sh or sim.ps1)
 ---
-Run `./scripts/sim.ps1 $ARGUMENTS` from the repo root (see docs/simulation.md).
+Run `./scripts/sim.sh $ARGUMENTS` (Linux/macOS) or `./scripts/sim.ps1 $ARGUMENTS` (Windows) from the repo root (see docs/simulation.md).
 Without arguments it builds the `wokwi` env and runs the `boot` scenario.
 
 Mind the free quota (50 simulation minutes per 30 days): only run the scenarios relevant to the change.
