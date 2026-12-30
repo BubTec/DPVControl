@@ -109,6 +109,8 @@ Details: `docs/simulation.md`. Files: `wokwi.toml`, `diagram.json`, `sim/` (VESC
   motor/VESC logic (jam, battery level), WiFi and webserver start-up.
 - `sim.ps1` / `sim.sh` run in the Wokwi cloud with `WOKWI_CLI_TOKEN`. The free plan has 50 simulation minutes per
   30 days and 5 minutes wall clock per run: run only the scenarios that cover your change, not `-All` / `--all` by default.
+- If `WOKWI_CLI_TOKEN` is not set, load it only for the command from `~/.config/wokwi/token` (outside the repo, never
+  print or commit it): `WOKWI_CLI_TOKEN="$(cat ~/.config/wokwi/token)" ./scripts/sim.sh ...`
 - Never flash the `wokwi` build to real hardware (the flash scripts always build `esp32dev`).
 - `#ifdef DPV_SIMULATION` may only change defaults needed by the simulator (WiFi, logging, LED brightness), never motor,
   speed, battery or leak-safety logic.
