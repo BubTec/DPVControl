@@ -11,7 +11,7 @@ const int PIN_RIGHT_BUTTON = 27;  // GPIO pin for the right button
 const int PIN_LEAK_FRONT = 32;    // GPIO pin for front leak sensor
 const int PIN_LEAK_BACK = 33;     // GPIO pin for back leak sensor
 const int PIN_LAMP = 25;          // GPIO pin for LED
-const int PIN_DHT = 14;           // GPIO pin for the buzzer
+const int PIN_DHT = 14;           // GPIO pin for the DHT22 temperature/humidity sensor
 const int PIN_BEEP = 18;          // G18 OK
 #define VESCRX 22                 // GPIO pin for VESC UART RX
 #define VESCTX 23                 // GPIO pin for VESC UART TX
