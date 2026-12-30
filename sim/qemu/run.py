@@ -909,6 +909,13 @@ def main():
             eng.sleep(args.minutes * 60)
         else:
             counts = stress(eng, http, report, rng, args.minutes)
+        status, data = http.json("GET", "/api/sessions/session_9999.bin/data")
+        report.check(
+            "API missing session data",
+            status == 200 and data == {"data": [], "meta": {"error": "File not found"}},
+            eng.guest_s(),
+            str(status),
+        )
         eng.sleep(12.0)  # last status sample
     except Exception as e:  # noqa: BLE001
         report.check("scenario ran to the end", False, eng.guest_s(), repr(e))

@@ -84,36 +84,6 @@ Output run(const std::vector<Row>& rows, int failAt = -1) {
   return out;
 }
 
-// The reply of firmware <= 3.0.18, which built the whole document in RAM
-std::string previousReply(const std::vector<Row>& rows) {
-  int total = static_cast<int>(rows.size());
-  long startMs = total > 0 ? rows[0].timestamp : 0;
-  long endMs = total > 0 ? rows[total - 1].timestamp : 0;
-  int duration = static_cast<int>((endMs - startMs) / 1000);
-  int target = 500;
-  if (duration > 0) {
-    target = duration / 3 < 500 ? duration / 3 : 500;
-    target = target < 10 ? 10 : target;
-  }
-  int skip = total > target ? total / target : 1;
-  JsonDocument doc;
-  JsonObject meta = doc["meta"].to<JsonObject>();
-  meta["realStartTimestamp"] = startMs;
-  meta["realEndTimestamp"] = endMs;
-  meta["realDurationSeconds"] = duration;
-  meta["totalDatapoints"] = total;
-  meta["chartDatapoints"] = target;
-  meta["skipInterval"] = skip;
-  JsonArray data = doc["data"].to<JsonArray>();
-  for (int i = 0; i < total && static_cast<int>(data.size()) < target; i += skip) {
-    if (sessiondata::rowValid(rows[i]))
-      sessiondata::fillPoint(data.add<JsonObject>(), rows[i]);
-  }
-  std::string json;
-  serializeJson(doc, json);
-  return json;
-}
-
 }  // namespace
 
 void test_session_data_chart_plan() {
@@ -128,26 +98,48 @@ void test_session_data_chart_plan() {
   TEST_ASSERT_EQUAL(6, p.skipInterval);
   p = sessiondata::chartPlan(7200, 1440);  // 2 h at 5 s: capped
   TEST_ASSERT_EQUAL(500, p.targetPoints);
-  TEST_ASSERT_EQUAL(2, p.skipInterval);
+  TEST_ASSERT_EQUAL(3, p.skipInterval);
 }
 
-void test_session_data_same_json_as_before() {
+void test_session_data_spans_entire_session() {
   std::vector<Row> rows = makeRows(1200, 500);  // Stress ride: 10 min at 0.5 s
   Output out = run(rows);
-  TEST_ASSERT_EQUAL_STRING(previousReply(rows).c_str(), out.json.c_str());
-
   JsonDocument doc;
   TEST_ASSERT_FALSE(deserializeJson(doc, out.json));
+  TEST_ASSERT_EQUAL(rows.front().timestamp, doc["meta"]["realStartTimestamp"].as<long>());
+  TEST_ASSERT_EQUAL(rows.back().timestamp, doc["meta"]["realEndTimestamp"].as<long>());
   TEST_ASSERT_EQUAL(1200, doc["meta"]["totalDatapoints"].as<int>());
   TEST_ASSERT_EQUAL(599, doc["meta"]["realDurationSeconds"].as<int>());
+  TEST_ASSERT_EQUAL(199, doc["meta"]["chartDatapoints"].as<int>());
+  TEST_ASSERT_EQUAL(7, doc["meta"]["skipInterval"].as<int>());
   JsonArray data = doc["data"].as<JsonArray>();
   TEST_ASSERT_EQUAL(out.points, static_cast<int>(data.size()));
-  TEST_ASSERT_TRUE(out.points > 0 && out.points <= 199);
+  TEST_ASSERT_EQUAL(172, out.points);
+  TEST_ASSERT_EQUAL(rows.front().timestamp, data[0]["timestamp"].as<long>());
+  TEST_ASSERT_EQUAL(rows.back().timestamp, data[data.size() - 1]["timestamp"].as<long>());
   for (JsonObject p : data) {
     TEST_ASSERT_TRUE(p["leftButton"].as<int>() == 0 || p["leftButton"].as<int>() == 1);
     TEST_ASSERT_TRUE(p["temperature"].isNull() || p["temperature"].is<float>());
     TEST_ASSERT_TRUE(p["batteryVoltage"].as<float>() > 20.0f);
   }
+}
+
+void test_session_data_keeps_short_faults_from_skipped_rows() {
+  std::vector<Row> rows = makeRows(820, 5000);  // 500-point target, 2 rows per group.
+  rows[700].vescFault = 5;
+  rows[701].vescFault = 6;
+  rows[817].vescFault = 7;  // After the previous end of the chart.
+  rows[818].vescFault = 5;  // The final point uses the timestamp of row 819.
+  rows[819].leftButton = 0;
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, run(rows).json));
+  JsonArray data = doc["data"].as<JsonArray>();
+  TEST_ASSERT_EQUAL(410, data.size());
+  TEST_ASSERT_EQUAL(6, data[350]["vescFault"].as<int>());
+  TEST_ASSERT_EQUAL(0, data[351]["vescFault"].as<int>());
+  TEST_ASSERT_EQUAL(7, data[408]["vescFault"].as<int>());
+  TEST_ASSERT_EQUAL(5, data[409]["vescFault"].as<int>());
+  TEST_ASSERT_EQUAL(rows.back().timestamp, data[409]["timestamp"].as<long>());
 }
 
 void test_session_data_vesc_fault() {
@@ -172,16 +164,13 @@ void test_session_data_pauses_while_reading() {
   // Without pauses the webserver task starved the idle task and the watchdog reset the device
   std::vector<Row> rows = makeRows(1440, 5000);
   Output out = run(rows);
-  int read = (out.points + 9) / 10;  // Lower bound: one pause per 10 rows read
-  TEST_ASSERT_TRUE(out.pauses >= read);
-  TEST_ASSERT_TRUE(out.pauses >= 40);
+  TEST_ASSERT_EQUAL(rows.size() / sessiondata::kYieldEveryRows, out.pauses);
 }
 
 void test_session_data_empty_session() {
   std::vector<Row> rows;
   Output out = run(rows);
   TEST_ASSERT_EQUAL(0, out.points);
-  TEST_ASSERT_EQUAL_STRING(previousReply(rows).c_str(), out.json.c_str());
   JsonDocument doc;
   TEST_ASSERT_FALSE(deserializeJson(doc, out.json));
   TEST_ASSERT_EQUAL(0, doc["data"].as<JsonArray>().size());
@@ -239,7 +228,8 @@ void test_recent_row_keeps_all_values() {
 
 void runSessionDataTests() {
   RUN_TEST(test_session_data_chart_plan);
-  RUN_TEST(test_session_data_same_json_as_before);
+  RUN_TEST(test_session_data_spans_entire_session);
+  RUN_TEST(test_session_data_keeps_short_faults_from_skipped_rows);
   RUN_TEST(test_session_data_vesc_fault);
   RUN_TEST(test_session_data_reads_rows_of_older_firmware);
   RUN_TEST(test_session_data_pauses_while_reading);

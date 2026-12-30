@@ -31,7 +31,7 @@ inline ChartPlan chartPlan(long durationSeconds, int totalRows) {
     if (target < 10)
       target = 10;
   }
-  return {target, totalRows > target ? totalRows / target : 1};
+  return {target, totalRows > target ? 1 + (totalRows - 1) / target : 1};
 }
 
 // Rows with an implausible voltage or non-boolean flags are corrupted and not shown
@@ -109,20 +109,37 @@ int writeSessionData(int totalRows, ReadRow readRow, Write write, Pause pause) {
   }
 
   int points = 0;
-  int read = 0;
-  for (int i = 0; i < totalRows && points < plan.targetPoints; i += plan.skipInterval) {
-    Row row;
-    if (readRow(i, row) && rowValid(row)) {
+  for (int i = 0; i < totalRows;) {
+    const int remaining = totalRows - i;
+    const bool lastGroup = remaining <= plan.skipInterval;
+    const int end = lastGroup ? totalRows : i + plan.skipInterval;
+    Row sample{};
+    bool hasSample = false;
+    int16_t latestFault = 0;
+    // Cover the whole session, retaining the last valid row at the end and
+    // the most recent nonzero VESC fault from each group.
+    while (i < end) {
+      Row row;
+      if (readRow(i, row) && rowValid(row)) {
+        if (!hasSample || lastGroup)
+          sample = row;
+        hasSample = true;
+        if (row.vescFault != 0)
+          latestFault = row.vescFault;
+      }
+      if (++i % kYieldEveryRows == 0)
+        pause();
+    }
+    if (hasSample) {
+      sample.vescFault = latestFault;
       JsonDocument point;
-      fillPoint(point.to<JsonObject>(), row);
+      fillPoint(point.to<JsonObject>(), sample);
       if (points > 0)
         write(",", 1);
       size_t n = serializeJson(point, buf, sizeof(buf));
       write(buf, n);
       points++;
     }
-    if (++read % kYieldEveryRows == 0)
-      pause();
   }
   write("]}", 2);
   return points;

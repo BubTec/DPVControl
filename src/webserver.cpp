@@ -209,7 +209,8 @@ void streamSessionDataJson(WiFiClient& client, const String& sessionFile) {
 
   int totalRows = file.size() / sizeof(LogdataRow);
   auto readRow = [&file](int index, LogdataRow& row) {
-    return file.seek(index * sizeof(LogdataRow)) &&
+    size_t offset = index * sizeof(LogdataRow);
+    return (file.position() == offset || file.seek(offset)) &&
            file.read(reinterpret_cast<uint8_t*>(&row), sizeof(LogdataRow)) == sizeof(LogdataRow);
   };
   auto write = [&client](const char* text, size_t length) {

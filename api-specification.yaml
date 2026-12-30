@@ -6,7 +6,7 @@ info:
     Every unknown /api/ path (or a path with an unsupported method) answers
     404 with components/responses/UnknownApiEndpoint. Other unknown paths redirect to the
     captive portal at http://4.3.2.1/.
-  version: 1.14.0
+  version: 1.15.0
   contact:
     name: DPV Control Project
     url: https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/
@@ -583,15 +583,19 @@ paths:
         - Data
       summary: Get chart data of a session
       description: |
-        Returns the data points of one session file as JSON, thinned out to at most 500 points
-        (about one point per 3 seconds) for charts. Corrupted rows are skipped.
+        Returns chart points spanning one session file, with a target of about one point
+        per 3 seconds and at most 500 points. Consecutive rows are grouped in batches of
+        skipInterval. Each batch uses its first valid row (the final batch uses its last valid
+        row), with vescFault set to the last nonzero code in that batch, or 0 if there was none.
+        Corrupted rows and batches without valid rows are skipped. The CSV contains the
+        individual valid rows with their original fault codes.
         Ambient temperature and humidity are null while the DHT sensor had no valid reading.
       parameters:
         - $ref: '#/components/parameters/SessionFilename'
       responses:
         '200':
           description: |
-            Session data. For a missing file the status is also 200 and meta.error is set.
+            Session data. If the file cannot be opened, the status is also 200 and meta.error is set.
           content:
             application/json:
               schema:
@@ -613,15 +617,19 @@ paths:
                         minimum: 0
                       chartDatapoints:
                         type: integer
-                        minimum: 0
+                        minimum: 10
+                        maximum: 500
+                        description: Target upper bound for the number of returned chart points
                       skipInterval:
                         type: integer
                         minimum: 1
+                        description: Number of input rows per batch, except for a shorter final batch
                       error:
                         type: string
-                        enum: ["File not found", "Cannot open file"]
+                        enum: ["File not found"]
                   data:
                     type: array
+                    maxItems: 500
                     items:
                       $ref: '#/components/schemas/DataPoint'
               examples:
@@ -629,12 +637,33 @@ paths:
                   value:
                     meta:
                       realStartTimestamp: 12000
-                      realEndTimestamp: 1800000
-                      realDurationSeconds: 1788
-                      totalDatapoints: 229
+                      realEndTimestamp: 12000
+                      realDurationSeconds: 0
+                      totalDatapoints: 1
                       chartDatapoints: 500
                       skipInterval: 1
-                    data: []
+                    data:
+                      - timestamp: 12000
+                        tempMotor: 21.0
+                        tempMosfet: 22.8
+                        batteryVoltage: 52.5
+                        current: 0.0
+                        avgMotorCurrent: 0.0
+                        erpm: 0.0
+                        dutyCycle: 0.0
+                        temperature: null
+                        humidity: null
+                        batteryLevel: 85
+                        leakSensorFront: 0
+                        leakSensorBack: 0
+                        leakAlarmPersistent: 0
+                        ledBrightness: 0
+                        leftButton: 0
+                        rightButton: 0
+                        beeperEnabled: 1
+                        beeperActive: 0
+                        totalUptime: 12
+                        vescFault: 0
                 missing:
                   value:
                     data: []
