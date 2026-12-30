@@ -1517,12 +1517,12 @@ async function exportAllSessionsAsZip() {
         alert(t('noSessions'));
         return;
     }
-    if (typeof JSZip === 'undefined') {
+    if (typeof createZip === 'undefined') {
         alert(t('zipMissing'));
         return;
     }
 
-    const zip = new JSZip();
+    const files = new Map();
     const failed = [];
     const info = document.getElementById('sessionDurationInfo');
     // One request at a time: the device handles a single client connection per loop
@@ -1530,7 +1530,7 @@ async function exportAllSessionsAsZip() {
         const session = sessions[i];
         if (info) info.textContent = t('exporting', { current: i + 1, total: sessions.length });
         try {
-            zip.file(sessionCsvName(session), await fetchSessionCsv(session));
+            files.set(sessionCsvName(session), await fetchSessionCsv(session));
         } catch (error) {
             console.error('Error exporting session ' + session.key + ':', error);
             failed.push(session.label);
@@ -1542,8 +1542,7 @@ async function exportAllSessionsAsZip() {
         alert(t('exportAllFailed'));
         return;
     }
-    const content = await zip.generateAsync({ type: 'blob' });
-    downloadBlob(content, 'dpv_sessions.zip');
+    downloadBlob(createZip(files), 'dpv_sessions.zip');
     if (failed.length) {
         alert(t('exportSomeFailed', { sessions: failed.join('\n') }));
     }
