@@ -188,6 +188,8 @@ heap/stack/crash checks.
 - Push only to the current working branch. Never push to `main` or `production_repo` without explicit
   request: pushes there trigger CI that bumps the version and publishes a release.
 - Never force-push, rewrite published history or change git config.
+- If no git identity is configured, commit as `BubTec <christoph.bubeck@chbu.org>` (approved by the owner). Set it only
+  for the command via `GIT_AUTHOR_NAME/EMAIL` and `GIT_COMMITTER_NAME/EMAIL`, not in the git config.
 - The pre-commit hook (`scripts/install-hook.ps1` / `install-hook.sh`) runs the unit tests; do not bypass it with `--no-verify`.
 
 ## Improving these rules
