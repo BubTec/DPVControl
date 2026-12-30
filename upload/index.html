@@ -10,82 +10,86 @@
 </head>
 <body>
     <div class="container">
-        <h1>DPVControl Web Interface</h1>
-        <div id="connectionState" class="connection-state">Connecting...</div>
+        <div class="language-switch" role="group" aria-label="Sprache / Language">
+            <button type="button" data-language="de" lang="de" onclick="setLanguage('de')">Deutsch</button>
+            <button type="button" data-language="en" lang="en" onclick="setLanguage('en')">English</button>
+        </div>
+        <h1 data-i18n="pageTitle">DPVControl Web Interface</h1>
+        <div id="connectionState" class="connection-state" data-i18n="connecting">Connecting...</div>
         <div id="alerts" aria-live="assertive"></div>
         
         <div class="section">
             <div class="tab-navigation">
-                <button class="nav-tab active" data-tab="status" onclick="showTab('status', event)">Status</button>
-                <button class="nav-tab" data-tab="charts" onclick="showTab('charts', event)">Charts</button>
-                <button class="nav-tab" data-tab="remote" onclick="showTab('remote', event)">Remote Control</button>
-                <button class="nav-tab" data-tab="settings" onclick="showTab('settings', event)">Settings</button>
-                <button class="nav-tab" data-tab="info" onclick="showTab('info', event)">Info</button>
+                <button class="nav-tab active" data-tab="status" onclick="showTab('status', event)" data-i18n="tabStatus">Status</button>
+                <button class="nav-tab" data-tab="charts" onclick="showTab('charts', event)" data-i18n="tabCharts">Charts</button>
+                <button class="nav-tab" data-tab="remote" onclick="showTab('remote', event)" data-i18n="tabRemote">Remote Control</button>
+                <button class="nav-tab" data-tab="settings" onclick="showTab('settings', event)" data-i18n="tabSettings">Settings</button>
+                <button class="nav-tab" data-tab="info" onclick="showTab('info', event)" data-i18n="tabInfo">Info</button>
             </div>
         </div>
         
         <div id="status-tab" class="tab-content active">
             <div class="section">
-                <h2>System Status</h2>
+                <h2 data-i18n="systemStatus">System Status</h2>
                 <table>
                     <tr>
-                        <td>Uptime:</td>
-                        <td class="status-value" id="uptime">Loading...</td>
+                        <td data-i18n="uptimeLabel">Uptime:</td>
+                        <td class="status-value" id="uptime" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Total Uptime:</td>
-                        <td class="status-value" id="totalUptime">Loading...</td>
+                        <td data-i18n="totalUptimeLabel">Total Uptime:</td>
+                        <td class="status-value" id="totalUptime" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Data Points:</td>
-                        <td class="status-value" id="dataPointCount">Loading...</td>
+                        <td data-i18n="dataPointsLabel">Data Points:</td>
+                        <td class="status-value" id="dataPointCount" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Battery Voltage:</td>
-                        <td class="status-value" id="battery">Loading...</td>
+                        <td data-i18n="batteryVoltageLabel">Battery Voltage:</td>
+                        <td class="status-value" id="battery" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Motor Temperature:</td>
-                        <td class="status-value" id="motorTemp">Loading...</td>
+                        <td data-i18n="motorTemperatureLabel">Motor Temperature:</td>
+                        <td class="status-value" id="motorTemp" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>MOSFET Temperature:</td>
-                        <td class="status-value" id="mosfetTemp">Loading...</td>
+                        <td data-i18n="mosfetTemperatureLabel">MOSFET Temperature:</td>
+                        <td class="status-value" id="mosfetTemp" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Ambient Temperature:</td>
-                        <td class="status-value" id="temperature">Loading...</td>
+                        <td data-i18n="ambientTemperatureLabel">Ambient Temperature:</td>
+                        <td class="status-value" id="temperature" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Humidity:</td>
-                        <td class="status-value" id="humidity">Loading...</td>
+                        <td data-i18n="humidityLabel">Humidity:</td>
+                        <td class="status-value" id="humidity" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Input Current:</td>
-                        <td class="status-value" id="current">Loading...</td>
+                        <td data-i18n="inputCurrentLabel">Input Current:</td>
+                        <td class="status-value" id="current" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Motor Current:</td>
-                        <td class="status-value" id="motorCurrent">Loading...</td>
+                        <td data-i18n="motorCurrentLabel">Motor Current:</td>
+                        <td class="status-value" id="motorCurrent" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>eRPM:</td>
-                        <td class="status-value" id="rpm">Loading...</td>
+                        <td data-i18n="erpmLabel">eRPM:</td>
+                        <td class="status-value" id="rpm" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Duty Cycle:</td>
-                        <td class="status-value" id="dutyCycle">Loading...</td>
+                        <td data-i18n="dutyCycleLabel">Duty Cycle:</td>
+                        <td class="status-value" id="dutyCycle" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>VESC Fault:</td>
-                        <td class="status-value" id="vescFault">Loading...</td>
+                        <td data-i18n="vescFaultLabel">VESC Fault:</td>
+                        <td class="status-value" id="vescFault" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Battery Level:</td>
-                        <td class="status-value" id="batteryLevel">Loading...</td>
+                        <td data-i18n="batteryLevelLabel">Battery Level:</td>
+                        <td class="status-value" id="batteryLevel" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr id="storageRow" style="display: none;">
-                        <td>Storage:</td>
+                        <td data-i18n="storageLabel">Storage:</td>
                         <td>
                             <div style="background-color: #4a4a4a; border-radius: 4px; height: 10px; overflow: hidden; margin-bottom: 4px;">
                                 <div id="storageBar" style="background-color: #4fc3f7; height: 100%; width: 0%;"></div>
@@ -94,46 +98,46 @@
                         </td>
                     </tr>
                     <tr>
-                        <td>Water Sensor Front (now):</td>
-                        <td class="status-value" id="waterSensorFront">Loading...</td>
+                        <td data-i18n="waterSensorFrontLabel">Water Sensor Front (now):</td>
+                        <td class="status-value" id="waterSensorFront" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Water Sensor Back (now):</td>
-                        <td class="status-value" id="waterSensorBack">Loading...</td>
+                        <td data-i18n="waterSensorBackLabel">Water Sensor Back (now):</td>
+                        <td class="status-value" id="waterSensorBack" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Stored Leak Alarm Front:</td>
+                        <td data-i18n="leakStoredFrontLabel">Stored Leak Alarm Front:</td>
                         <td>
-                            <span class="status-value" id="leakStoredFront">Loading...</span>
-                            <button id="resetFrontAlarmBtn" class="reset-button-inline" onclick="resetFrontLeakAlarm()" style="display: none;">Reset</button>
+                            <span class="status-value" id="leakStoredFront" data-i18n="loading">Loading...</span>
+                            <button id="resetFrontAlarmBtn" class="reset-button-inline" onclick="resetFrontLeakAlarm()" style="display: none;" data-i18n="reset">Reset</button>
                         </td>
                     </tr>
                     <tr>
-                        <td>Stored Leak Alarm Back:</td>
+                        <td data-i18n="leakStoredBackLabel">Stored Leak Alarm Back:</td>
                         <td>
-                            <span class="status-value" id="leakStoredBack">Loading...</span>
-                            <button id="resetBackAlarmBtn" class="reset-button-inline" onclick="resetBackLeakAlarm()" style="display: none;">Reset</button>
+                            <span class="status-value" id="leakStoredBack" data-i18n="loading">Loading...</span>
+                            <button id="resetBackAlarmBtn" class="reset-button-inline" onclick="resetBackLeakAlarm()" style="display: none;" data-i18n="reset">Reset</button>
                         </td>
                     </tr>
                     <tr>
-                        <td>Humidity Tail:</td>
-                        <td class="status-value" id="humidityWarning">Loading...</td>
+                        <td data-i18n="humidityTailLabel">Humidity Tail:</td>
+                        <td class="status-value" id="humidityWarning" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Left Button:</td>
-                        <td class="status-value" id="leftButton">Loading...</td>
+                        <td data-i18n="leftButtonLabel">Left Button:</td>
+                        <td class="status-value" id="leftButton" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Right Button:</td>
-                        <td class="status-value" id="rightButton">Loading...</td>
+                        <td data-i18n="rightButtonLabel">Right Button:</td>
+                        <td class="status-value" id="rightButton" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Lamp Level:</td>
-                        <td class="status-value" id="lampLevel">Loading...</td>
+                        <td data-i18n="lampLevelLabel">Lamp Level:</td>
+                        <td class="status-value" id="lampLevel" data-i18n="loading">Loading...</td>
                     </tr>
                     <tr>
-                        <td>Beeper:</td>
-                        <td class="status-value" id="beeperStatus">Loading...</td>
+                        <td data-i18n="beeperLabel">Beeper:</td>
+                        <td class="status-value" id="beeperStatus" data-i18n="loading">Loading...</td>
                     </tr>
                 </table>
             </div>
@@ -141,13 +145,13 @@
         
         <div id="charts-tab" class="tab-content">
             <div class="section">
-                <h2>Data Visualization</h2>
+                <h2 data-i18n="dataVisualization">Data Visualization</h2>
                 
                 <!-- Chart Controls -->
                 <div style="margin-bottom: 20px; padding: 15px; background-color: #3a3a3a; border-radius: 8px; border: 1px solid #505050;">
                     <div style="display: flex; flex-wrap: wrap; gap: 15px; align-items: center;">
                         <div>
-                            <label for="sessionSelect" style="color: #b0b0b0; font-weight: bold; margin-right: 8px;">Session:</label>
+                            <label for="sessionSelect" style="color: #b0b0b0; font-weight: bold; margin-right: 8px;" data-i18n="sessionLabel">Session:</label>
                             <select id="sessionSelect" onchange="updateSessionFilter()" style="padding: 6px; border: 1px solid #555; border-radius: 4px; background-color: #4a4a4a; color: #e0e0e0;">
                                 <!-- Sessions will be populated dynamically -->
                             </select>
@@ -157,36 +161,36 @@
                             <!-- Session duration will be displayed here -->
                         </div>
                         
-                        <button class="button" onclick="refreshChart()">Refresh</button>
-                        <button class="button" onclick="resetChartZoom()" title="Undo zoom and pan (mouse wheel / pinch zooms, drag pans)">Reset Zoom</button>
+                        <button class="button" onclick="refreshChart()" data-i18n="refresh">Refresh</button>
+                        <button class="button" onclick="resetChartZoom()" title="Undo zoom and pan (mouse wheel / pinch zooms, drag pans)" data-i18n-title="resetZoomHint" data-i18n="resetZoom">Reset Zoom</button>
                         
-                        <button class="button" onclick="deleteAllSessions()" style="background-color: #f44336; margin-left: 20px;">Delete All Sessions</button>
+                        <button class="button" onclick="deleteAllSessions()" style="background-color: #f44336; margin-left: 20px;" data-i18n="deleteAllSessions">Delete All Sessions</button>
                     </div>
                 </div>
                 
                 <!-- Data Filter Controls + Tooltip Toggle -->
                 <div style="margin-bottom: 20px; padding: 15px; background-color: #2a2a2a; border-radius: 8px; border: 1px solid #505050;">
                     <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-                        <label style="color: #b0b0b0; font-weight: bold; margin-right: 10px;">Graph Options:</label>
-                        <button class="button" onclick="applyDataFilter('main')" style="background-color: #2196f3;">Main Data</button>
-                        <button class="button" onclick="applyDataFilter('boolean')" style="background-color: #4CAF50;">Boolean Values</button>
-                        <button class="button" onclick="applyDataFilter('all')" style="background-color: #FF9800;">Show All</button>
-                        <button class="button" onclick="applyDataFilter('none')" style="background-color: #607D8B;">Hide All</button>
+                        <label style="color: #b0b0b0; font-weight: bold; margin-right: 10px;" data-i18n="graphOptions">Graph Options:</label>
+                        <button class="button" onclick="applyDataFilter('main')" style="background-color: #2196f3;" data-i18n="mainData">Main Data</button>
+                        <button class="button" onclick="applyDataFilter('boolean')" style="background-color: #4CAF50;" data-i18n="booleanValues">Boolean Values</button>
+                        <button class="button" onclick="applyDataFilter('all')" style="background-color: #FF9800;" data-i18n="showAll">Show All</button>
+                        <button class="button" onclick="applyDataFilter('none')" style="background-color: #607D8B;" data-i18n="hideAll">Hide All</button>
                         <div style="display: flex; align-items: center; gap: 8px; margin-left: 20px;">
-                            <label for="autoZoomToggle" style="color: #b0b0b0; font-size: 14px;">Live Auto-Zoom:</label>
+                            <label for="autoZoomToggle" style="color: #b0b0b0; font-size: 14px;" data-i18n="liveAutoZoom">Live Auto-Zoom:</label>
                             <label class="switch">
                                 <input type="checkbox" id="autoZoomToggle" checked onchange="toggleAutoZoom()">
                                 <span class="slider"></span>
                             </label>
-                            <span id="autoZoomLabel" style="color: #4fc3f7; font-size: 12px;">ON</span>
+                            <span id="autoZoomLabel" style="color: #4fc3f7; font-size: 12px;" data-i18n="on">ON</span>
                         </div>
                         <div style="display: flex; align-items: center; gap: 8px;">
-                            <label for="tooltipModeToggle" style="color: #b0b0b0; font-size: 14px;">Tooltip Mode:</label>
+                            <label for="tooltipModeToggle" style="color: #b0b0b0; font-size: 14px;" data-i18n="tooltipMode">Tooltip Mode:</label>
                             <label class="switch">
                                 <input type="checkbox" id="tooltipModeToggle" onchange="toggleTooltipMode()">
                                 <span class="slider"></span>
                             </label>
-                            <span id="tooltipModeLabel" style="color: #b0b0b0; font-size: 12px;">Single Line</span>
+                            <span id="tooltipModeLabel" style="color: #b0b0b0; font-size: 12px;" data-i18n="tooltipSingle">Single Line</span>
                         </div>
                     </div>
                 </div>
@@ -198,10 +202,10 @@
                 
                 <!-- Download Buttons -->
                 <div style="margin-top: 15px; text-align: center;">
-                    <button class="button" onclick="exportCurrentViewAsCSV()" style="background-color: #27ae60; margin-right: 10px;">
+                    <button class="button" onclick="exportCurrentViewAsCSV()" style="background-color: #27ae60; margin-right: 10px;" data-i18n="exportSession">
                         Export Complete Session as CSV
                     </button>
-                    <button class="button" onclick="exportAllSessionsAsZip()" style="background-color: #e67e22;">
+                    <button class="button" onclick="exportAllSessionsAsZip()" style="background-color: #e67e22;" data-i18n="exportAllSessions">
                         Export All Sessions as CSV
                     </button>
                 </div>
@@ -217,6 +221,7 @@
     <script src="/chart.min.js"></script>
     <script src="/chartjs-plugin-zoom.min.js"></script>
     <script src="/jszip.min.js"></script>
+    <script src="/i18n.js"></script>
     <script src="/app.js"></script>
 </body>
 </html> 

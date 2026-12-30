@@ -41,7 +41,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // Fetch JSON and turn HTTP errors into exceptions
 async function fetchJson(url, options) {
-    const response = await fetch(url, options);
+    let response;
+    try {
+        response = await fetch(url, options);
+    } catch (e) {
+        throw new Error(t('noConnection')); // The browser text is always English
+    }
     let data = null;
     try {
         data = await response.json();
@@ -64,13 +69,20 @@ function postJson(url, body) {
 
 function setText(id, text) {
     const el = document.getElementById(id);
-    if (el) el.textContent = text;
+    if (!el) return;
+    delete el.dataset.i18n; // The text no longer follows a language change
+    el.textContent = text;
+}
+
+// Translated error of a failed request, as a parameter for t()
+function replyError(data) {
+    return data && data.error ? deviceText(data.error) : ['unknownError'];
 }
 
 function setStatusClass(id, text, alarm) {
     const el = document.getElementById(id);
     if (!el) return;
-    el.textContent = text;
+    setText(id, text);
     el.className = 'status-value ' + (alarm ? 'status-alarm' : 'status-ok');
 }
 
@@ -93,30 +105,45 @@ function isTabActive(tabName) {
 // Load additional tab content
 function loadTabContent() {
     const tabs = [
-        ['remote', 'Remote Control', () => {
+        ['remote', 'tabRemote', () => {
             enableRemoteControlInterface();
             generateLampLevels();
         }],
-        ['settings', 'Settings', loadDPVSettings],
-        ['info', 'Info', loadVersionInfo]
+        ['settings', 'tabSettings', loadDPVSettings],
+        ['info', 'tabInfo', loadVersionInfo]
     ];
-    tabs.forEach(([name, title, init]) => {
+    tabs.forEach(([name, titleKey, init]) => {
         fetch('/' + name + '.html')
             .then(response => {
                 if (!response.ok) throw new Error('HTTP ' + response.status);
                 return response.text();
             })
             .then(html => {
-                document.getElementById(name + '-tab').innerHTML = html;
+                const tab = document.getElementById(name + '-tab');
+                tab.innerHTML = html;
+                applyTranslations(tab);
                 init();
                 if (lastStatus) renderStatus(lastStatus);
             })
             .catch(error => {
                 console.error('Error loading ' + name + ' tab:', error);
-                document.getElementById(name + '-tab').innerHTML =
-                    '<div class="section"><h2>' + title + '</h2><p>Error loading this page. Reload to retry.</p></div>';
+                const tab = document.getElementById(name + '-tab');
+                tab.innerHTML = '<div class="section"><h2 data-i18n="' + titleKey +
+                    '"></h2><p data-i18n="tabLoadError"></p></div>';
+                applyTranslations(tab);
             });
     });
+}
+
+// Called by setLanguage(): refresh the texts that are built here. Elements with data-i18n are
+// already translated. The motor state must not be synced from lastStatus here: it can be older than
+// the last motor command and would stop the keepalive of a running motor.
+function onLanguageChanged() {
+    if (lastStatus) renderStatusValues(lastStatus);
+    updateChartLanguage();
+    availableSessions.forEach(session => { session.label = sessionLabel(session); });
+    fillSessionSelect(availableSessions, selectedSession);
+    if (sessionMetadata) updateSessionDurationInfo();
 }
 
 function periodicUpdate() {
@@ -131,7 +158,7 @@ function periodicUpdate() {
 // Fallback CSV export (only used if the device CSV export fails)
 function exportToCSV(data, filename) {
     if (!data || data.length === 0) {
-        alert('No data to export');
+        alert(t('noDataToExport'));
         return;
     }
 
@@ -168,27 +195,37 @@ function exportToCSV(data, filename) {
     downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename);
 }
 
-// Chart datasets: label, color, axis, value accessor and line style
+// Chart datasets: label key, color, axis, value accessor and line style
 const chartSeries = [
-    { label: 'Battery Voltage (V)', color: '0, 255, 255', axis: 'voltage', value: d => d.batteryVoltage },
-    { label: 'Current (A)', color: '255, 100, 100', axis: 'current', value: d => d.current },
-    { label: 'Motor Temp (°C)', color: '255, 165, 0', axis: 'temperature', value: d => d.tempMotor },
-    { label: 'Ambient Temp (°C)', color: '255, 215, 0', axis: 'temperature', value: d => d.temperature },
-    { label: 'Humidity (%)', color: '30, 144, 255', axis: 'percent', value: d => d.humidity },
-    { label: 'eRPM', color: '255, 20, 147', axis: 'rpm', value: d => d.erpm },
-    { label: 'Duty Cycle (%)', color: '150, 150, 150', axis: 'percent', value: d => (d.dutyCycle || 0) * 100 },
-    { label: 'MOSFET Temp (°C)', color: '255, 140, 0', axis: 'temperature', value: d => d.tempMosfet },
-    { label: 'Motor Current (A)', color: '220, 20, 60', axis: 'current', value: d => d.avgMotorCurrent },
-    { label: 'Battery Level (%)', color: '50, 205, 50', axis: 'percent', value: d => d.batteryLevel },
-    { label: 'Beeper Active', color: '255, 140, 0', axis: 'boolean', width: 3, value: d => d.beeperActive ? 1 : 0 },
-    { label: 'Left Button', color: '34, 139, 34', axis: 'boolean', width: 3, value: d => d.leftButton ? 1 : 0 },
-    { label: 'Right Button', color: '178, 34, 34', axis: 'boolean', width: 3, value: d => d.rightButton ? 1 : 0 },
-    { label: 'Leak Sensor Front', color: '255, 69, 0', axis: 'boolean', width: 4, value: d => d.leakSensorFront ? 1 : 0 },
-    { label: 'Leak Sensor Back', color: '255, 140, 0', axis: 'boolean', width: 4, value: d => d.leakSensorBack ? 1 : 0 },
-    { label: 'Leak Alarm Persistent', color: '178, 34, 34', axis: 'boolean', width: 5, value: d => d.leakAlarmPersistent ? 1 : 0 },
-    { label: 'LED Brightness (%)', color: '255, 255, 0', axis: 'percent', width: 3, stepped: true, value: d => d.ledBrightness || 0 },
-    { label: 'VESC Fault', color: '255, 0, 0', axis: 'boolean', width: 4, value: d => d.vescFault ? 1 : 0 }
+    { labelKey: 'seriesBatteryVoltage', color: '0, 255, 255', axis: 'voltage', value: d => d.batteryVoltage },
+    { labelKey: 'seriesCurrent', color: '255, 100, 100', axis: 'current', value: d => d.current },
+    { labelKey: 'seriesMotorTemp', color: '255, 165, 0', axis: 'temperature', value: d => d.tempMotor },
+    { labelKey: 'seriesAmbientTemp', color: '255, 215, 0', axis: 'temperature', value: d => d.temperature },
+    { labelKey: 'seriesHumidity', color: '30, 144, 255', axis: 'percent', value: d => d.humidity },
+    { labelKey: 'seriesErpm', color: '255, 20, 147', axis: 'rpm', value: d => d.erpm },
+    { labelKey: 'seriesDutyCycle', color: '150, 150, 150', axis: 'percent', value: d => (d.dutyCycle || 0) * 100 },
+    { labelKey: 'seriesMosfetTemp', color: '255, 140, 0', axis: 'temperature', value: d => d.tempMosfet },
+    { labelKey: 'seriesMotorCurrent', color: '220, 20, 60', axis: 'current', value: d => d.avgMotorCurrent },
+    { labelKey: 'seriesBatteryLevel', color: '50, 205, 50', axis: 'percent', value: d => d.batteryLevel },
+    { labelKey: 'seriesBeeper', color: '255, 140, 0', axis: 'boolean', width: 3, value: d => d.beeperActive ? 1 : 0 },
+    { labelKey: 'seriesLeftButton', color: '34, 139, 34', axis: 'boolean', width: 3, value: d => d.leftButton ? 1 : 0 },
+    { labelKey: 'seriesRightButton', color: '178, 34, 34', axis: 'boolean', width: 3, value: d => d.rightButton ? 1 : 0 },
+    { labelKey: 'seriesLeakFront', color: '255, 69, 0', axis: 'boolean', width: 4, value: d => d.leakSensorFront ? 1 : 0 },
+    { labelKey: 'seriesLeakBack', color: '255, 140, 0', axis: 'boolean', width: 4, value: d => d.leakSensorBack ? 1 : 0 },
+    { labelKey: 'seriesLeakStored', color: '178, 34, 34', axis: 'boolean', width: 5, value: d => d.leakAlarmPersistent ? 1 : 0 },
+    { labelKey: 'seriesLedBrightness', color: '255, 255, 0', axis: 'percent', width: 3, stepped: true, value: d => d.ledBrightness || 0 },
+    { labelKey: 'seriesVescFault', color: '255, 0, 0', axis: 'boolean', width: 4, value: d => d.vescFault ? 1 : 0 }
 ];
+
+const chartAxisTitles = {
+    x: 'axisRuntime',
+    voltage: 'axisVoltage',
+    current: 'axisCurrent',
+    temperature: 'axisTemperature',
+    percent: 'axisPercent',
+    rpm: 'axisRpm',
+    boolean: 'axisBoolean'
+};
 
 function formatAxisTime(value) {
     if (value < 1) return value.toFixed(3) + 's';
@@ -202,7 +239,7 @@ function initCharts() {
     const datasets = chartSeries.map(s => {
         const stepped = s.stepped || s.axis === 'boolean';
         return {
-            label: s.label,
+            label: t(s.labelKey),
             borderColor: 'rgb(' + s.color + ')',
             backgroundColor: 'rgba(' + s.color + ', ' + (stepped ? 0.2 : 0.1) + ')',
             borderWidth: s.width || 2,
@@ -215,11 +252,11 @@ function initCharts() {
         };
     });
 
-    const axis = (title, color, position, extra) => Object.assign({
+    const axis = (name, color, position, extra) => Object.assign({
         type: 'linear',
         display: true,
         position: position,
-        title: { display: true, text: title, color: color },
+        title: { display: true, text: t(chartAxisTitles[name]), color: color },
         grid: { display: false },
         ticks: { color: '#aaa' }
     }, extra || {});
@@ -237,22 +274,22 @@ function initCharts() {
             scales: {
                 x: {
                     type: 'linear',
-                    title: { display: true, text: 'Runtime (hh:mm:ss)', color: '#aaa' },
+                    title: { display: true, text: t(chartAxisTitles.x), color: '#aaa' },
                     grid: { color: 'rgba(255, 255, 255, 0.1)' },
                     ticks: { color: '#aaa', callback: formatAxisTime }
                 },
-                voltage: axis('Voltage (V)', 'rgb(0, 255, 255)', 'left', { grid: { color: 'rgba(0, 255, 255, 0.2)' } }),
-                current: axis('Current (A)', 'rgb(255, 100, 100)', 'right'),
-                temperature: axis('Temperature (°C)', 'rgb(255, 165, 0)', 'left'),
-                percent: axis('Percent (%)', 'rgb(50, 205, 50)', 'right', { min: 0, max: 100 }),
-                rpm: axis('eRPM', 'rgb(255, 20, 147)', 'right', { display: false }),
-                boolean: axis('Boolean (0/1)', 'rgb(255, 255, 0)', 'right', {
+                voltage: axis('voltage', 'rgb(0, 255, 255)', 'left', { grid: { color: 'rgba(0, 255, 255, 0.2)' } }),
+                current: axis('current', 'rgb(255, 100, 100)', 'right'),
+                temperature: axis('temperature', 'rgb(255, 165, 0)', 'left'),
+                percent: axis('percent', 'rgb(50, 205, 50)', 'right', { min: 0, max: 100 }),
+                rpm: axis('rpm', 'rgb(255, 20, 147)', 'right', { display: false }),
+                boolean: axis('boolean', 'rgb(255, 255, 0)', 'right', {
                     min: -0.1,
                     max: 1.1,
                     ticks: {
                         color: '#aaa',
                         stepSize: 1,
-                        callback: value => value === 0 ? 'OFF' : value === 1 ? 'ON' : ''
+                        callback: value => value === 0 ? t('off') : value === 1 ? t('on') : ''
                     }
                 })
             },
@@ -292,6 +329,16 @@ function initCharts() {
             }
         }
     });
+}
+
+function updateChartLanguage() {
+    const chart = charts.combinedChart;
+    if (!chart) return;
+    chartSeries.forEach((series, i) => { chart.data.datasets[i].label = t(series.labelKey); });
+    Object.keys(chartAxisTitles).forEach(name => {
+        chart.options.scales[name].title.text = t(chartAxisTitles[name]);
+    });
+    chart.update('none');
 }
 
 // Tab Navigation
@@ -339,10 +386,10 @@ function setConnectionState(online) {
     const el = document.getElementById('connectionState');
     if (!el) return;
     if (online) {
-        el.textContent = 'Connected – last update ' + new Date().toLocaleTimeString();
+        translateElement(el, 'connected', { time: new Date().toLocaleTimeString() });
         el.className = 'connection-state online';
     } else {
-        el.textContent = 'No connection to the device – retrying every ' + (UPDATE_INTERVAL_MS / 1000) + ' s';
+        translateElement(el, 'disconnected', { seconds: UPDATE_INTERVAL_MS / 1000 });
         el.className = 'connection-state offline';
     }
 }
@@ -353,6 +400,11 @@ function fixed(value, digits, unit) {
 }
 
 function renderStatus(data) {
+    renderStatusValues(data);
+    syncRemoteState(data);
+}
+
+function renderStatusValues(data) {
     setText('uptime', formatTime(data.uptime || 0));
     setText('totalUptime', formatTime((data.totalUptime || 0) * 1000));
     setText('dataPointCount', data.dataPoints || 0);
@@ -369,24 +421,26 @@ function renderStatus(data) {
     setText('dutyCycle', fixed((data.dutyCycle || 0) * 100, 1, ' %'));
     // The latest fault stays visible after it is gone, until the next restart
     const faultAvailable = data.vescLink === 'ok' || data.vescLink === 'noBattery';
-    const lastFault = data.vescLastFault
-        ? ', last: ' + data.vescLastFaultName + ' (' + data.vescLastFault + ')' : '';
-    const faultText = faultAvailable && data.vescFault
-        ? data.vescFaultName + ' (' + data.vescFault + ')'
-        : (faultAvailable ? 'OK' : 'Unavailable') + lastFault;
+    const faultState = t(faultAvailable ? 'ok' : 'unavailable');
+    let faultText = faultState;
+    if (faultAvailable && data.vescFault) {
+        faultText = data.vescFaultName + ' (' + data.vescFault + ')';
+    } else if (data.vescLastFault) {
+        faultText = t('lastFault', { state: faultState, name: data.vescLastFaultName, code: data.vescLastFault });
+    }
     setStatusClass('vescFault', faultText, faultAvailable && !!data.vescFault);
     setText('batteryLevel', (data.batteryLevel || 0) + ' %');
 
     // Current wet state and stored (persistent) alarm are shown separately
     [['Front', data.waterSensorFront, data.leakAlarmFrontPersistent],
      ['Back', data.waterSensorBack, data.leakAlarmBackPersistent]].forEach(([side, wet, stored]) => {
-        setStatusClass('waterSensor' + side, wet === true ? 'WET' : 'OK', wet === true);
-        setStatusClass('leakStored' + side, stored === true ? 'LEAK' : 'OK', stored === true);
+        setStatusClass('waterSensor' + side, t(wet === true ? 'wet' : 'ok'), wet === true);
+        setStatusClass('leakStored' + side, t(stored === true ? 'leak' : 'ok'), stored === true);
         const resetBtn = document.getElementById('reset' + side + 'AlarmBtn');
         if (resetBtn) resetBtn.style.display = stored === true ? 'inline-block' : 'none';
     });
 
-    setStatusClass('humidityWarning', data.humidityWarning === true ? 'HIGH' : 'OK', data.humidityWarning === true);
+    setStatusClass('humidityWarning', t(data.humidityWarning === true ? 'high' : 'ok'), data.humidityWarning === true);
 
     // Storage usage
     const storageRow = document.getElementById('storageRow');
@@ -400,30 +454,32 @@ function renderStatus(data) {
                 bar.style.width = pct + '%';
                 bar.style.backgroundColor = pct >= 90 ? '#f44336' : pct >= 75 ? '#ff9800' : '#4fc3f7';
             }
-            setText('storageText', Math.round(used / 1024) + ' KB von ' + Math.round(total / 1024) + ' KB belegt (' + pct + ' %)');
+            setT('storageText', 'storageUsed', {
+                used: Math.round(used / 1024), total: Math.round(total / 1024), percent: pct
+            });
             storageRow.style.display = '';
         } else {
             storageRow.style.display = 'none';
         }
     }
 
-    setText('leftButton', data.leftButton === true ? 'PRESSED' : 'RELEASED');
-    setText('rightButton', data.rightButton === true ? 'PRESSED' : 'RELEASED');
-    setText('lampLevel', 'Level ' + (data.lampLevel || 0));
-    setText('beeperStatus', data.beeperEnabled === true ? 'Enabled' : 'Disabled');
+    setT('leftButton', data.leftButton === true ? 'pressed' : 'released');
+    setT('rightButton', data.rightButton === true ? 'pressed' : 'released');
+    setT('lampLevel', 'level', { level: data.lampLevel || 0 });
+    setT('beeperStatus', data.beeperEnabled === true ? 'enabled' : 'disabled');
 
     // WiFi status (info tab)
     const dash = v => (v === undefined || v === null || v === '') ? '–' : v;
-    setText('wifiMode', dash(data.wifiMode));
-    setText('wifiAp', dash(data.apStatus) + ' (' + dash(data.apIP) + ')');
+    const wifiText = v => i18n['wifi_' + v] ? t('wifi_' + v) : dash(v);
+    setText('wifiMode', wifiText(data.wifiMode));
+    setText('wifiAp', wifiText(data.apStatus) + ' (' + dash(data.apIP) + ')');
     setText('wifiSta', data.staSSID
-        ? data.staSSID + ' – ' + dash(data.staStatus) + ' (' + dash(data.staIP) + ')'
-        : 'Heimnetz nicht konfiguriert');
+        ? data.staSSID + ' – ' + wifiText(data.staStatus) + ' (' + dash(data.staIP) + ')'
+        : t('homeNetworkMissing'));
     setText('systemUptime', formatTime(data.uptime || 0));
     setText('totalRuntime', formatTime((data.totalUptime || 0) * 1000));
 
     renderAlerts(data);
-    syncRemoteState(data);
 }
 
 // Alarm banner shown above all tabs
@@ -431,21 +487,21 @@ function renderAlerts(data) {
     const container = document.getElementById('alerts');
     if (!container) return;
     const alerts = [];
-    if (data.waterSensorFront === true || data.waterSensorBack === true) {
-        alerts.push(['alarm', 'LEAK: water detected ' +
-            [data.waterSensorFront === true ? 'front' : '', data.waterSensorBack === true ? 'back' : '']
-                .filter(Boolean).join(' and ') + '!']);
+    const front = data.waterSensorFront === true;
+    const back = data.waterSensorBack === true;
+    if (front || back) {
+        alerts.push(['alarm', t(front && back ? 'alertLeakBoth' : front ? 'alertLeakFront' : 'alertLeakBack')]);
     } else if (data.leakAlarmFrontPersistent === true || data.leakAlarmBackPersistent === true) {
-        alerts.push(['alarm', 'Stored leak alarm – check the housing, then reset it on the Status tab.']);
+        alerts.push(['alarm', t('alertLeakStored')]);
     }
     if (data.vescFault && (data.vescLink === 'ok' || data.vescLink === 'noBattery')) {
-        alerts.push(['alarm', 'VESC fault: ' + data.vescFaultName + ' (' + data.vescFault + ')']);
+        alerts.push(['alarm', t('alertVescFault', { name: data.vescFaultName, code: data.vescFault })]);
     }
     if (data.humidityWarning === true) {
-        alerts.push(['warn', 'High humidity in the tail.']);
+        alerts.push(['warn', t('alertHumidity')]);
     }
     if (data.loggingActive === false) {
-        alerts.push(['warn', 'Aufzeichnung pausiert – Gerätespeicher voll oder nicht verfügbar. Alte Sessions löschen.']);
+        alerts.push(['warn', t('alertLoggingPaused')]);
     }
     container.innerHTML = '';
     alerts.forEach(([level, text]) => {
@@ -478,6 +534,18 @@ function partIndex(part) {
     return Number(part.splitInfo) || 0;
 }
 
+function sessionLabel(group) {
+    if (!group.number) return group.parts[0].displayName || group.key;
+    // A row is saved at least once a minute: a single row means less than a minute.
+    // The live session is still growing, so it gets no duration.
+    const duration = group.isCurrent ? ''
+        : (group.datapoints > 1 ? formatDuration(group.durationSeconds)
+            : (group.datapoints === 1 ? '< 1 min' : ''));
+    return t('sessionName', { number: group.number }) + (duration ? ' · ' + duration : '') +
+        (group.isCurrent ? ' (' + t('sessionLive') + ')' : '') +
+        (group.truncated ? ' (' + t('sessionTruncated') + ')' : '');
+}
+
 // The device stores long sessions in parts of 64 KiB; the UI shows every session as one entry
 function groupSessions(files) {
     const groups = new Map();
@@ -500,18 +568,7 @@ function groupSessions(files) {
         group.datapoints = withData.reduce((sum, p) => sum + p.datapoints, 0);
         // When storage runs low the oldest parts are deleted first: part 0 missing = start cut off
         group.truncated = !!group.number && !group.parts.some(p => !p.splitInfo);
-        if (group.number) {
-            // A row is saved at least once a minute: a single row means less than a minute.
-            // The live session is still growing, so it gets no duration.
-            const duration = group.isCurrent ? ''
-                : (group.datapoints > 1 ? formatDuration(group.durationSeconds)
-                    : (group.datapoints === 1 ? '< 1 min' : ''));
-            group.label = 'Session ' + group.number + (duration ? ' · ' + duration : '') +
-                (group.isCurrent ? ' (Live)' : '') +
-                (group.truncated ? ' (gekürzt)' : '');
-        } else {
-            group.label = group.parts[0].displayName || group.key;
-        }
+        group.label = sessionLabel(group);
     });
     list.sort((a, b) => (b.isCurrent - a.isCurrent) || ((Number(b.number) || 0) - (Number(a.number) || 0)));
     return list;
@@ -642,14 +699,14 @@ function updateSessionDurationInfo() {
     const el = document.getElementById('sessionDurationInfo');
     if (!el) return;
     if (!allDataPoints.length) {
-        el.textContent = 'No data';
+        el.textContent = t('noData');
         return;
     }
     const span = allDataPoints[allDataPoints.length - 1].totalUptime - allDataPoints[0].totalUptime;
     const seconds = sessionMetadata && sessionMetadata.realDurationSeconds > 0
         ? sessionMetadata.realDurationSeconds : Math.max(0, span);
-    el.textContent = (sessionMetadata && sessionMetadata.isLiveData ? 'Live, ' : '') +
-        'Duration ' + formatTime(seconds * 1000) + ', ' + allDataPoints.length + ' points';
+    el.textContent = t(sessionMetadata && sessionMetadata.isLiveData ? 'sessionInfoLive' : 'sessionInfo',
+        { duration: formatTime(seconds * 1000), count: allDataPoints.length });
 }
 
 function updateChartData() {
@@ -720,36 +777,33 @@ function loadVersionInfo() {
 let latestReleaseCache = null;
 let otherReleasesCache = [];
 
-function setUpdateUi(latestVersionText, statusText) {
-    if (latestVersionText !== undefined) setText('latestVersion', latestVersionText);
-    if (statusText !== undefined) setText('updateStatus', statusText);
-}
-
 async function checkForUpdates() {
     try {
-        setUpdateUi(undefined, 'Checking GitHub releases...');
+        setT('updateStatus', 'updateChecking');
         const res = await fetch('https://api.github.com/repos/BubTec/DPVControl/releases/latest', {
             headers: { 'Accept': 'application/vnd.github+json' }
         });
         if (!res.ok) {
-            throw new Error(`GitHub API error: ${res.status}`);
+            throw new Error(t('githubError', { status: res.status }));
         }
         const release = await res.json();
         latestReleaseCache = release;
-        const tag = release.tag_name || release.name || 'unknown';
+        const tag = release.tag_name || release.name || t('releaseUnknown');
 
-        setUpdateUi(tag, 'Release info loaded');
+        setText('latestVersion', tag);
+        setT('updateStatus', 'updateInfoLoaded');
 
         const current = await fetchJson('/api/version');
         if (current?.version && tag === `v${current.version}`) {
-            setUpdateUi(tag, 'Firmware is up to date');
+            setT('updateStatus', 'updateCurrent');
         } else if (current?.version) {
-            setUpdateUi(tag, `Installed: ${current.version}; latest release: ${tag}`);
+            setT('updateStatus', 'updateAvailable', { installed: current.version, latest: tag });
         }
     } catch (err) {
         console.error('Update check failed:', err);
         // The device AP has no internet access; GitHub is only reachable via the home network
-        setUpdateUi('Error', 'Update check failed (internet access needed, e.g. via home network)');
+        setT('latestVersion', 'updateError');
+        setT('updateStatus', 'updateCheckFailed');
     }
 }
 
@@ -773,29 +827,34 @@ async function loadOtherReleases() {
     const container = document.getElementById('otherReleases');
     const select = document.getElementById('releaseSelect');
     container.hidden = false;
-    select.replaceChildren(new Option('Select a release', ''));
+    const placeholder = new Option('', '');
+    translateElement(placeholder, 'selectRelease');
+    select.replaceChildren(placeholder);
     otherReleasesCache = [];
     try {
-        setUpdateUi(undefined, 'Loading recent releases...');
+        setT('updateStatus', 'releasesLoading');
         const res = await fetch('https://api.github.com/repos/BubTec/DPVControl/releases?per_page=10', {
             headers: { 'Accept': 'application/vnd.github+json' }
         });
-        if (!res.ok) throw new Error(`GitHub API error: ${res.status}`);
+        if (!res.ok) throw new Error(t('githubError', { status: res.status }));
         const releases = await res.json();
-        if (!Array.isArray(releases)) throw new Error('Invalid release list');
+        if (!Array.isArray(releases)) throw new Error(t('releasesInvalid'));
         otherReleasesCache = releases;
         releases.forEach((release, index) => {
             const supported = isSupportedRelease(release);
-            const label = (release.tag_name || release.name || 'Unknown release') +
-                (release.prerelease ? ' (pre-release)' : '') + (supported ? '' : ' (not supported)');
-            const option = new Option(label, String(index));
+            const option = new Option('', String(index));
+            translateElement(option, 'releaseOption', {
+                name: release.tag_name || release.name || ['releaseUnknown'],
+                prerelease: release.prerelease ? ['releasePrerelease'] : '',
+                unsupported: supported ? '' : ['releaseUnsupported']
+            });
             option.disabled = !supported;
             select.add(option);
         });
-        setUpdateUi(undefined, releases.length ? 'Recent releases loaded' : 'No releases found');
+        setT('updateStatus', releases.length ? 'releasesLoaded' : 'releasesNone');
     } catch (err) {
         console.error('Loading releases failed:', err);
-        setUpdateUi(undefined, `Loading releases failed: ${err.message}`);
+        setT('updateStatus', 'releasesFailed', { error: err.message });
     }
 }
 
@@ -803,7 +862,7 @@ async function installSelectedRelease() {
     const value = document.getElementById('releaseSelect').value;
     const release = value === '' ? null : otherReleasesCache[Number(value)];
     if (!release || !isSupportedRelease(release)) {
-        setUpdateUi(undefined, 'Select a supported release first');
+        setT('updateStatus', 'releaseSelectFirst');
         return;
     }
     await installFirmwareRelease(release);
@@ -811,14 +870,14 @@ async function installSelectedRelease() {
 
 async function autoUpdateFirmware() {
     try {
-        setUpdateUi(undefined, 'Preparing auto-update...');
+        setT('updateStatus', 'updatePreparing');
         if (!latestReleaseCache) {
             await checkForUpdates();
         }
         await installFirmwareRelease(latestReleaseCache);
     } catch (err) {
         console.error('Auto-update failed:', err);
-        setUpdateUi(undefined, `Auto-update failed: ${err.message}`);
+        setT('updateStatus', 'updateFailed', { error: deviceText(err.message) });
     }
 }
 
@@ -827,26 +886,30 @@ async function installFirmwareRelease(release) {
         // Only firmware.bin is a full OTA image the device can flash.
         const asset = releaseFirmwareAsset(release);
         if (!asset || !asset.browser_download_url) {
-            throw new Error('No firmware.bin asset found in this release');
+            throw new Error(t('updateNoAsset'));
         }
-        if (!confirm('Install ' + (release.tag_name || 'the selected release') +
-            ' now? Older versions may not be compatible with current settings. The device restarts after the update.')) {
-            setUpdateUi(undefined, 'Auto-update cancelled');
+        if (!confirm(t('confirmInstall', { name: release.tag_name || ['selectedRelease'] }))) {
+            setT('updateStatus', 'updateCancelled');
             return;
         }
 
         // GitHub release assets are served without CORS headers, so the browser cannot
         // download them directly. Ask the device to download and flash the firmware itself.
-        setUpdateUi(undefined, `Downloading ${asset.name}...`);
+        setT('updateStatus', 'updateDownloading', { name: asset.name });
         const reply = await postJson('/api/firmware/update', { url: asset.browser_download_url });
         if (!reply || !reply.success) {
-            throw new Error((reply && reply.error) || 'Update failed');
+            throw new Error((reply && reply.error) || t('updateFailedShort'));
         }
 
-        setUpdateUi(undefined, reply.message);
+        const message = deviceText(reply.message);
+        if (Array.isArray(message)) {
+            setT('updateStatus', ...message);
+        } else {
+            setText('updateStatus', message);
+        }
     } catch (err) {
         console.error('Auto-update failed:', err);
-        setUpdateUi(undefined, `Auto-update failed: ${err.message}`);
+        setT('updateStatus', 'updateFailed', { error: deviceText(err.message) });
     }
 }
 
@@ -862,10 +925,11 @@ function updateLedBarSlider(id, rawValue) {
     input.value = Math.min(100, Math.round(rawValue * 100 / limit));
     const update = () => {
         document.getElementById(id + 'Value').textContent = input.value + '%';
-        const legacy = document.getElementById(id + 'Legacy');
-        legacy.textContent = Number(input.dataset.rawValue) > limit
-            ? `Existing value ${input.dataset.rawValue} exceeds this slider's limit and is preserved until you move it.`
-            : '';
+        if (Number(input.dataset.rawValue) > limit) {
+            setT(id + 'Legacy', 'ledBarLegacy', { value: input.dataset.rawValue });
+        } else {
+            setText(id + 'Legacy', '');
+        }
     };
     input.oninput = () => {
         input.dataset.rawValue = Math.round(Number(input.value) * limit / 100);
@@ -898,7 +962,7 @@ function updateLampBrightnessInputs(settings) {
         div.className = 'lamp-level';
 
         const label = document.createElement('label');
-        label.textContent = `Level ${i}:`;
+        translateElement(label, 'lampLevelBrightness', { level: i });
         label.htmlFor = 'lampBrightness' + i;
 
         const input = document.createElement('input');
@@ -949,22 +1013,23 @@ function loadDPVSettings() {
         })
         .catch(error => {
             console.error('Error loading settings:', error);
-            showSettingsStatus('Error loading settings: ' + error.message, '#f44336');
+            showSettingsStatus('settingsLoadFailed', { error: deviceText(error.message) }, '#f44336');
         });
 }
 
-function showSettingsStatus(text, color, hideAfterMs) {
+let settingsStatusTimer = null;
+
+function showSettingsStatus(key, params, color, hideAfterMs) {
     const el = document.getElementById('settingsStatus');
     if (!el) {
-        if (text) alert(text);
+        alert(t(key, params));
         return;
     }
-    el.textContent = text;
+    clearTimeout(settingsStatusTimer);
+    translateElement(el, key, params);
     el.style.color = color || '#b0b0b0';
     if (hideAfterMs) {
-        setTimeout(() => {
-            if (el.textContent === text) el.textContent = '';
-        }, hideAfterMs);
+        settingsStatusTimer = setTimeout(() => setText('settingsStatus', ''), hideAfterMs);
     }
 }
 
@@ -982,10 +1047,10 @@ function syncRemoteState(data) {
 
     const button = document.getElementById('motorToggle');
     if (button) {
-        button.textContent = motorIsRunning ? 'STOP MOTOR' : 'START MOTOR';
+        translateElement(button, motorIsRunning ? 'stopMotor' : 'startMotor');
         button.style.backgroundColor = motorIsRunning ? '#f44336' : '#4caf50';
     }
-    setText('remoteMotorStatus', motorIsRunning ? 'RUNNING' : 'STOPPED');
+    setT('remoteMotorStatus', motorIsRunning ? 'running' : 'stopped');
     renderLampState(lampLevelNow);
 }
 
@@ -993,12 +1058,12 @@ function renderLampState(level) {
     const on = level > 0;
     const button = document.getElementById('lampToggleBtn');
     if (button) {
-        button.textContent = on ? '💡 LAMP ON' : '💡 LAMP OFF';
+        translateElement(button, on ? 'lampOn' : 'lampOff');
         button.style.backgroundColor = on ? '#ff9800' : '#666';
     }
     const levelsContainer = document.getElementById('lampLevelsContainer');
     if (levelsContainer) levelsContainer.style.opacity = on ? '1' : '0.5';
-    setText('remoteLampStatus', on ? 'ON (Level ' + level + ')' : 'OFF');
+    setT('remoteLampStatus', on ? 'lampOnLevel' : 'off', { level: level });
     const radio = document.getElementById('lampLevel' + level);
     if (radio) radio.checked = true;
     if (!on) {
@@ -1006,11 +1071,16 @@ function renderLampState(level) {
     }
 }
 
+// Both arguments are [key, params] for t(), or null
 function remoteFeedback(lastCommand, error) {
-    if (lastCommand) setText('remoteLastCommand', lastCommand);
+    if (lastCommand) setT('remoteLastCommand', ...lastCommand);
     const el = document.getElementById('remoteControlStatus');
     if (!el) return;
-    el.textContent = error || '';
+    if (error) {
+        translateElement(el, ...error);
+    } else {
+        setText('remoteControlStatus', '');
+    }
     el.style.color = error ? '#f44336' : '#4fc3f7';
 }
 
@@ -1047,26 +1117,26 @@ function sendRemoteKeepAlive() {
                 remoteStartedHere = false;
                 syncRemoteState(Object.assign({}, lastStatus || {}, { motor: false, lampLevel: lampLevelNow }));
                 setSpeedUi(0);
-                remoteFeedback('Motor stopped by the device', 'The motor was stopped (connection lost or stopped at the scooter).');
+                remoteFeedback(['motorStoppedByDevice'], ['motorStoppedReason']);
             }
         })
         .catch(error => console.error('Keepalive failed:', error))
         .finally(() => { remoteKeepAliveInFlight = false; });
 }
 
-function sendMotorCommand(body, okText) {
+function sendMotorCommand(body, okKey) {
     return postJson('/api/motor', body)
         .then(reply => {
             motorIsRunning = reply.enabled === true;
             remoteStartedHere = motorIsRunning;
             syncRemoteState(Object.assign({}, lastStatus || {}, { motor: motorIsRunning, lampLevel: lampLevelNow }));
-            const step = reply.motorStep !== undefined && motorIsRunning ? ' (step ' + reply.motorStep + ')' : '';
-            remoteFeedback(okText + step, '');
+            const step = reply.motorStep !== undefined && motorIsRunning ? ['motorStep', { step: reply.motorStep }] : '';
+            remoteFeedback([okKey, { speed: body.speed, step: step }], null);
             return reply;
         })
         .catch(error => {
             console.error('Motor command failed:', error);
-            remoteFeedback(null, 'Motor command failed: ' + error.message);
+            remoteFeedback(null, ['motorCommandFailed', { error: deviceText(error.message) }]);
             loadStatus();
             throw error;
         });
@@ -1081,12 +1151,12 @@ function setMotorSpeed(value) {
         toggleMotor();
         return;
     }
-    sendMotorCommand({ enabled: true, speed: speed }, 'Set speed to ' + speed + '%').catch(() => {});
+    sendMotorCommand({ enabled: true, speed: speed }, 'speedSet').catch(() => {});
 }
 
 function toggleMotor() {
     if (motorIsRunning) {
-        sendMotorCommand({ enabled: false, speed: 0 }, 'Motor stopped')
+        sendMotorCommand({ enabled: false, speed: 0 }, 'motorStopped')
             .then(() => setSpeedUi(0))
             .catch(() => {});
         return;
@@ -1097,20 +1167,20 @@ function toggleMotor() {
         speed = 10; // Default start speed
         setSpeedUi(speed);
     }
-    sendMotorCommand({ enabled: true, speed: speed }, 'Motor started at ' + speed + '%').catch(() => {});
+    sendMotorCommand({ enabled: true, speed: speed }, 'motorStarted').catch(() => {});
 }
 
 function emergencyStop() {
-    sendMotorCommand({ enabled: false, action: 'emergency_stop' }, 'EMERGENCY STOP activated')
+    sendMotorCommand({ enabled: false, action: 'emergency_stop' }, 'emergencyStopCommand')
         .then(() => {
             setSpeedUi(0);
-            setText('remoteMotorStatus', 'EMERGENCY STOP');
-            remoteFeedback(null, '');
-            setText('remoteControlStatus', 'Emergency stop activated!');
+            setT('remoteMotorStatus', 'emergencyStopState');
+            remoteFeedback(null, null);
+            setT('remoteControlStatus', 'emergencyStopDone');
             setTimeout(() => setText('remoteControlStatus', ''), 5000);
         })
         .catch(error => {
-            alert('EMERGENCY STOP FAILED: ' + error.message + '\nUse the buttons on the scooter.');
+            alert(t('emergencyStopFailed', { error: deviceText(error.message) }));
         });
 }
 
@@ -1130,22 +1200,22 @@ const boolFields = ['apManualOverride', 'beeperEnabled'];
 function saveDPVSettings() {
     const form = document.getElementById('settingsForm');
     if (!form) {
-        alert('Error: Settings form not found!');
+        alert(t('settingsFormMissing'));
         return;
     }
     // Uses the min/max limits of the form fields
     if (!form.reportValidity()) {
-        showSettingsStatus('Please correct the highlighted value.', '#f44336', 5000);
+        showSettingsStatus('settingsInvalid', null, '#f44336', 5000);
         return;
     }
     // The access point does not start with an empty SSID or a 1-7 character password
     if (document.getElementById('wifiSSID').value.trim() === '') {
-        showSettingsStatus('The WiFi SSID must not be empty.', '#f44336', 5000);
+        showSettingsStatus('ssidEmpty', null, '#f44336', 5000);
         return;
     }
     const wifiPassword = document.getElementById('wifiPassword').value;
     if (wifiPassword.length > 0 && wifiPassword.length < 8) {
-        showSettingsStatus('The WiFi password needs at least 8 characters.', '#f44336', 5000);
+        showSettingsStatus('passwordTooShort', null, '#f44336', 5000);
         return;
     }
 
@@ -1168,51 +1238,51 @@ function saveDPVSettings() {
     }
     settings.lampBrightness = settings.lampBrightness.slice(0, settings.lampMaxLevels);
 
-    showSettingsStatus('Saving settings...', '#b0b0b0');
+    showSettingsStatus('settingsSaving', null, '#b0b0b0');
 
     postJson('/api/settings', settings)
         .then(data => {
             if (data && data.success) {
-                showSettingsStatus('Settings saved successfully!', '#4caf50', 3000);
+                showSettingsStatus('settingsSaved', null, '#4caf50', 3000);
                 generateLampLevels();
             } else {
-                showSettingsStatus('Error saving settings: ' + ((data && data.error) || 'Unknown error'), '#f44336');
+                showSettingsStatus('settingsSaveFailed', { error: replyError(data) }, '#f44336');
             }
         })
         .catch(error => {
             console.error('Error saving settings:', error);
-            showSettingsStatus('Error saving settings: ' + error.message, '#f44336');
+            showSettingsStatus('settingsSaveFailed', { error: deviceText(error.message) }, '#f44336');
         });
 }
 
 function restoreDefaultSettings() {
-    if (!confirm('Are you sure you want to restore default settings? All custom settings will be lost.')) return;
+    if (!confirm(t('confirmRestore'))) return;
     postJson('/api/settings/restore')
         .then(data => {
             if (data && data.success) {
-                showSettingsStatus('Default settings restored.', '#4caf50', 3000);
+                showSettingsStatus('settingsRestored', null, '#4caf50', 3000);
                 loadDPVSettings();
                 generateLampLevels();
             } else {
-                alert('Error restoring default settings: ' + ((data && data.error) || 'Unknown error'));
+                alert(t('restoreFailed', { error: replyError(data) }));
             }
         })
         .catch(error => {
             console.error('Error restoring default settings:', error);
-            alert('Error restoring default settings: ' + error.message);
+            alert(t('restoreFailed', { error: deviceText(error.message) }));
         });
 }
 
 function rebootSystem() {
-    if (!confirm('Are you sure you want to reboot the system? This will disconnect you temporarily.')) return;
+    if (!confirm(t('confirmReboot'))) return;
     postJson('/api/reboot')
         .then(data => {
             if (!data || !data.success) {
-                alert('Error rebooting system: ' + ((data && data.error) || 'Unknown error'));
+                alert(t('rebootFailed', { error: replyError(data) }));
                 return;
             }
             let countdown = 10;
-            const tick = () => showSettingsStatus('System rebooting... Reconnect in ' + countdown + ' seconds', '#ff9800');
+            const tick = () => showSettingsStatus('rebooting', { seconds: countdown }, '#ff9800');
             tick();
             const interval = setInterval(() => {
                 countdown--;
@@ -1220,42 +1290,32 @@ function rebootSystem() {
                     tick();
                 } else {
                     clearInterval(interval);
-                    showSettingsStatus('Attempting to reconnect...', '#ff9800');
+                    showSettingsStatus('reconnecting', null, '#ff9800');
                     setTimeout(() => window.location.reload(), 1000);
                 }
             }, 1000);
         })
         .catch(error => {
             console.error('Error rebooting system:', error);
-            alert('Error rebooting system: ' + error.message);
+            alert(t('rebootFailed', { error: deviceText(error.message) }));
         });
 }
 
 // Restart into the VESC bridge mode (VESC Tool over WiFi, TCP port 65102)
 function startVescBridge() {
     const host = window.location.hostname || '4.3.2.1';
-    const msg = 'Start the VESC bridge?\n\n' +
-        'The device restarts and then runs ONLY the WiFi bridge to the VESC:\n' +
-        '- no motor control, buttons, leak detection, logging or web UI\n' +
-        '- the VESC Tool has full access, including motor commands\n' +
-        '- do not update the VESC firmware over WiFi (a dropped connection can brick the VESC)\n\n' +
-        'Connect the VESC Tool via TCP to ' + host + ', port 65102,\n' +
-        'or via USB: serial port of the ESP (CP210x), 115200 baud.\n' +
-        'Switch the device off and on to return to normal mode.';
-    if (!confirm(msg)) return;
+    if (!confirm(t('confirmBridge', { host: host }))) return;
     postJson('/api/vesc-bridge')
         .then(data => {
             if (data && data.success) {
-                alert('VESC bridge is starting.\nVESC Tool: TCP ' + host + ':' + data.port +
-                    ' or USB serial (115200 baud)' +
-                    '\nLED bar: cyan blinking = waiting, cyan steady = connected.');
+                alert(t('bridgeStarting', { host: host, port: data.port }));
             } else {
-                alert('VESC bridge not started: ' + ((data && data.error) || 'Unknown error'));
+                alert(t('bridgeFailed', { error: replyError(data) }));
             }
         })
         .catch(error => {
             console.error('Error starting VESC bridge:', error);
-            alert('VESC bridge not started: ' + error.message);
+            alert(t('bridgeFailed', { error: deviceText(error.message) }));
         });
 }
 
@@ -1267,7 +1327,7 @@ function exportSettings() {
         })
         .catch(error => {
             console.error('Error exporting settings:', error);
-            alert('Error exporting settings: ' + error.message);
+            alert(t('settingsExportFailed', { error: deviceText(error.message) }));
         });
 }
 
@@ -1277,7 +1337,7 @@ function importSettings() {
         fileInput.value = ''; // Allow importing the same file again
         fileInput.click();
     } else {
-        alert('Error: Settings file input not found!');
+        alert(t('fileInputMissing'));
     }
 }
 
@@ -1291,27 +1351,27 @@ function handleSettingsFile(event) {
         try {
             settings = JSON.parse(e.target.result);
         } catch (error) {
-            alert('Error parsing settings file: ' + error.message);
+            alert(t('settingsParseFailed', { error: error.message }));
             return;
         }
         if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
-            alert('Error: the file does not contain a settings object.');
+            alert(t('settingsFileInvalid'));
             return;
         }
-        if (!confirm('Are you sure you want to import these settings? Current settings will be overwritten.')) return;
+        if (!confirm(t('confirmImport'))) return;
         postJson('/api/settings', settings)
             .then(data => {
                 if (data && data.success) {
-                    showSettingsStatus('Settings imported successfully.', '#4caf50', 3000);
+                    showSettingsStatus('settingsImported', null, '#4caf50', 3000);
                     loadDPVSettings();
                     generateLampLevels();
                 } else {
-                    alert('Error importing settings: ' + ((data && data.error) || 'Unknown error'));
+                    alert(t('settingsImportFailed', { error: replyError(data) }));
                 }
             })
             .catch(error => {
                 console.error('Error importing settings:', error);
-                alert('Error importing settings: ' + error.message);
+                alert(t('settingsImportFailed', { error: deviceText(error.message) }));
             });
     };
     reader.readAsText(file);
@@ -1341,7 +1401,7 @@ function generateLampLevels() {
 
                 const label = document.createElement('label');
                 label.htmlFor = 'lampLevel' + i;
-                label.textContent = `Level ${i} (${pwmToPercent(brightness[i])}%)`;
+                translateElement(label, 'levelPercent', { level: i, percent: pwmToPercent(brightness[i]) });
 
                 levelDiv.appendChild(radio);
                 levelDiv.appendChild(label);
@@ -1359,11 +1419,11 @@ function setLampLevel(level) {
         .then(reply => {
             lampLevelNow = reply && reply.level !== undefined ? reply.level : parseInt(level);
             renderLampState(lampLevelNow);
-            remoteFeedback(lampLevelNow > 0 ? 'Lamp set to level ' + lampLevelNow : 'Lamp turned OFF', '');
+            remoteFeedback(lampLevelNow > 0 ? ['lampSet', { level: lampLevelNow }] : ['lampTurnedOff'], null);
         })
         .catch(error => {
             console.error('Error setting lamp level:', error);
-            remoteFeedback(null, 'Lamp command failed: ' + error.message);
+            remoteFeedback(null, ['lampCommandFailed', { error: deviceText(error.message) }]);
         });
 }
 
@@ -1379,19 +1439,19 @@ function refreshChart() {
 }
 
 function deleteAllSessions() {
-    if (!confirm('Are you sure you want to delete all sessions? This cannot be undone.')) return;
+    if (!confirm(t('confirmDeleteSessions'))) return;
     postJson('/api/delete-all-sessions')
         .then(data => {
             if (data && data.success) {
-                alert(`Successfully deleted ${data.deleted} sessions`);
+                alert(t('sessionsDeleted', { count: data.deleted }));
                 loadSessionList();
             } else {
-                alert('Error deleting sessions: ' + ((data && data.error) || 'Unknown error'));
+                alert(t('deleteSessionsFailed', { error: replyError(data) }));
             }
         })
         .catch(error => {
             console.error('Error deleting sessions:', error);
-            alert('Error deleting sessions: ' + error.message);
+            alert(t('deleteSessionsFailed', { error: deviceText(error.message) }));
         });
 }
 
@@ -1403,7 +1463,7 @@ function sessionCsvName(session) {
 // comment lines (skipped rows, limits) are moved to the end
 async function fetchSessionCsv(session) {
     const parts = session.parts.filter(p => p.datapoints > 0);
-    if (!parts.length) throw new Error('No data');
+    if (!parts.length) throw new Error(t('noData'));
     let header = '';
     const rows = [];
     const notes = [];
@@ -1427,7 +1487,7 @@ async function fetchSessionCsv(session) {
 function exportCurrentViewAsCSV() {
     const session = findSession(selectedSession);
     if (!session) {
-        alert('No session selected');
+        alert(t('noSessionSelected'));
         return;
     }
     const filename = sessionCsvName(session);
@@ -1436,7 +1496,7 @@ function exportCurrentViewAsCSV() {
         .then(csv => downloadBlob(new Blob([csv], { type: 'text/csv' }), filename))
         .catch(error => {
             console.error('Error exporting session CSV:', error);
-            alert('Error exporting session data. Falling back to the data shown in the chart.');
+            alert(t('exportFallback'));
             const cleanData = allDataPoints.filter(item =>
                 item.batteryVoltage > 20 &&
                 (item.leftButton === 0 || item.leftButton === 1) &&
@@ -1446,7 +1506,7 @@ function exportCurrentViewAsCSV() {
             if (cleanData.length > 0) {
                 exportToCSV(cleanData, filename);
             } else {
-                alert('No valid data points available for export.');
+                alert(t('noValidData'));
             }
         });
 }
@@ -1454,11 +1514,11 @@ function exportCurrentViewAsCSV() {
 async function exportAllSessionsAsZip() {
     const sessions = (availableSessions || []).filter(s => s.datapoints > 0);
     if (sessions.length === 0) {
-        alert('No sessions available');
+        alert(t('noSessions'));
         return;
     }
     if (typeof JSZip === 'undefined') {
-        alert('ZIP library not loaded');
+        alert(t('zipMissing'));
         return;
     }
 
@@ -1468,7 +1528,7 @@ async function exportAllSessionsAsZip() {
     // One request at a time: the device handles a single client connection per loop
     for (let i = 0; i < sessions.length; i++) {
         const session = sessions[i];
-        if (info) info.textContent = `Exporting ${i + 1}/${sessions.length}...`;
+        if (info) info.textContent = t('exporting', { current: i + 1, total: sessions.length });
         try {
             zip.file(sessionCsvName(session), await fetchSessionCsv(session));
         } catch (error) {
@@ -1479,49 +1539,34 @@ async function exportAllSessionsAsZip() {
     updateSessionDurationInfo();
 
     if (failed.length === sessions.length) {
-        alert('Export failed for all sessions.');
+        alert(t('exportAllFailed'));
         return;
     }
     const content = await zip.generateAsync({ type: 'blob' });
     downloadBlob(content, 'dpv_sessions.zip');
     if (failed.length) {
-        alert('Some sessions could not be exported:\n' + failed.join('\n'));
+        alert(t('exportSomeFailed', { sessions: failed.join('\n') }));
     }
 }
-
-// Data filter categories for quick filtering
-const dataCategories = {
-    main: chartSeries.filter(s => s.axis !== 'boolean').map(s => s.label),
-    boolean: chartSeries.filter(s => s.axis === 'boolean').map(s => s.label)
-};
 
 // Show/hide chart datasets
 function applyDataFilter(filterType) {
     const chart = charts.combinedChart;
     if (!chart) return;
 
-    let datasetsToShow;
-    switch (filterType) {
-        case 'main':
-            datasetsToShow = dataCategories.main;
-            break;
-        case 'boolean':
-            datasetsToShow = dataCategories.boolean;
-            break;
-        case 'all':
-            datasetsToShow = [...dataCategories.main, ...dataCategories.boolean];
-            break;
-        case 'none':
-            datasetsToShow = [];
-            break;
-        default:
-            console.warn('Unknown filter type:', filterType);
-            return;
+    const filters = {
+        main: series => series.axis !== 'boolean',
+        boolean: series => series.axis === 'boolean',
+        all: () => true,
+        none: () => false
+    };
+    const isVisible = filters[filterType];
+    if (!isVisible) {
+        console.warn('Unknown filter type:', filterType);
+        return;
     }
 
-    chart.data.datasets.forEach((dataset, i) => {
-        chart.setDatasetVisibility(i, datasetsToShow.includes(dataset.label));
-    });
+    chartSeries.forEach((series, i) => chart.setDatasetVisibility(i, isVisible(series)));
     chart.update('none');
 }
 
@@ -1534,11 +1579,11 @@ function toggleTooltipMode() {
     if (toggle.checked) {
         chart.options.interaction.mode = 'index';
         chart.options.interaction.intersect = false;
-        setText('tooltipModeLabel', 'All Data');
+        setT('tooltipModeLabel', 'tooltipAll');
     } else {
         chart.options.interaction.mode = 'nearest';
         chart.options.interaction.intersect = true;
-        setText('tooltipModeLabel', 'Single Line');
+        setT('tooltipModeLabel', 'tooltipSingle');
     }
     chart.update('none');
 }
@@ -1547,35 +1592,35 @@ function toggleTooltipMode() {
 function toggleAutoZoom() {
     autoZoomEnabled = document.getElementById('autoZoomToggle').checked;
     const label = document.getElementById('autoZoomLabel');
-    label.textContent = autoZoomEnabled ? 'ON' : 'OFF';
+    translateElement(label, autoZoomEnabled ? 'on' : 'off');
     label.style.color = autoZoomEnabled ? '#4fc3f7' : '#b0b0b0';
     resetChartZoom();
 }
 
-function resetLeakAlarmRequest(url, name) {
-    if (!confirm('Reset the stored ' + name + ' leak alarm? Only do this after checking the housing for water.')) return;
+function resetLeakAlarmRequest(url, sideKey) {
+    if (!confirm(t('confirmResetLeak', { side: [sideKey] }))) return;
     postJson(url)
         .then(data => {
             if (data && data.success) {
                 loadStatus();
             } else {
-                alert('Failed to reset ' + name + ' leak alarm: ' + ((data && data.error) || 'Unknown error'));
+                alert(t('resetLeakFailed', { side: [sideKey], error: replyError(data) }));
             }
         })
         .catch(error => {
-            console.error('Error resetting ' + name + ' leak alarm:', error);
-            alert('Error resetting ' + name + ' leak alarm: ' + error.message);
+            console.error('Error resetting leak alarm:', error);
+            alert(t('resetLeakFailed', { side: [sideKey], error: deviceText(error.message) }));
         });
 }
 
 function resetFrontLeakAlarm() {
-    resetLeakAlarmRequest('/api/leak-alarm/reset-front', 'front');
+    resetLeakAlarmRequest('/api/leak-alarm/reset-front', 'sideFront');
 }
 
 function resetBackLeakAlarm() {
-    resetLeakAlarmRequest('/api/leak-alarm/reset-back', 'back');
+    resetLeakAlarmRequest('/api/leak-alarm/reset-back', 'sideBack');
 }
 
 function resetLeakAlarm() {
-    resetLeakAlarmRequest('/api/leak-alarm/reset', 'all');
+    resetLeakAlarmRequest('/api/leak-alarm/reset', 'sideAll');
 }

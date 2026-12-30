@@ -60,6 +60,33 @@ th, td {
     gap: 5px;
 }
 
+.language-switch {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.language-switch button {
+    padding: 8px 14px;
+    border: 1px solid #555;
+    background-color: #3d3d3d;
+    color: #e0e0e0;
+    cursor: pointer;
+}
+
+.language-switch button:first-child {
+    border-radius: 6px 0 0 6px;
+}
+
+.language-switch button:last-child {
+    border-left: none;
+    border-radius: 0 6px 6px 0;
+}
+
+.language-switch button.active {
+    background-color: #2196f3;
+    color: white;
+}
+
 .connection-state {
     font-size: 12px;
     color: #888;

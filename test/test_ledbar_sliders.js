@@ -13,7 +13,12 @@ for (const id of ['ledBarBrightness', 'ledBarBrightnessSecond']) {
     elements[id + 'Value'] = { textContent: '' };
     elements[id + 'Legacy'] = { textContent: '' };
 }
-const context = { document: { getElementById: id => elements[id] } };
+const setText = (id, text) => { elements[id].textContent = text; };
+const context = {
+    document: { getElementById: id => elements[id] },
+    setText: setText,
+    setT: (id, key, params) => setText(id, key + ' ' + params.value)
+};
 vm.runInNewContext(source.slice(start, end) + '\nthis.updateSlider = updateLedBarSlider;', context);
 
 for (const [id, limit, initial, percent] of [
@@ -27,7 +32,7 @@ for (const [id, limit, initial, percent] of [
     context.updateSlider(id, 150);
     assert.strictEqual(Number(slider.value), 100);
     assert.strictEqual(Number(slider.dataset.rawValue), 150);
-    assert.match(elements[id + 'Legacy'].textContent, /preserved/);
+    assert.strictEqual(elements[id + 'Legacy'].textContent, 'ledBarLegacy 150');
     slider.value = '0';
     slider.oninput();
     assert.strictEqual(Number(slider.dataset.rawValue), 0);

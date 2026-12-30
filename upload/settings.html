@@ -1,16 +1,16 @@
 <div class="section">
-    <h2>DPV Settings</h2>
+    <h2 data-i18n="dpvSettings">DPV Settings</h2>
     
     <!-- Settings Controls -->
     <div style="margin-bottom: 20px; text-align: center;">
-        <button class="button" onclick="loadDPVSettings()" style="background-color: #2196f3;">Reload</button>
-        <button class="button" onclick="saveDPVSettings()" style="background-color: #4caf50;">Save Settings</button>
-        <button class="button" onclick="restoreDefaultSettings()" style="background-color: #f44336;">Restore Defaults</button>
-        <button class="button" onclick="rebootSystem()" style="background-color: #ff5722; margin-left: 10px;">🔄 Reboot System</button>
-        <button class="button" onclick="startVescBridge()" style="background-color: #00a0a0; margin-left: 10px;" title="Restart into a bridge for the VESC Tool (WiFi TCP port 65102 or USB serial 115200 baud). Power off to return to normal mode.">VESC Bridge</button>
+        <button class="button" onclick="loadDPVSettings()" style="background-color: #2196f3;" data-i18n="reload">Reload</button>
+        <button class="button" onclick="saveDPVSettings()" style="background-color: #4caf50;" data-i18n="saveSettings">Save Settings</button>
+        <button class="button" onclick="restoreDefaultSettings()" style="background-color: #f44336;" data-i18n="restoreDefaults">Restore Defaults</button>
+        <button class="button" onclick="rebootSystem()" style="background-color: #ff5722; margin-left: 10px;" data-i18n="rebootSystem">🔄 Reboot System</button>
+        <button class="button" onclick="startVescBridge()" style="background-color: #00a0a0; margin-left: 10px;" title="Restart into a bridge for the VESC Tool (WiFi TCP port 65102 or USB serial 115200 baud). Power off to return to normal mode." data-i18n-title="vescBridgeHint" data-i18n="vescBridge">VESC Bridge</button>
         <br>
-        <button class="button" onclick="exportSettings()" style="background-color: #ff9800; margin-top: 10px;">Export Settings</button>
-        <button class="button" onclick="importSettings()" style="background-color: #9c27b0; margin-top: 10px;">Import Settings</button>
+        <button class="button" onclick="exportSettings()" style="background-color: #ff9800; margin-top: 10px;" data-i18n="exportSettings">Export Settings</button>
+        <button class="button" onclick="importSettings()" style="background-color: #9c27b0; margin-top: 10px;" data-i18n="importSettings">Import Settings</button>
         <input type="file" id="settingsFileInput" accept=".json" style="display: none;" onchange="handleSettingsFile(event)">
     </div>
     
@@ -18,38 +18,38 @@
     <form id="settingsForm">
         <!-- Motor and Speed Settings -->
         <div class="settings-group">
-            <h3>Motor and Speed Settings</h3>
+            <h3 data-i18n="groupMotor">Motor and Speed Settings</h3>
             <table class="settings-table">
                 <tr>
-                    <td><label for="speedSteps">Speed Steps:</label><span class="info-icon" title="Number of speed levels available (2-20). More steps = finer speed control. Default: 10">?</span></td>
+                    <td><label for="speedSteps" data-i18n="speedStepsLabel">Speed Steps:</label><span class="info-icon" title="Number of speed levels available (2-20). More steps = finer speed control. Default: 10" data-i18n-title="speedStepsHint">?</span></td>
                     <td><input type="number" id="speedSteps" min="2" max="20" value="10"></td>
                 </tr>
                 <tr>
-                    <td><label for="standbyDelaySeconds">Standby Delay (s):</label><span class="info-icon" title="Time in seconds before the system enters standby mode when inactive. Default: 60">?</span></td>
+                    <td><label for="standbyDelaySeconds" data-i18n="standbyDelayLabel">Standby Delay (s):</label><span class="info-icon" title="Time in seconds before the system enters standby mode when inactive. Default: 60" data-i18n-title="standbyDelayHint">?</span></td>
                     <td><input type="number" id="standbyDelaySeconds" min="10" max="3600" value="60"></td>
                 </tr>
                 <tr>
-                    <td><label for="batteryPowerMax">Battery Power Max (A):</label><span class="info-icon" title="Maximum power consumption from battery in amperes. Used for power calculations and safety limits. Default: 40">?</span></td>
+                    <td><label for="batteryPowerMax" data-i18n="batteryPowerMaxLabel">Battery Power Max (A):</label><span class="info-icon" title="Maximum power consumption from battery in amperes. Used for power calculations and safety limits. Default: 40" data-i18n-title="batteryPowerMaxHint">?</span></td>
                     <td><input type="number" id="batteryPowerMax" min="10" max="100" value="40"></td>
                 </tr>
                 <tr>
-                    <td><label for="minSpeedPercent">Min Speed Percent:</label><span class="info-icon" title="Minimum speed as percentage (0.01-1.0). Lower values allow slower minimum speeds. Default: 0.38">?</span></td>
+                    <td><label for="minSpeedPercent" data-i18n="minSpeedLabel">Min Speed Percent:</label><span class="info-icon" title="Minimum speed as percentage (0.01-1.0). Lower values allow slower minimum speeds. Default: 0.38" data-i18n-title="minSpeedHint">?</span></td>
                     <td><input type="number" id="minSpeedPercent" min="0.01" max="1.0" step="0.01" value="0.38"></td>
                 </tr>
                 <tr>
-                    <td><label for="maxSpeedRpm">Max Speed eRPM:</label><span class="info-icon" title="Maximum electrical RPM of the motor. Higher values = higher top speed. Typical range: 3000-20000 eRPM. Default: 15800">?</span></td>
+                    <td><label for="maxSpeedRpm" data-i18n="maxSpeedLabel">Max Speed eRPM:</label><span class="info-icon" title="Maximum electrical RPM of the motor. Higher values = higher top speed. Typical range: 3000-20000 eRPM. Default: 15800" data-i18n-title="maxSpeedHint">?</span></td>
                     <td><input type="number" id="maxSpeedRpm" min="1000" max="50000" value="15800"></td>
                 </tr>
                 <tr>
-                    <td><label for="speedUpTimeMs">Speed Up Time (ms):</label><span class="info-icon" title="Time in milliseconds for motor to accelerate between speed steps. Higher = smoother acceleration. Default: 3000">?</span></td>
+                    <td><label for="speedUpTimeMs" data-i18n="speedUpLabel">Speed Up Time (ms):</label><span class="info-icon" title="Time in milliseconds for motor to accelerate between speed steps. Higher = smoother acceleration. Default: 3000" data-i18n-title="speedUpHint">?</span></td>
                     <td><input type="number" id="speedUpTimeMs" min="100" max="10000" value="3000"></td>
                 </tr>
                 <tr>
-                    <td><label for="speedDownTimeMs">Speed Down Time (ms):</label><span class="info-icon" title="Time in milliseconds for motor to decelerate between speed steps. Higher = smoother deceleration. Default: 500">?</span></td>
+                    <td><label for="speedDownTimeMs" data-i18n="speedDownLabel">Speed Down Time (ms):</label><span class="info-icon" title="Time in milliseconds for motor to decelerate between speed steps. Higher = smoother deceleration. Default: 500" data-i18n-title="speedDownHint">?</span></td>
                     <td><input type="number" id="speedDownTimeMs" min="50" max="5000" value="500"></td>
                 </tr>
                 <tr>
-                    <td><label for="maxTimeOverloadedMs">Max Time Overloaded (ms):</label><span class="info-icon" title="Maximum time motor can be overloaded before protection kicks in. Safety feature to prevent damage. Default: 5000">?</span></td>
+                    <td><label for="maxTimeOverloadedMs" data-i18n="maxOverloadLabel">Max Time Overloaded (ms):</label><span class="info-icon" title="Maximum time motor can be overloaded before protection kicks in. Safety feature to prevent damage. Default: 5000" data-i18n-title="maxOverloadHint">?</span></td>
                     <td><input type="number" id="maxTimeOverloadedMs" min="1000" max="30000" value="5000"></td>
                 </tr>
             </table>
@@ -57,14 +57,14 @@
         
         <!-- Jam Detection Settings -->
         <div class="settings-group">
-            <h3>Jam Detection Settings</h3>
+            <h3 data-i18n="groupJam">Jam Detection Settings</h3>
             <table class="settings-table">
                 <tr>
-                    <td><label for="jamMin">Jam Min:</label><span class="info-icon" title="Minimum current threshold for jam detection. Lower values = more sensitive jam detection. Default: 0.2">?</span></td>
+                    <td><label for="jamMin" data-i18n="jamMinLabel">Jam Min:</label><span class="info-icon" title="Minimum current threshold for jam detection. Lower values = more sensitive jam detection. Default: 0.2" data-i18n-title="jamMinHint">?</span></td>
                     <td><input type="number" id="jamMin" min="0.05" max="0.5" step="0.01" value="0.2"></td>
                 </tr>
                 <tr>
-                    <td><label for="jamDetectionThreshold">Jam Detection Threshold:</label><span class="info-icon" title="Current threshold above which jam protection activates. Higher values = less sensitive. Default: 0.5">?</span></td>
+                    <td><label for="jamDetectionThreshold" data-i18n="jamThresholdLabel">Jam Detection Threshold:</label><span class="info-icon" title="Current threshold above which jam protection activates. Higher values = less sensitive. Default: 0.5" data-i18n-title="jamThresholdHint">?</span></td>
                     <td><input type="number" id="jamDetectionThreshold" min="0.1" max="1.0" step="0.1" value="0.5"></td>
                 </tr>
             </table>
@@ -72,10 +72,10 @@
         
         <!-- Battery Settings -->
         <div class="settings-group">
-            <h3>Battery Settings</h3>
+            <h3 data-i18n="groupBattery">Battery Settings</h3>
             <table class="settings-table">
                 <tr>
-                    <td><label for="cellsInSeries">Cells in Series:</label><span class="info-icon" title="Number of battery cells connected in series. Used for voltage calculations and battery level estimation. Default: 13">?</span></td>
+                    <td><label for="cellsInSeries" data-i18n="cellsLabel">Cells in Series:</label><span class="info-icon" title="Number of battery cells connected in series. Used for voltage calculations and battery level estimation. Default: 13" data-i18n-title="cellsHint">?</span></td>
                     <td><input type="number" id="cellsInSeries" min="1" max="20" value="13"></td>
                 </tr>
             </table>
@@ -83,18 +83,18 @@
         
         <!-- LED Bar Settings -->
         <div class="settings-group">
-            <h3>LED Bar Settings</h3>
+            <h3 data-i18n="groupLedBar">LED Bar Settings</h3>
             <table class="settings-table">
                 <tr>
-                    <td><label for="ledBarNum">LED Bar Number:</label><span class="info-icon" title="Number of LEDs in the status bar (1-50). More LEDs = finer status display resolution. Default: 10">?</span></td>
+                    <td><label for="ledBarNum" data-i18n="ledBarNumLabel">LED Bar Number:</label><span class="info-icon" title="Number of LEDs in the status bar (1-50). More LEDs = finer status display resolution. Default: 10" data-i18n-title="ledBarNumHint">?</span></td>
                     <td><input type="number" id="ledBarNum" min="1" max="50" value="10"></td>
                 </tr>
                 <tr>
-                    <td><label for="ledBarBrightness">Active display brightness:</label><span class="info-icon" title="Brightness for speed, green battery segments, warnings and status displays.">?</span></td>
-                    <td><input type="range" id="ledBarBrightness" min="0" max="100" value="30" data-raw-value="15"><span id="ledBarBrightnessValue">30%</span><br><small>At 0%, visual leak and humidity warnings are off.</small><br><small id="ledBarBrightnessLegacy"></small></td>
+                    <td><label for="ledBarBrightness" data-i18n="ledBarBrightnessLabel">Active display brightness:</label><span class="info-icon" title="Brightness for speed, green battery segments, warnings and status displays." data-i18n-title="ledBarBrightnessHint">?</span></td>
+                    <td><input type="range" id="ledBarBrightness" min="0" max="100" value="30" data-raw-value="15"><span id="ledBarBrightnessValue">30%</span><br><small data-i18n="ledBarZeroNote">At 0%, visual leak and humidity warnings are off.</small><br><small id="ledBarBrightnessLegacy"></small></td>
                 </tr>
                 <tr>
-                    <td><label for="ledBarBrightnessSecond">Background &amp; standby brightness:</label><span class="info-icon" title="Brightness for standby and the red battery background.">?</span></td>
+                    <td><label for="ledBarBrightnessSecond" data-i18n="ledBarSecondLabel">Background &amp; standby brightness:</label><span class="info-icon" title="Brightness for standby and the red battery background." data-i18n-title="ledBarSecondHint">?</span></td>
                     <td><input type="range" id="ledBarBrightnessSecond" min="0" max="100" value="12" data-raw-value="3"><span id="ledBarBrightnessSecondValue">12%</span><br><small id="ledBarBrightnessSecondLegacy"></small></td>
                 </tr>
             </table>
@@ -102,14 +102,14 @@
         
         <!-- Lamp Settings -->
         <div class="settings-group">
-            <h3>Front Lamp Settings</h3>
+            <h3 data-i18n="groupLamp">Front Lamp Settings</h3>
             <table class="settings-table">
                 <tr>
-                    <td><label for="lampMaxLevels">Number of Lamp Levels:</label><span class="info-icon" title="Number of brightness levels for front lamp (2-10). More levels = finer brightness control. Default: 5 (4 brightness levels + OFF). Default brightness levels: Level 1=24%, Level 2=47%, Level 3=71%, Level 4=100%">?</span></td>
+                    <td><label for="lampMaxLevels" data-i18n="lampLevelsLabel">Number of Lamp Levels:</label><span class="info-icon" title="Number of brightness levels for front lamp (2-10). More levels = finer brightness control. Default: 5 (4 brightness levels + OFF). Default brightness levels: Level 1=24%, Level 2=47%, Level 3=71%, Level 4=100%" data-i18n-title="lampLevelsHint">?</span></td>
                     <td><input type="number" id="lampMaxLevels" min="2" max="10" value="5" onchange="updateLampBrightnessInputs()"></td>
                 </tr>
                 <tr>
-                    <td><label for="ledFrequency">LED Frequency:</label><span class="info-icon" title="PWM frequency for LED control in Hz (100-10000). Higher frequencies reduce flicker. Default: 960">?</span></td>
+                    <td><label for="ledFrequency" data-i18n="ledFrequencyLabel">LED Frequency:</label><span class="info-icon" title="PWM frequency for LED control in Hz (100-10000). Higher frequencies reduce flicker. Default: 960" data-i18n-title="ledFrequencyHint">?</span></td>
                     <td><input type="number" id="ledFrequency" min="100" max="10000" value="960"></td>
                 </tr>
             </table>
@@ -120,14 +120,14 @@
         
         <!-- WiFi Settings -->
         <div class="settings-group">
-            <h3>WiFi Settings</h3>
+            <h3 data-i18n="groupWifi">WiFi Settings</h3>
             <table class="settings-table">
                 <tr>
-                    <td><label for="wifiSSID">WiFi SSID:</label><span class="info-icon" title="WiFi network name for the DPV access point. Change to customize your network name. Default: DPVControl">?</span></td>
+                    <td><label for="wifiSSID" data-i18n="wifiSsidLabel">WiFi SSID:</label><span class="info-icon" title="WiFi network name for the DPV access point. Change to customize your network name. Default: DPVControl" data-i18n-title="wifiSsidHint">?</span></td>
                     <td><input type="text" id="wifiSSID" maxlength="31" value="DPVControl"></td>
                 </tr>
                 <tr>
-                    <td><label for="wifiPassword">WiFi Password:</label><span class="info-icon" title="WiFi password for the DPV access point. Minimum 8 characters for security. Default: DPVControl">?</span></td>
+                    <td><label for="wifiPassword" data-i18n="wifiPasswordLabel">WiFi Password:</label><span class="info-icon" title="WiFi password for the DPV access point. Minimum 8 characters for security. Default: DPVControl" data-i18n-title="wifiPasswordHint">?</span></td>
                     <td><input type="password" id="wifiPassword" maxlength="31" value="DPVControl"></td>
                 </tr>
             </table>
@@ -135,62 +135,62 @@
 
         <!-- Home Network (STA) Settings -->
         <div class="settings-group">
-            <h3>Home Network (STA)</h3>
+            <h3 data-i18n="groupSta">Home Network (STA)</h3>
             <table class="settings-table">
                 <tr>
-                    <td><label for="staSSID">STA SSID:</label><span class="info-icon" title="Home WiFi SSID. Empty = disabled (AP-only).">?</span></td>
+                    <td><label for="staSSID" data-i18n="staSsidLabel">STA SSID:</label><span class="info-icon" title="Home WiFi SSID. Empty = disabled (AP-only)." data-i18n-title="staSsidHint">?</span></td>
                     <td><input type="text" id="staSSID" maxlength="31" value=""></td>
                 </tr>
                 <tr>
-                    <td><label for="staPassword">STA Password:</label><span class="info-icon" title="Home WiFi password.">?</span></td>
+                    <td><label for="staPassword" data-i18n="staPasswordLabel">STA Password:</label><span class="info-icon" title="Home WiFi password." data-i18n-title="staPasswordHint">?</span></td>
                     <td><input type="password" id="staPassword" maxlength="63" value=""></td>
                 </tr>
                 <tr>
-                    <td><label for="apAutoOffMinutes">WiFi auto-off (min):</label><span class="info-icon" title="Minutes without STA connection before disabling WiFi entirely. 0 = disabled.">?</span></td>
+                    <td><label for="apAutoOffMinutes" data-i18n="apAutoOffLabel">WiFi auto-off (min):</label><span class="info-icon" title="Minutes without STA connection before disabling WiFi entirely. 0 = disabled." data-i18n-title="apAutoOffHint">?</span></td>
                     <td><input type="number" id="apAutoOffMinutes" min="0" max="1440" value="0"></td>
                 </tr>
                 <tr>
-                    <td><label for="apManualOverride">Keep AP on:</label><span class="info-icon" title="If enabled, AP stays active even when STA is connected.">?</span></td>
+                    <td><label for="apManualOverride" data-i18n="apKeepOnLabel">Keep AP on:</label><span class="info-icon" title="If enabled, AP stays active even when STA is connected." data-i18n-title="apKeepOnHint">?</span></td>
                     <td><input type="checkbox" id="apManualOverride"></td>
                 </tr>
             </table>
-            <div style="color:#b0b0b0; font-size: 0.9em; margin-top: 8px;">
+            <div style="color:#b0b0b0; font-size: 0.9em; margin-top: 8px;" data-i18n="staRebootNote">
                 Note: changing STA settings requires a reboot to take effect.
             </div>
         </div>
         
         <!-- System Settings -->
         <div class="settings-group">
-            <h3>System Settings</h3>
+            <h3 data-i18n="groupSystem">System Settings</h3>
             <table class="settings-table">
                 <tr>
-                    <td><label for="beeperEnabled">Beeper Enabled:</label><span class="info-icon" title="Enable/disable audio feedback beeps for system status and warnings. Default: enabled">?</span></td>
+                    <td><label for="beeperEnabled" data-i18n="beeperEnabledLabel">Beeper Enabled:</label><span class="info-icon" title="Enable/disable audio feedback beeps for system status and warnings. Default: enabled" data-i18n-title="beeperEnabledHint">?</span></td>
                     <td><input type="checkbox" id="beeperEnabled" checked></td>
                 </tr>
                 <tr>
-                    <td><label for="logLevel">Log Level:</label><span class="info-icon" title="0=Error, 1=Info, 2=Debug. Default: Info">?</span></td>
+                    <td><label for="logLevel" data-i18n="logLevelLabel">Log Level:</label><span class="info-icon" title="0=Error, 1=Info, 2=Debug. Default: Info" data-i18n-title="logLevelHint">?</span></td>
                     <td>
                         <select id="logLevel">
-                            <option value="0">Error</option>
-                            <option value="1" selected>Info</option>
-                            <option value="2">Debug</option>
+                            <option value="0" data-i18n="logError">Error</option>
+                            <option value="1" selected data-i18n="logInfo">Info</option>
+                            <option value="2" data-i18n="logDebug">Debug</option>
                         </select>
                     </td>
                 </tr>
                 <tr>
-                    <td><label for="standbyBlinkStartMinutes">Standby Blink Start (min):</label><span class="info-icon" title="Minutes of inactivity before standby blink warning starts. Default: 15">?</span></td>
+                    <td><label for="standbyBlinkStartMinutes" data-i18n="blinkStartLabel">Standby Blink Start (min):</label><span class="info-icon" title="Minutes of inactivity before standby blink warning starts. Default: 15" data-i18n-title="blinkStartHint">?</span></td>
                     <td><input type="number" id="standbyBlinkStartMinutes" min="1" max="60" value="15"></td>
                 </tr>
                 <tr>
-                    <td><label for="standbyBlinkDurationSeconds">Standby Blink Duration (s):</label><span class="info-icon" title="Duration of each standby blink warning in seconds. Default: 10">?</span></td>
+                    <td><label for="standbyBlinkDurationSeconds" data-i18n="blinkDurationLabel">Standby Blink Duration (s):</label><span class="info-icon" title="Duration of each standby blink warning in seconds. Default: 10" data-i18n-title="blinkDurationHint">?</span></td>
                     <td><input type="number" id="standbyBlinkDurationSeconds" min="1" max="60" value="10"></td>
                 </tr>
                 <tr>
-                    <td><label for="humidityWarnPercent">Humidity Warning Tail (%RH):</label><span class="info-icon" title="The tail half of the LED bar blinks blue when the humidity in the tail stays at or above this value. 0 = off, otherwise 50-95. Normal rides stayed below 56 %. Default: 70">?</span></td>
+                    <td><label for="humidityWarnPercent" data-i18n="humidityWarnLabel">Humidity Warning Tail (%RH):</label><span class="info-icon" title="The tail half of the LED bar blinks blue when the humidity in the tail stays at or above this value. 0 = off, otherwise 50-95. Normal rides stayed below 56 %. Default: 70" data-i18n-title="humidityWarnHint">?</span></td>
                     <td><input type="number" id="humidityWarnPercent" min="0" max="95" value="70"></td>
                 </tr>
                 <tr>
-                    <td><label for="humidityWarnDelaySeconds">Humidity Warning Delay (s):</label><span class="info-icon" title="How long the humidity must stay above the limit before the warning starts, and below limit minus 8 before it ends. 60-1800. Default: 300">?</span></td>
+                    <td><label for="humidityWarnDelaySeconds" data-i18n="humidityDelayLabel">Humidity Warning Delay (s):</label><span class="info-icon" title="How long the humidity must stay above the limit before the warning starts, and below limit minus 8 before it ends. 60-1800. Default: 300" data-i18n-title="humidityDelayHint">?</span></td>
                     <td><input type="number" id="humidityWarnDelaySeconds" min="60" max="1800" value="300"></td>
                 </tr>
             </table>

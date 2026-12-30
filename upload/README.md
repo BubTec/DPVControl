@@ -27,6 +27,7 @@ Place your web files directly in this directory:
 - `index.html` - Main interface
 - `style.css` - Styling
 - `app.js` - JavaScript functionality
+- `i18n.js` - German and English texts of the UI
 - `*.html` - Additional pages (settings, info, remote)
 - `*.js` - JavaScript libraries
 - `*.jpg`, `*.png` - Images
@@ -41,6 +42,12 @@ Place your web files directly in this directory:
 3. **Upload** firmware: `python -m platformio run -e esp32dev -t upload`
 
 The embedding happens automatically during compilation!
+
+### Texts and Translations
+
+All visible texts are in `i18n.js` as `key: [English, German]`. Use them with `data-i18n="key"` or
+`data-i18n-title="key"` in HTML and with `t('key', params)` or `setT('elementId', 'key', params)` in
+JavaScript. New error messages of the firmware need a `device_` entry. Check with `node test/test_i18n.js`.
 
 ### File Size Considerations
 

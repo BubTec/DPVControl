@@ -126,7 +126,7 @@
 
 **HeatControl:** Vollständige Übersetzung in der Web-UI (data-i18n, `t()`-Funktion, langToggleBtn). DE/EN wechselbar.
 
-**DPVControl:** Web-UI nur auf Englisch (bzw. gemischt).
+**DPVControl:** Umgesetzt in `upload/i18n.js` (Umschalter Deutsch/English, Auswahl im Browser gespeichert).
 
 **Übernahme:** i18n-Objekt mit Keys, `t(key)`-Funktion, data-i18n-Attribute, Sprachumschalter. Relativ viel UI-Arbeit.
 

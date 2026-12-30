@@ -1226,15 +1226,15 @@ void handleClient(WiFiClient client) {
 </head>
 <body>
   <div class="box">
-    <h1>Firmware Update</h1>
-    <p class="hint">Upload a <code>.bin</code> firmware file. The device will reboot after flashing.</p>
+    <h1 data-i18n="firmwareUpdate">Firmware Update</h1>
+    <p class="hint" data-i18n="uploadHint">Upload a .bin firmware file. The device will reboot after flashing.</p>
     <form id="fwform" method="POST" action="/update" enctype="multipart/form-data">
       <div class="row"><input id="fwfile" type="file" name="firmware" accept=".bin" required /></div>
-      <div class="row"><button type="submit">Upload & Flash</button></div>
+      <div class="row"><button type="submit" data-i18n="uploadButton">Upload & Flash</button></div>
       <div class="row"><progress id="p" value="0" max="100" style="display:none"></progress></div>
       <pre id="msg"></pre>
     </form>
-    <p><a href="/">Back</a></p>
+    <p><a href="/" data-i18n="back">Back</a></p>
   </div>
   <script>
     const form = document.getElementById('fwform');
@@ -1254,12 +1254,16 @@ void handleClient(WiFiClient client) {
         prog.value = Math.round((evt.loaded / evt.total) * 100);
       };
       xhr.onload = () => {
-        msg.textContent = xhr.responseText || ('HTTP ' + xhr.status);
+        const reply = xhr.responseText || ('HTTP ' + xhr.status);
+        const text = window.deviceText ? deviceText(reply) : reply;
+        msg.textContent = Array.isArray(text) ? t(...text) : text;
       };
-      xhr.onerror = () => { msg.textContent = 'Upload failed'; };
+      xhr.onerror = () => { msg.textContent = window.t ? t('uploadFailed') : 'Upload failed'; };
       xhr.send(fd);
     });
   </script>
+  <!-- Optional: the page also works in English without the translations -->
+  <script src="/i18n.js"></script>
 </body>
 </html>
 )rawliteral";

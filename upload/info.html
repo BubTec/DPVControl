@@ -1,166 +1,166 @@
 <div class="section">
-    <h2>DPVControl Information</h2>
+    <h2 data-i18n="infoTitle">DPVControl Information</h2>
     
     <!-- Logo and Header -->
     <div style="text-align: center; margin-bottom: 30px;">
         <img src="/logo.jpg" alt="DPV Logo" style="max-width: 200px; border-radius: 10px; margin-bottom: 15px; display: block; margin-left: auto; margin-right: auto;" />
-        <h3 style="margin: 0; color: #4fc3f7;">DPV Control System</h3>
-        <p style="margin: 5px 0; color: #b0b0b0;">Diver Propulsion Vehicle Control Unit</p>
+        <h3 style="margin: 0; color: #4fc3f7;" data-i18n="infoSystem">DPV Control System</h3>
+        <p style="margin: 5px 0; color: #b0b0b0;" data-i18n="infoSubtitle">Diver Propulsion Vehicle Control Unit</p>
     </div>
     
     <!-- Version Information -->
     <div class="settings-group">
-        <h3>System Information</h3>
+        <h3 data-i18n="systemInformation">System Information</h3>
         <table class="settings-table">
             <tr>
-                <td>Current Version:</td>
-                <td id="currentVersion" style="color: #4fc3f7; font-weight: bold;">Loading...</td>
+                <td data-i18n="currentVersionLabel">Current Version:</td>
+                <td id="currentVersion" style="color: #4fc3f7; font-weight: bold;" data-i18n="loading">Loading...</td>
             </tr>
             <tr>
-                <td>System Uptime:</td>
-                <td id="systemUptime" style="color: #4fc3f7;">Loading...</td>
+                <td data-i18n="systemUptimeLabel">System Uptime:</td>
+                <td id="systemUptime" style="color: #4fc3f7;" data-i18n="loading">Loading...</td>
             </tr>
             <tr>
-                <td>Total Runtime:</td>
-                <td id="totalRuntime" style="color: #4fc3f7;">Loading...</td>
+                <td data-i18n="totalRuntimeLabel">Total Runtime:</td>
+                <td id="totalRuntime" style="color: #4fc3f7;" data-i18n="loading">Loading...</td>
             </tr>
         </table>
     </div>
 
     <div class="settings-group" id="wifiStatusGroup">
-        <h3>WLAN Status</h3>
+        <h3 data-i18n="wifiStatus">WiFi Status</h3>
         <table class="settings-table">
             <tr>
-                <td>Modus:</td>
+                <td data-i18n="wifiModeLabel">Mode:</td>
                 <td class="status-value" id="wifiMode">–</td>
             </tr>
             <tr>
-                <td>Access Point:</td>
+                <td data-i18n="accessPointLabel">Access Point:</td>
                 <td class="status-value" id="wifiAp">–</td>
             </tr>
             <tr>
-                <td>Heimnetz:</td>
+                <td data-i18n="homeNetworkLabel">Home Network:</td>
                 <td class="status-value" id="wifiSta">–</td>
             </tr>
         </table>
     </div>
 
     <div class="settings-group">
-        <h3>Firmware Update</h3>
-        <p style="color: #b0b0b0; margin-bottom: 15px;">
-            Check for new releases on GitHub, or upload a firmware <code>.bin</code> file.
+        <h3 data-i18n="firmwareUpdate">Firmware Update</h3>
+        <p style="color: #b0b0b0; margin-bottom: 15px;" data-i18n="firmwareIntro">
+            Check for new releases on GitHub, or upload a firmware .bin file.
         </p>
         <table class="settings-table">
             <tr>
-                <td>Latest Version:</td>
-                <td id="latestVersion" style="color: #4fc3f7;">Not checked</td>
+                <td data-i18n="latestVersionLabel">Latest Version:</td>
+                <td id="latestVersion" style="color: #4fc3f7;" data-i18n="notChecked">Not checked</td>
             </tr>
             <tr>
-                <td>Status:</td>
-                <td id="updateStatus" style="color: #b0b0b0;">Idle</td>
+                <td data-i18n="statusLabel">Status:</td>
+                <td id="updateStatus" style="color: #b0b0b0;" data-i18n="idle">Idle</td>
             </tr>
         </table>
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top: 10px;">
-            <button class="button" onclick="checkForUpdates()">Check for Updates</button>
-            <button class="button" onclick="autoUpdateFirmware()">Auto-Update</button>
-            <button class="button" onclick="loadOtherReleases()">Other Releases</button>
-            <button class="button" onclick="window.open('/update', '_blank')">Open Update Page</button>
+            <button class="button" onclick="checkForUpdates()" data-i18n="checkUpdates">Check for Updates</button>
+            <button class="button" onclick="autoUpdateFirmware()" data-i18n="autoUpdate">Auto-Update</button>
+            <button class="button" onclick="loadOtherReleases()" data-i18n="otherReleases">Other Releases</button>
+            <button class="button" onclick="window.open('/update', '_blank')" data-i18n="openUpdatePage">Open Update Page</button>
         </div>
         <div id="otherReleases" hidden style="margin-top: 15px;">
-            <label for="releaseSelect">Recent releases:</label>
+            <label for="releaseSelect" data-i18n="recentReleasesLabel">Recent releases:</label>
             <select id="releaseSelect" style="padding: 6px; background-color: #4a4a4a; color: #e0e0e0;">
-                <option value="">Select a release</option>
+                <option value="" data-i18n="selectRelease">Select a release</option>
             </select>
-            <button class="button" onclick="installSelectedRelease()">Install Selected Release</button>
-            <p style="color: #b0b0b0;">Only releases from v3.0.5 with a firmware.bin can be installed.
+            <button class="button" onclick="installSelectedRelease()" data-i18n="installRelease">Install Selected Release</button>
+            <p style="color: #b0b0b0;" data-i18n="releaseNote">Only releases from v3.0.5 with a firmware.bin can be installed.
                 Installing an older version may affect settings compatibility.</p>
         </div>
     </div>
     
     <!-- Button Control Guide -->
     <div class="settings-group">
-        <h3>Button Control Guide</h3>
-        <p style="color: #b0b0b0; margin-bottom: 15px;">Control your DPV using the left and right buttons with these commands:</p>
+        <h3 data-i18n="guideTitle">Button Control Guide</h3>
+        <p style="color: #b0b0b0; margin-bottom: 15px;" data-i18n="guideIntro">Control your DPV using the left and right buttons with these commands:</p>
         
         <table style="width: 100%; border-collapse: collapse; background-color: #3a3a3a;">
             <thead>
                 <tr style="background-color: #2196f3; color: white;">
-                    <th style="border: 1px solid #505050; padding: 10px; text-align: center;">Left Button</th>
-                    <th style="border: 1px solid #505050; padding: 10px; text-align: center;">Right Button</th>
-                    <th style="border: 1px solid #505050; padding: 10px; text-align: center;">Function</th>
+                    <th style="border: 1px solid #505050; padding: 10px; text-align: center;" data-i18n="leftButton">Left Button</th>
+                    <th style="border: 1px solid #505050; padding: 10px; text-align: center;" data-i18n="rightButton">Right Button</th>
+                    <th style="border: 1px solid #505050; padding: 10px; text-align: center;" data-i18n="guideFunction">Function</th>
                 </tr>
             </thead>
             <tbody>
                 <!-- Motor Control -->
                 <tr>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;"><strong>Hold</strong></td>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;"><strong>Hold</strong></td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;"><strong>Turn motor ON</strong></td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;"><strong data-i18n="hold">Hold</strong></td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;"><strong data-i18n="hold">Hold</strong></td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;"><strong data-i18n="motorOn">Turn motor ON</strong></td>
                 </tr>
                 <tr>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center;"><strong>Hold</strong></td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center;"><strong data-i18n="hold">Hold</strong></td>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center;">-</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Turn motor ON</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="motorOn">Turn motor ON</td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center;">-</td>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center;"><strong>Hold</strong></td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Turn motor ON</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center;"><strong data-i18n="hold">Hold</strong></td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="motorOn">Turn motor ON</td>
                 </tr>
                 
                 <!-- Cruise Control -->
                 <tr>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">1 Click</td>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">1 Click</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;"><strong>Cruise Control</strong> (within 150ms)</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;" data-i18n="click1">1 Click</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;" data-i18n="click1">1 Click</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;"><strong data-i18n="cruiseControl">Cruise Control</strong> <span data-i18n="cruiseWithin">(within 150ms)</span></td>
                 </tr>
                 
                 <!-- Speed Control -->
                 <tr>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">2 Clicks</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;" data-i18n="clicks2">2 Clicks</td>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">-</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Speed Down</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="speedDown">Speed Down</td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center;">-</td>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center;">2 Clicks</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Speed Up</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center;" data-i18n="clicks2">2 Clicks</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="speedUp">Speed Up</td>
                 </tr>
                 <tr>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">2 Clicks</td>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">2 Clicks</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Wake up from Standby</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;" data-i18n="clicks2">2 Clicks</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;" data-i18n="clicks2">2 Clicks</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="wakeUp">Wake up from Standby</td>
                 </tr>
                 
                 <!-- Turbo Mode -->
                 <tr>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;"><strong>2 Clicks + Hold</strong></td>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;"><strong>2 Clicks + Hold</strong></td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;"><strong>Turbo Mode</strong> (Maximum Power)</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;"><strong data-i18n="clicks2Hold">2 Clicks + Hold</strong></td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;"><strong data-i18n="clicks2Hold">2 Clicks + Hold</strong></td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;"><strong data-i18n="turboMode">Turbo Mode</strong> <span data-i18n="maximumPower">(Maximum Power)</span></td>
                 </tr>
                 
                 <!-- Lighting -->
                 <tr>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">3 Clicks</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;" data-i18n="clicks3">3 Clicks</td>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">-</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Short Light Flash</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="lightFlash">Short Light Flash</td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center;">-</td>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center;">3 Clicks</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Toggle Light Level (0→1→2→3→4→0)</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center;" data-i18n="clicks3">3 Clicks</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="toggleLight">Toggle Light Level (0→1→2→3→4→0)</td>
                 </tr>
                 <tr>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">3 Clicks</td>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">3 Clicks</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #ff9800;">PowerBank ON/OFF (Not implemented)</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;" data-i18n="clicks3">3 Clicks</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;" data-i18n="clicks3">3 Clicks</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #ff9800;" data-i18n="powerBank">PowerBank ON/OFF (Not implemented)</td>
                 </tr>
                 
                 <!-- Battery Information -->
                 <tr>
-                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">4 Clicks</td>
+                    <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;" data-i18n="clicks4">4 Clicks</td>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">-</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Battery Level Beep Output</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="batteryBeep">Battery Level Beep Output</td>
                 </tr>
             </tbody>
         </table>
@@ -168,55 +168,55 @@
     
     <!-- Beep Codes -->
     <div class="settings-group">
-        <h3>Beep Codes Reference</h3>
-        <p style="color: #b0b0b0; margin-bottom: 15px;">Understanding system status through audio signals:</p>
+        <h3 data-i18n="beepTitle">Beep Codes Reference</h3>
+        <p style="color: #b0b0b0; margin-bottom: 15px;" data-i18n="beepIntro">Understanding system status through audio signals:</p>
         <p style="color: #b0b0b0; font-size: 14px; margin-bottom: 15px;">
-            <strong>Legend:</strong> 1 = short beep, 2 = long beep
+            <strong data-i18n="legend">Legend:</strong> <span data-i18n="beepLegend">1 = short beep, 2 = long beep</span>
         </p>
         
         <table style="width: 100%; border-collapse: collapse; background-color: #3a3a3a;">
             <thead>
                 <tr style="background-color: #2196f3; color: white;">
-                    <th style="border: 1px solid #505050; padding: 10px; text-align: center;">Beep Pattern</th>
-                    <th style="border: 1px solid #505050; padding: 10px; text-align: center;">Meaning</th>
+                    <th style="border: 1px solid #505050; padding: 10px; text-align: center;" data-i18n="beepPattern">Beep Pattern</th>
+                    <th style="border: 1px solid #505050; padding: 10px; text-align: center;" data-i18n="meaning">Meaning</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;"><strong>12121212</strong></td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #f44336;"><strong>⚠️ LEAK WARNING</strong></td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #f44336;"><strong data-i18n="beepLeak">⚠️ LEAK WARNING</strong></td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center;">1</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Still in standby / Boot confirmation</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="beepStandby">Still in standby / Boot confirmation</td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">11</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Going to standby / Wake up from standby</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="beepStandbyChange">Going to standby / Wake up from standby</td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center;">111</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #ff9800;">No speed up (overloaded)</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #ff9800;" data-i18n="beepOverload">No speed up (overloaded)</td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">111222111</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #f44336;">SOS Signal (Long standby)</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #f44336;" data-i18n="beepSos">SOS Signal (Long standby)</td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center;">2</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #f44336;">10% battery remaining</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #f44336;" data-i18n="battery10">10% battery remaining</td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">22</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #ff9800;">20% battery remaining</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #ff9800;" data-i18n="battery20">20% battery remaining</td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center;">222</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #ff9800;">30% battery remaining</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #ff9800;" data-i18n="battery30">30% battery remaining</td>
                 </tr>
                 <tr>
                     <td style="border: 1px solid #505050; padding: 8px; text-align: center; background-color: #4a4a4a;">n×2</td>
-                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;">Battery level in 10% steps (4 clicks command)</td>
+                    <td style="border: 1px solid #505050; padding: 8px; color: #4fc3f7;" data-i18n="beepBattery">Battery level in 10% steps (4 clicks command)</td>
                 </tr>
             </tbody>
         </table>
@@ -224,10 +224,10 @@
     
     <!-- Project Links -->
     <div class="settings-group">
-        <h3>Project Information</h3>
+        <h3 data-i18n="projectInformation">Project Information</h3>
         <table class="settings-table">
             <tr>
-                <td>GitHub Repository:</td>
+                <td data-i18n="repositoryLabel">GitHub Repository:</td>
                 <td>
                     <a href="https://github.com/BubTec/DPVControl" 
                        target="_blank" 
@@ -237,22 +237,22 @@
                 </td>
             </tr>
             <tr>
-                <td>Project Blog:</td>
+                <td data-i18n="blogLabel">Project Blog:</td>
                 <td>
                     <a href="https://bubtec.de/2024/10/29/diy-scooter-dpv-mit-aquazepp-und-dpvcontrol/" 
                        target="_blank" 
-                       style="color: #4fc3f7; text-decoration: none;">
+                       style="color: #4fc3f7; text-decoration: none;" data-i18n="blogLink">
                         BubTec DPV Blog Post
                     </a>
                 </td>
             </tr>
             <tr>
-                <td>Hardware Platform:</td>
-                <td style="color: #4fc3f7;">ESP32 with VESC Motor Controller</td>
+                <td data-i18n="hardwareLabel">Hardware Platform:</td>
+                <td style="color: #4fc3f7;" data-i18n="hardware">ESP32 with VESC Motor Controller</td>
             </tr>
             <tr>
-                <td>Project Type:</td>
-                <td style="color: #4fc3f7;">Open Source DIY Diver Propulsion Vehicle</td>
+                <td data-i18n="projectTypeLabel">Project Type:</td>
+                <td style="color: #4fc3f7;" data-i18n="projectType">Open Source DIY Diver Propulsion Vehicle</td>
             </tr>
         </table>
     </div>
