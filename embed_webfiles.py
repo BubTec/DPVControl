@@ -2,6 +2,7 @@
 # embed_webfiles.py v2.0 - Binary-safe version
 
 import os
+import re
 import sys
 import gzip
 import hashlib
@@ -29,6 +30,24 @@ def sanitize_variable_name(filename):
         sanitized = 'file_' + sanitized
     return sanitized or 'unnamed_file'
 
+def strip_source(filename, data):
+    # Removes indentation, blank lines and whole-line comments. Line breaks stay, so neither the
+    # rendering nor the automatic semicolon insertion changes. Minified files are left alone.
+    ext = Path(filename).suffix.lower()
+    if ext not in ('.js', '.css', '.html') or filename.endswith('.min.js'):
+        return data
+    text = data.decode('utf-8')
+    # Whitespace counts inside template literals over several lines and preformatted elements
+    if any(line.count('`') % 2 for line in text.splitlines()) or re.search(r'<(pre|textarea)\b', text):
+        return data
+    if ext == '.css':
+        text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
+    lines = (line.strip() for line in text.splitlines())
+    return '\n'.join(line for line in lines if line
+                     and not (ext == '.js' and line.startswith('//'))
+                     and not (ext == '.html' and re.fullmatch(r'<!--(?:(?!-->).)*-->', line))
+                     ).encode('utf-8')
+
 def write_if_changed(path, content):
     # Keep timestamps of unchanged files so PlatformIO does not recompile them.
     if os.path.exists(path):
@@ -43,7 +62,7 @@ def generate_header(file_path, filename):
     content_type = get_content_type(filename)
     
     with open(file_path, 'rb') as f:
-        data = f.read()
+        data = strip_source(filename, f.read())
     
     checksum = hashlib.md5(data).hexdigest()[:8]
     
