@@ -1191,21 +1191,18 @@ void handleClient(WiFiClient client) {
     ESP.restart();
 
   } else if (path == "/api/vesc-bridge" && method == "POST") {
-    // Restart into the VESC bridge mode; power-off returns to the normal firmware
+    // Restart into the VESC maintenance mode.
     log("API /api/vesc-bridge called");
-    bool motorIdle = (motorState == off || motorState == standby);
-    vescbridge::StartReply reply = vescbridge::startReply(motorIdle);
+    bool motorIdle = (motorState == off || motorState == standby) && !isMotorRamping();
+    vescbridge::StartReply reply = vescbridge::startReply(motorIdle, bridgeWifiConfigured());
     sendJson(client, reply.status, reply.body);
     if (reply.status != 200) {
-      log("VESC bridge refused: motor running");
       return;
     }
     client.stop();
     delay(500);
-    vescBridgeRequestStart();
-    log("Restarting into VESC bridge mode");
     healthConfirmFirmware();
-    ESP.restart();
+    vescBridgeRequestStart();
 
   } else if (path == "/api/leak-alarm/reset" && method == "POST") {
     // API endpoint to reset ALL persistent leak alarms

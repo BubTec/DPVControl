@@ -1309,6 +1309,7 @@ function startVescBridge() {
         .then(data => {
             if (data && data.success) {
                 alert(t('bridgeStarting', { host: host, port: data.port }));
+                setTimeout(() => window.location.assign('/'), 6000);
             } else {
                 alert(t('bridgeFailed', { error: replyError(data) }));
             }

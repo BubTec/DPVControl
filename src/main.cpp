@@ -144,8 +144,9 @@ void loop() {
   loopCount++;
 
   // Core system operations
-  buttonLoop();     // Process button inputs and actions
-  motorLoop();      // Update motor control and speed
+  buttonLoop();  // Process button inputs and actions
+  motorLoop();   // Update motor control and speed
+  vescBridgeHandleStart((motorState == off || motorState == standby) && !isMotorRamping());
   checkForLeak();   // Monitor leak sensors
   checkHumidity();  // Tail humidity warning (blinks the tail half of the LED bar)
   // GetVESCValues();    // REMOVED: Now handled by background task

@@ -555,6 +555,9 @@ const char* getWifiSSID() {
 const char* getWifiPassword() {
   return currentSettings.wifiPassword;
 }
+const char* getDefaultWifiPassword() {
+  return defaultSettings.wifiPassword;
+}
 const char* getStaSSID() {
   return currentSettings.staSSID;
 }

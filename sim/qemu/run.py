@@ -875,6 +875,18 @@ def main():
         monitor.start()
         eng.sleep(2.0)
         if args.scenario == "smoke":
+            # The emulated WLAN is open and the scooter AP still has its factory password.
+            status, data = http.json("POST", "/api/vesc-bridge")
+            report.check(
+                "bridge refuses unsecured Wi-Fi",
+                status == 403
+                and data == {
+                    "success": False,
+                    "error": "Configure secured Wi-Fi for the VESC bridge",
+                },
+                eng.guest_s(),
+                str(status),
+            )
             ride = Ride(eng, http, report, rng)
             ride.ensure_awake()
             # Keep driving across the periodic health and VESC reports at about 60 s.

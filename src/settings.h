@@ -91,6 +91,7 @@ int getLampMaxLevels();
 int getLampBrightness(int level);
 const char* getWifiSSID();
 const char* getWifiPassword();
+const char* getDefaultWifiPassword();
 const char* getStaSSID();
 const char* getStaPassword();
 uint16_t getApAutoOffMinutes();

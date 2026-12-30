@@ -61,10 +61,11 @@ Connect to the scooter WiFi and run `./scripts/flash-ota.ps1`. It builds the fir
 
 ### VESC configuration and firmware update via the bridge
 
-Web UI → Settings → **VESC Bridge** restarts the ESP into a transparent bridge to the VESC, so the
-VESC Tool can connect without opening the scooter: over WiFi (TCP port `65102`) or over the USB port
-of the ESP (115200 baud). Power the scooter off and on to return to normal mode. Details:
-[docs/vesc_bridge.md](docs/vesc_bridge.md).
+On land, select **VESC Bridge** under Settings to restart the scooter into maintenance mode.
+VESC Tool can discover it on the local Wi-Fi network or connect directly to TCP port `65102`.
+The ESP USB port (115200 baud) is also supported. The maintenance page at the scooter's IP
+address has an **End maintenance** button. See [docs/vesc_bridge.md](docs/vesc_bridge.md)
+for Wi-Fi setup and automatic return to normal mode.
 
 The VESC firmware can be updated through the bridge over the **ESP USB port** (tested: 6.06 → 7.00
 on a Flipsky Mini FSESC6.7, hardware `60`). Do not update over WiFi.

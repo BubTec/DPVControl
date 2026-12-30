@@ -199,8 +199,8 @@ const i18n = {
     restoreDefaults: ['Restore Defaults', 'Werkseinstellungen'],
     rebootSystem: ['🔄 Reboot System', '🔄 System neu starten'],
     vescBridge: ['VESC Bridge', 'VESC-Bridge'],
-    vescBridgeHint: ['Restart into a bridge for the VESC Tool (WiFi TCP port 65102 or USB serial 115200 baud). Power off to return to normal mode.',
-        'Neustart als Bridge für das VESC Tool (WLAN, TCP-Port 65102, oder USB seriell mit 115200 Baud). Ausschalten, um zum Normalbetrieb zurückzukehren.'],
+    vescBridgeHint: ['Restart into maintenance mode for the VESC Tool (Wi-Fi TCP port 65102 or USB serial 115200 baud).',
+        'Neustart in den Wartungsmodus für das VESC Tool (WLAN, TCP-Port 65102, oder USB seriell mit 115200 Baud).'],
     exportSettings: ['Export Settings', 'Einstellungen exportieren'],
     importSettings: ['Import Settings', 'Einstellungen importieren'],
 
@@ -326,23 +326,23 @@ const i18n = {
         'System startet neu... Verbindung in {seconds} Sekunden'],
     reconnecting: ['Attempting to reconnect...', 'Verbindung wird wiederhergestellt...'],
     confirmBridge: ['Start the VESC bridge?\n\n' +
-        'The device restarts and then runs ONLY the WiFi bridge to the VESC:\n' +
-        '- no motor control, buttons, leak detection, logging or web UI\n' +
+        'The device restarts into maintenance mode. Use it on land only:\n' +
+        '- driving controls, leak detection and logging are unavailable\n' +
         '- the VESC Tool has full access, including motor commands\n' +
         '- do not update the VESC firmware over WiFi (a dropped connection can brick the VESC)\n\n' +
-        'Connect the VESC Tool via TCP to {host}, port 65102,\n' +
+        'Use Wi-Fi discovery in the VESC Tool or TCP port 65102 (current address: {host}),\n' +
         'or via USB: serial port of the ESP (CP210x), 115200 baud.\n' +
-        'Switch the device off and on to return to normal mode.',
+        'To return to normal mode, select End maintenance on the maintenance page.',
     'VESC-Bridge starten?\n\n' +
-        'Das Gerät startet neu und betreibt dann NUR die WLAN-Bridge zum VESC:\n' +
-        '- keine Motorsteuerung, Tasten, Leckerkennung, Aufzeichnung oder Weboberfläche\n' +
+        'Das Gerät startet in den Wartungsmodus. Nur an Land verwenden:\n' +
+        '- Fahrsteuerung, Leckerkennung und Aufzeichnung sind deaktiviert\n' +
         '- das VESC Tool hat vollen Zugriff, auch auf Motorbefehle\n' +
         '- VESC-Firmware nicht über WLAN aktualisieren (ein Verbindungsabbruch kann den VESC unbrauchbar machen)\n\n' +
-        'VESC Tool per TCP mit {host}, Port 65102 verbinden\n' +
+        'Im VESC Tool per WLAN-Suche oder über TCP-Port 65102 verbinden (aktuelle Adresse: {host}),\n' +
         'oder per USB: serieller Port des ESP (CP210x), 115200 Baud.\n' +
-        'Gerät aus- und wieder einschalten, um zum Normalbetrieb zurückzukehren.'],
-    bridgeStarting: ['VESC bridge is starting.\nVESC Tool: TCP {host}:{port} or USB serial (115200 baud)\nLED bar: cyan blinking = waiting, cyan steady = connected.',
-        'VESC-Bridge startet.\nVESC Tool: TCP {host}:{port} oder USB seriell (115200 Baud)\nLED-Leiste: cyan blinkend = wartet, cyan dauerhaft = verbunden.'],
+        '„Wartung beenden“ auf der Wartungsseite startet den Normalbetrieb.'],
+    bridgeStarting: ['VESC bridge is starting.\nUse Wi-Fi discovery, TCP {host}:{port} if the IP stays the same, or USB serial (115200 baud).\nIf the scooter switches networks, open the detected IP in your browser to end maintenance.',
+        'VESC-Bridge startet.\nPer WLAN-Suche verbinden, bei gleicher IP per TCP {host}:{port} oder per USB seriell (115200 Baud).\nWenn der Scooter das WLAN wechselt, öffne zum Beenden der Wartung die IP aus der Gerätesuche im Browser.'],
     bridgeFailed: ['VESC bridge not started: {error}', 'VESC-Bridge nicht gestartet: {error}'],
     settingsExportFailed: ['Error exporting settings: {error}', 'Fehler beim Exportieren der Einstellungen: {error}'],
     fileInputMissing: ['Error: Settings file input not found!', 'Fehler: Dateiauswahl nicht gefunden!'],
@@ -487,6 +487,8 @@ const i18n = {
     device_updateFailed: ['Update failed: {error}', 'Update fehlgeschlagen: {error}'],
     device_motorRunning: ['Stop the motor before updating', 'Motor vor dem Update stoppen'],
     device_motorOff: ['Motor must be off', 'Motor muss aus sein'],
+    device_bridgeSecureWifi: ['Configure secured Wi-Fi for the VESC bridge',
+        'Für die VESC-Bridge ein geschütztes Heim-WLAN oder ein eigenes Passwort für den Scooter-AP einrichten'],
     device_motorCommand: ['Invalid motor command', 'Ungültiger Motorbefehl'],
     device_unknownEndpoint: ['Unknown API endpoint', 'Unbekannter API-Endpunkt'],
     device_settingsInvalid: ['Settings validation or parsing failed. See device log for details.',
