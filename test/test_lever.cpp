@@ -35,7 +35,7 @@ struct ClickButtonModel {
     }
   }
 
- private:
+private:
   bool lastState_ = false;
   long lastBounceTime_ = 0;
   int clickCount_ = 0;

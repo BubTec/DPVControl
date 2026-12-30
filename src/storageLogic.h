@@ -231,7 +231,7 @@ private:
     return &s;
   }
 
-  SessionSpan items_[kMaxSessions];
+  SessionSpan items_[kMaxSessions] = {};
   int count_ = 0;
 };
 

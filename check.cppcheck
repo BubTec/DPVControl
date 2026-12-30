@@ -21,6 +21,11 @@
     <suppressions>
         <!-- cppcheck mistakes our log() helper for the math function log() -->
         <suppression symbolName="log">ignoredReturnValue</suppression>
+        <!-- False positives: cppcheck treats globals changed in other functions as constant, sees no
+             embedded files (src/generated is excluded) and ignores counter wrap-around -->
+        <suppression>knownConditionTrueFalse</suppression>
+        <!-- Note about the analysis depth, no finding; newer versions fail on it -->
+        <suppression>normalCheckLevelMaxBranches</suppression>
     </suppressions>
     <project-name>check</project-name>
 </project>

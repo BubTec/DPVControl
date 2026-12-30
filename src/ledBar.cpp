@@ -29,11 +29,11 @@
 * GLOBAL VARIABLES 
 */
 // Only use NeoPixel for its GRB buffer; the SPI peripheral sends the wire signal.
-static Adafruit_NeoPixel strip(ledbar::totalPixels(ledbar::kDefaultStrip1Pixels),
-                               -1, NEO_GRB + NEO_KHZ800);
+static Adafruit_NeoPixel strip(ledbar::totalPixels(ledbar::kDefaultStrip1Pixels), -1,
+                               NEO_GRB + NEO_KHZ800);
 static spi_device_handle_t wireDevice = nullptr;
-static DMA_ATTR uint8_t wireFrame[ledbar::wireFrameSize(
-    3 * (ledbar::kMaxStrip1Pixels + ledbar::kStrip2Pixels))];
+static DMA_ATTR uint8_t
+    wireFrame[ledbar::wireFrameSize(3 * (ledbar::kMaxStrip1Pixels + ledbar::kStrip2Pixels))];
 
 // Length of strip 1 the pixel buffer is currently sized for. Only changed in the main loop.
 static int activeLedBarNum = ledbar::kDefaultStrip1Pixels;

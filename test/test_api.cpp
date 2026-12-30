@@ -139,7 +139,8 @@ void test_status_api_vesc_fault_fields() {
   handleApiStatus();
   JsonDocument doc;
   TEST_ASSERT_FALSE(deserializeJson(doc, mockResponse));
-  const char* fields[][2] = {{"vescFault", "vescFaultName"}, {"vescLastFault", "vescLastFaultName"}};
+  const char* fields[][2] = {{"vescFault", "vescFaultName"},
+                             {"vescLastFault", "vescLastFaultName"}};
   for (auto& field : fields) {
     TEST_ASSERT_TRUE(doc[field[0]].is<uint8_t>());
     TEST_ASSERT_TRUE(doc[field[1]].is<const char*>());

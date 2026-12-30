@@ -78,8 +78,8 @@ Output run(const std::vector<Row>& rows, int failAt = -1) {
   };
   auto write = [&out](const char* text, size_t length) { out.json.append(text, length); };
   auto pause = [&out]() { out.pauses++; };
-  out.points = sessiondata::writeSessionData<Row>(static_cast<int>(rows.size()), readRow, write,
-                                                  pause);
+  out.points =
+      sessiondata::writeSessionData<Row>(static_cast<int>(rows.size()), readRow, write, pause);
   return out;
 }
 

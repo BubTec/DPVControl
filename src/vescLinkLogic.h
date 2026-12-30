@@ -120,7 +120,7 @@ private:
 // Use each published telemetry snapshot only once. An invalid read must not make
 // the previous snapshot eligible again.
 class FreshSample {
- public:
+public:
   bool take(uint32_t id) {
     if (id == 0 || id == last_)
       return false;
@@ -128,7 +128,7 @@ class FreshSample {
     return true;
   }
 
- private:
+private:
   uint32_t last_ = 0;
 };
 

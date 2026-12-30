@@ -213,9 +213,9 @@ void test_leak_bar_display_restores_after_dry() {
 void test_leak_stored_alarm_reminder_repeats() {
   // Before: a stored alarm of a dry sensor was only beeped, the LED bar showed nothing
   leakalarm::StoredAlarmReminder r;
-  TEST_ASSERT_FALSE(r.update(true, false, 1000));   // Sensor just dry: regular display first
+  TEST_ASSERT_FALSE(r.update(true, false, 1000));  // Sensor just dry: regular display first
   TEST_ASSERT_FALSE(r.update(true, false, 8999));
-  TEST_ASSERT_TRUE(r.update(true, false, 9000));    // Last 2 s of every 10 s
+  TEST_ASSERT_TRUE(r.update(true, false, 9000));  // Last 2 s of every 10 s
   TEST_ASSERT_TRUE(r.update(true, false, 10999));
   TEST_ASSERT_FALSE(r.update(true, false, 11000));
   TEST_ASSERT_TRUE(r.update(true, false, 19500));

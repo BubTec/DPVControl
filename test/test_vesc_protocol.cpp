@@ -25,21 +25,21 @@ Bytes frameOf(const Bytes& payload) {
 // Field order of COMM_GET_VALUES in comm/commands.c of the VESC firmware
 Bytes valuesPayload(float voltage = 50.4f, uint8_t fault = 0) {
   Bytes p = {4};
-  appendInt(p, 255, 2);                                // MOSFET 25.5 degC
-  appendInt(p, -35, 2);                                // Motor -3.5 degC
-  appendInt(p, 1234, 4);                               // Motor current 12.34 A
-  appendInt(p, -567, 4);                               // Input current -5.67 A
-  appendInt(p, 111, 4);                                // id
-  appendInt(p, 222, 4);                                // iq
-  appendInt(p, -425, 2);                               // Duty cycle -0.425
-  appendInt(p, -4087, 4);                              // eRPM
+  appendInt(p, 255, 2);    // MOSFET 25.5 degC
+  appendInt(p, -35, 2);    // Motor -3.5 degC
+  appendInt(p, 1234, 4);   // Motor current 12.34 A
+  appendInt(p, -567, 4);   // Input current -5.67 A
+  appendInt(p, 111, 4);    // id
+  appendInt(p, 222, 4);    // iq
+  appendInt(p, -425, 2);   // Duty cycle -0.425
+  appendInt(p, -4087, 4);  // eRPM
   appendInt(p, static_cast<int>(voltage * 10.0f + 0.5f), 2);
-  appendInt(p, 15000, 4);                              // 1.5 Ah
-  appendInt(p, 333, 4);                                // Charged Ah
-  appendInt(p, 752500, 4);                             // 75.25 Wh
-  appendInt(p, 444, 4);                                // Charged Wh
-  appendInt(p, -99, 4);                                // Tachometer
-  appendInt(p, 99, 4);                                 // Absolute tachometer
+  appendInt(p, 15000, 4);   // 1.5 Ah
+  appendInt(p, 333, 4);     // Charged Ah
+  appendInt(p, 752500, 4);  // 75.25 Wh
+  appendInt(p, 444, 4);     // Charged Wh
+  appendInt(p, -99, 4);     // Tachometer
+  appendInt(p, 99, 4);      // Absolute tachometer
   p.push_back(fault);
   appendInt(p, 0, 4);  // PID position
   p.push_back(7);      // Controller id

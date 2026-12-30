@@ -172,7 +172,7 @@ private:
   size_t length_ = 0;
   size_t position_ = 0;
   uint16_t crc_ = 0;
-  uint8_t payload_[kMaxPayload];
+  uint8_t payload_[kMaxPayload] = {};
 };
 
 constexpr uint32_t kPollIntervalMs = 100;

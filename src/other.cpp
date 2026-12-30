@@ -27,8 +27,8 @@ static leakalarm::SaveRequest leakAlarmSave;
 static const uint32_t LEAK_SAVE_RETRY_MS = 1000;
 
 static bool writeLeakAlarmFile(leakalarm::State state) {
-  String content = String(state.global()) + "\n" + String(state.front) + "\n" +
-                   String(state.back) + "\n";
+  String content =
+      String(state.global()) + "\n" + String(state.front) + "\n" + String(state.back) + "\n";
   if (!storageWriteAtomic("/leak_alarm.txt", content)) {
     logError("ERROR: Failed to save persistent leak alarm");
     return false;

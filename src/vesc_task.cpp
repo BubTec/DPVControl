@@ -31,8 +31,8 @@ static std::atomic<uint8_t> unloggedFault(vescfault::kNone);
 TaskHandle_t vescTaskHandle = NULL;
 
 static void publishData(const VescData& data) {
-  static uint32_t nextSampleId = 0;
   if (xSemaphoreTake(vescDataMutex, 10 / portTICK_PERIOD_MS) == pdTRUE) {
+    static uint32_t nextSampleId = 0;
     if (++nextSampleId == 0)
       ++nextSampleId;
     protectedVescData = data;

@@ -341,7 +341,7 @@ void checkJam() {
 
   // An old RPM can look like a jam as the target rises during a link drop.
   static vesclink::FreshSample jamSample;
-  uint32_t sampleId;
+  uint32_t sampleId = 0;
   float currentRpm = getVescData(&sampleId).rpm;
   bool fresh = jamSample.take(sampleId);
   float rpmEffective = fabs(currentRpm);

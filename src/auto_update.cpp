@@ -10,7 +10,8 @@
 namespace autoupdate {
 namespace {
 
-bool openReleaseAsset(HTTPClient& http, WiFiClientSecure& client, const String& url, String& error) {
+bool openReleaseAsset(HTTPClient& http, WiFiClientSecure& client, const String& url,
+                      String& error) {
   // The official GitHub download URL responds with one redirect to the release asset CDN.
   if (!http.begin(client, url)) {
     error = "Could not connect to GitHub over verified HTTPS";
@@ -60,9 +61,11 @@ bool writeImage(HTTPClient& http, ota::IUpdateWriter& writer, String& error) {
   while (remaining > 0 && http.connected() && millis() - started < 180000 &&
          millis() - lastRead < 12000) {
     const int available = stream->available();
-    const int count = available > 0
-                          ? stream->read(buffer, std::min({remaining, available, int(sizeof(buffer))}))
-                          : 0;
+    const int count =
+        available > 0
+            ? stream->read(buffer,
+                           std::min({remaining, available, static_cast<int>(sizeof(buffer))}))
+            : 0;
     if (count <= 0) {
       delay(1);
       continue;
@@ -114,7 +117,8 @@ bool downloadFirmwareToUpdate(const String& url, ota::IUpdateWriter& writer, Str
   http.useHTTP10(true);  // Request a fixed-length response for the raw firmware stream.
   http.setConnectTimeout(12000);
   http.setTimeout(12000);
-  const bool success = openReleaseAsset(http, client, url, error) && writeImage(http, writer, error);
+  const bool success =
+      openReleaseAsset(http, client, url, error) && writeImage(http, writer, error);
   http.end();
   return success;
 }

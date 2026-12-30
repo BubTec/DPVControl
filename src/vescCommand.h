@@ -23,7 +23,7 @@ inline Kind forTargetRpm(float rpm) {
 constexpr uint32_t kTargetTimeoutMs = 250;
 
 class TargetWatchdog {
- public:
+public:
   // Only the motor loop publishes. Reject its first update after a timeout so it
   // can enter standby without briefly restoring thrust, even if both tasks stalled.
   bool publish(float rpm, uint32_t now) {
@@ -42,7 +42,7 @@ class TargetWatchdog {
     return rpm_;
   }
 
- private:
+private:
   void expire(uint32_t now) {
     if (rpm_ != 0.0f && now - updated_ >= kTargetTimeoutMs) {
       rpm_ = 0.0f;

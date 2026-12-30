@@ -122,7 +122,8 @@ String generateSessionListJson() {
   auto rank = [currentBase](const storage::SessionSpan& s) {
     return strcmp(s.name, currentBase) == 0 ? LONG_MAX : storage::sessionOrderKey(s.name);
   };
-  std::sort(spans.get(), spans.get() + count,
+  storage::SessionSpan* firstSpan = spans.get();
+  std::sort(firstSpan, firstSpan + count,
             [&rank](const storage::SessionSpan& a, const storage::SessionSpan& b) {
               return rank(a) > rank(b);
             });
